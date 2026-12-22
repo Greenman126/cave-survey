@@ -16,6 +16,7 @@ hand. The BRIC4 link, Survex runs and sketching come in later phases (see the re
 | `app/` | The Android app: survey list, shot list, typing shots in, editing and deleting, and the recovery screen. |
 | `docs/TABLET.md` | What the Galaxy Tab Active2 can do and how the app is sized for it. |
 | `docs/FILES.md` | The survey folder and file formats. |
+| `docs/LINEPLOT.md` | The lineplot screen, how it places stations today, and where Survex plugs in. |
 
 ## Building
 
