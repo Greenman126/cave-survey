@@ -69,7 +69,12 @@ object SketchPdf {
         val total = layouts.sumOf { it.pages }
         var page = 0
         for (l in layouts) {
-            if (l.tiling.sheets.size > 1) drawIndex(pdf.page(l.pageW, l.pageH), l, info, ++page, total, appVersion)
+            if (l.tiling.sheets.size > 1) {
+                // The index takes whichever way round shows the drawing biggest.
+                val side = indexScale(l, LETTER_H, LETTER_W) > indexScale(l, LETTER_W, LETTER_H)
+                val (w, h) = if (side) LETTER_H to LETTER_W else LETTER_W to LETTER_H
+                drawIndex(pdf.page(w, h), w, h, l, info, ++page, total, appVersion)
+            }
             for (s in l.tiling.sheets) drawSheet(pdf.page(l.pageW, l.pageH), l, s, info, ++page, total, appVersion)
         }
         return pdf.bytes("${info.name} sketches", "Cave Survey $appVersion")
@@ -129,19 +134,24 @@ object SketchPdf {
 
         val gridNote = "grid ${SketchScale.length(d.fineSquare, d.lengthUnit)}, bold ${SketchScale.length(d.boldSquare, d.lengthUnit)}"
         val where = if (tiling.sheets.size > 1) "Sheet ${s.name} of ${tiling.sheets.size}" else ""
-        titleStrip(p, l, top + h, info, where, "${d.scaleLabel} · $gridNote", ptPerM, page, pages, appVersion)
+        titleStrip(p, l, l.pageW, top + h, info, where, "${d.scaleLabel} · $gridNote", ptPerM, page, pages, appVersion)
     }
 
-    private fun drawIndex(p: Pdf.Page, l: Layout, info: SurveyInfo, page: Int, pages: Int, appVersion: String) {
+    private fun sheetsBox(l: Layout) = l.tiling.sheets.fold(null as Box?) { b, s -> b?.union(s.area) ?: s.area }!!
+
+    private fun indexScale(l: Layout, pageW: Double, pageH: Double): Double {
+        val all = sheetsBox(l)
+        return min((pageW - 2 * SIDE) / all.width, (pageH - TOP - BOTTOM) / all.height)
+    }
+
+    private fun drawIndex(p: Pdf.Page, pageW: Double, pageH: Double, l: Layout, info: SurveyInfo, page: Int, pages: Int, appVersion: String) {
         val d = l.drawing
         val tiling = l.tiling
-        val all = tiling.sheets.fold(null as Box?) { b, s -> b?.union(s.area) ?: s.area }!!
-        val areaW = l.pageW - 2 * SIDE
-        val areaH = l.pageH - TOP - BOTTOM
-        val ptPerM = min(areaW / all.width, areaH / all.height)
+        val all = sheetsBox(l)
+        val ptPerM = indexScale(l, pageW, pageH)
         val w = all.width * ptPerM
         val h = all.height * ptPerM
-        val left = (l.pageW - w) / 2
+        val left = (pageW - w) / 2
         val top = TOP
         val t = Affine.translate(left - all.left * ptPerM, top - all.top * ptPerM).after(Affine.scale(ptPerM))
         drawContent(p, d, t, ptPerM, names = true)
@@ -153,7 +163,7 @@ object SketchPdf {
             p.textCentred(a.x + sw / 2, a.y + sh / 2, s.name, min(36.0, sh / 3), colour = SHEET_EDGE, opacity = 0.45, font = Pdf.Font.BOLD)
         }
         val ratio = (pointsPerMetre(1) / ptPerM)
-        titleStrip(p, l, top + h, info, "Index to ${tiling.sheets.size} sheets",
+        titleStrip(p, l, pageW, top + h, info, "Index to ${tiling.sheets.size} sheets",
             "Sheets at ${d.scaleLabel}; this index about 1:${roundRatio(ratio)}", ptPerM, page, pages, appVersion)
     }
 
@@ -163,11 +173,11 @@ object SketchPdf {
         return ((r / p).roundToInt() * p).toInt()
     }
 
-    private fun titleStrip(p: Pdf.Page, l: Layout, drawingBottom: Double, info: SurveyInfo, where: String, scaleText: String,
+    private fun titleStrip(p: Pdf.Page, l: Layout, pageW: Double, drawingBottom: Double, info: SurveyInfo, where: String, scaleText: String,
                            ptPerM: Double, page: Int, pages: Int, appVersion: String) {
         val d = l.drawing
         val left = SIDE
-        val right = l.pageW - SIDE
+        val right = pageW - SIDE
         val y = drawingBottom + 28
         val view = if (d.view == SketchView.PLAN) "Plan" else "Extended profile"
         p.text(left, y, "${info.name} — $view", 12.0, Pdf.Font.BOLD)
