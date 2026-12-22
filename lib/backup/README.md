@@ -8,10 +8,7 @@ Package `cavesurvey.core.backup`. Depends on [survey-store](../survey-store), [d
 
 ## Example
 
-```kotlin
-val backup = CardBackup(myCardFolder)
-when (val r = backup.backup(surveyFolder)) { else -> println(r) }
-```
+A complete example that compiles and runs (it is part of the tests) is in [docs/REUSE.md](../../docs/REUSE.md#backup-safe-copies-to-a-card-or-folder).
 
 ## Gotchas
 

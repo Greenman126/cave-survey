@@ -12,18 +12,7 @@ One survey is one folder of readable files (see docs/FILES.md):
 
 ## Example
 
-```kotlin
-import cavesurvey.core.*
-import cavesurvey.core.store.*
-
-val library = SurveyLibrary(File("/data/CaveSurvey"))
-val survey = library.create(SurveyInfo("Upper Passage", lengthUnit = Lengths.METRES))
-when (val r = survey.record(ShotKind.MANUAL, 4.31, 231.4, -12.6, from = "0", to = "1")) {
-    is RecordResult.Saved -> println("saved shot ${r.shot.id}")
-    is RecordResult.Pending -> println("held, will retry: ${r.error.message}")
-    is RecordResult.Duplicate -> {}
-}
-```
+A complete example that compiles and runs (it is part of the tests) is in [docs/REUSE.md](../../docs/REUSE.md#survey-store-a-survey-on-disk).
 
 ## Gotchas
 

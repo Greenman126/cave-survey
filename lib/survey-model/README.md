@@ -15,15 +15,7 @@ Plain data and rules for a cave survey, with no files and no I/O:
 
 ## Example
 
-```kotlin
-import cavesurvey.core.*
-
-val entries = listOf(
-    LogEntry.Reading(1, java.time.Instant.now(), ShotKind.MANUAL, 4.31, 231.4, -12.6, from = "0", to = "1"),
-)
-val shots = ShotReducer.reduce(entries).shots
-val (from, to) = Stations.next(shots)          // "1" to "2"
-```
+A complete example that compiles and runs (it is part of the tests) is in [docs/REUSE.md](../../docs/REUSE.md#survey-model-shots-the-shot-log-and-station-names).
 
 ## Gotchas
 

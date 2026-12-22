@@ -10,14 +10,7 @@ The only two ways the app writes files, so that pulling the battery or killing t
 
 ## Example
 
-```kotlin
-import cavesurvey.core.durable.Durable
-import java.io.File
-
-val f = File(dir, "settings.txt")
-Durable.replace(f, "units=feet\n".toByteArray(), backupDir = File(dir, "backups"), keepBackups = 5)
-Durable.append(File(dir, "events.log"), "started\n".toByteArray())
-```
+A complete example that compiles and runs (it is part of the tests) is in [docs/REUSE.md](../../docs/REUSE.md#durable-write-files-that-survive-a-crash).
 
 ## Gotchas
 

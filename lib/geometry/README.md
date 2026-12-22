@@ -6,12 +6,7 @@ Package `cavesurvey.core.geom`. Depends on nothing but the Kotlin standard libra
 
 ## Example
 
-```kotlin
-import cavesurvey.core.geom.*
-
-val p = Path2(listOf(Seg.MoveTo(P2(0.0, 0.0)), Seg.CubicTo(P2(1.0, 0.0), P2(1.0, 1.0), P2(2.0, 1.0))))
-val box = p.transform(Affine.scale(2.0, 2.0)).bounds()
-```
+A complete example that compiles and runs (it is part of the tests) is in [docs/REUSE.md](../../docs/REUSE.md#geometry-paths-transforms-and-bounds).
 
 ## Gotchas
 

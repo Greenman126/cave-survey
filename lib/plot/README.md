@@ -9,13 +9,7 @@ Package `cavesurvey.core.plot`. Depends on [survey-model](../survey-model).
 
 ## Example
 
-```kotlin
-import cavesurvey.core.plot.*
-
-val layout = SimpleTraverse.layout(info, shots)
-val profile = ExtendedProfile.unfold(layout, shots)
-val projected = ProjectedProfile.project(layout, ProjectedProfile.bestFacing(layout))
-```
+A complete example that compiles and runs (it is part of the tests) is in [docs/REUSE.md](../../docs/REUSE.md#plot-station-positions-and-profiles).
 
 ## Gotchas
 

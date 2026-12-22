@@ -12,7 +12,7 @@ Survex runs on the device, and sketches can be drawn. The BRIC4 link has not bee
 
 | Part | What it does |
 |---|---|
-| `lib/` | Everything that isn't screens, as 16 small plain-Kotlin libraries with no Android code (survey data, crash-safe files, the survey store, import and export formats, plots, Survex, stats, sketching, PDF, the BRIC4 protocol, card backup). Each builds and tests on any computer with a JDK and can be lifted into another project on its own: see `docs/REUSE.md` and the README in each folder. |
+| `lib/` | Everything that isn't screens, as 16 small plain-Kotlin libraries with no Android code (survey data, crash-safe files, the survey store, import and export formats, plots, Survex, stats, sketching, PDF, the BRIC4 protocol, card backup). Each builds and tests on any computer with a JDK and can be lifted into another project on its own: see [docs/REUSE.md](docs/REUSE.md) and the README in each folder. |
 | `lib/*/src/test` | Unit tests, cut-file and corruption tests, and kill-the-app crash tests, next to the code they test. |
 | `core/` | All the libraries in one dependency, which is what the app uses, and the tests that check several libraries together. |
 | `app/` | The Android app: survey list, shot list, typing shots in, editing and deleting, and the recovery screen. |
@@ -24,6 +24,7 @@ Survex runs on the device, and sketches can be drawn. The BRIC4 link has not bee
 | `docs/IMPORT.md` | Importing Survex, Compass and TopoDroid files as new surveys. |
 | `docs/CARD-BACKUP.md` | The SD card backup: a copy of each survey kept on the card as you go, and restoring from it. |
 | `docs/INSTRUMENTS.md` | The instrument layer, the BRIC4 protocol, how no shot is lost, and what to try with a real BRIC4. |
+| `docs/REUSE.md` | How to use the libraries in another project, with examples that the tests compile and run. |
 
 ## Building
 

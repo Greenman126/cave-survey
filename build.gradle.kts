@@ -34,7 +34,7 @@ fun Project.configureLibrary() {
             from(components["java"])
             pom {
                 description.set(project.description)
-                licenses { license { name.set("GPL-3.0-or-later"); url.set("https://www.gnu.org/licenses/gpl-3.0.html") } }
+                licenses { license { name.set("GPL-3.0"); url.set("https://www.gnu.org/licenses/gpl-3.0.html") } }
             }
         }
     }
@@ -50,6 +50,8 @@ fun Project.configureLibrary() {
         maxHeapSize = "1g"
         systemProperty("crash.rounds", System.getProperty("crash.rounds") ?: "40")
         systemProperty("bench", System.getProperty("bench") ?: "false")
+        // -Dupdate.examples=true rewrites the compiled copies of the docs/REUSE.md examples (core).
+        System.getProperty("update.examples")?.let { systemProperty("update.examples", it) }
         System.getProperty("jfr")?.let { jvmArgs("-XX:StartFlightRecording=filename=$it,settings=profile") }
         testLogging {
             events("passed", "skipped", "failed")

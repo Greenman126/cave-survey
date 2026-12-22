@@ -13,15 +13,7 @@ The instrument layer, with no Android code and no survey storage:
 
 ## Example
 
-```kotlin
-import cavesurvey.core.instrument.*
-
-val sim = SimulatedBric4()
-val loop = ExecutorLoop("bric4")
-val driver = Bric4Driver(sim.name, sim, myHost, loop)   // myHost: your InstrumentHost
-driver.connect()
-sim.takeShot(distance = 4.2, azimuth = 120.0, clino = -10.0)   // myHost.record(...) is called
-```
+A complete example that compiles and runs (it is part of the tests) is in [docs/REUSE.md](../../docs/REUSE.md#instrument-and-live-shots-a-bric4-into-a-survey).
 
 ## Gotchas
 

@@ -6,11 +6,7 @@ Package `cavesurvey.core.testkit`. Depends on nothing but the Kotlin standard li
 
 ## Example
 
-```kotlin
-val lines = StandIn.run(MyWriter::class.java, listOf(dir.path), killAfter = 50)
-val acked = lines.filter { it.startsWith("ACK ") }
-// now reopen the files in dir and check every acked record is there
-```
+A complete example that compiles and runs (it is part of the tests) is in [docs/REUSE.md](../../docs/REUSE.md#testkit-test-that-nothing-acknowledged-is-lost).
 
 ## Gotchas
 

@@ -6,9 +6,7 @@ Package `cavesurvey.core.sheet`. Depends on [survey-formats](../survey-formats),
 
 ## Example
 
-```kotlin
-val pdf: ByteArray = SurveySheet.write(ExportData(info, shots), appVersion = "1.0")
-```
+A complete example that compiles and runs (it is part of the tests) is in [docs/REUSE.md](../../docs/REUSE.md#survey-sheet-printable-notes-sheet).
 
 ## Gotchas
 

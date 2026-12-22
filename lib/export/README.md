@@ -9,11 +9,7 @@ Package `cavesurvey.core.export`. Depends on [sketch](../sketch), [survey-format
 
 ## Example
 
-```kotlin
-val drawing = SketchDrawing(SketchView.PLAN, items, centreline, ratio = 500, lengthUnit = "metres")
-val pdf: ByteArray = SketchPdf.write(listOf(drawing), info, appVersion = "1.0")
-val svg: String = SketchSvgExport.write(drawing, info, appVersion = "1.0")
-```
+A complete example that compiles and runs (it is part of the tests) is in [docs/REUSE.md](../../docs/REUSE.md#export-sketch-pdf-and-svg-and-everything-at-once).
 
 ## Gotchas
 

@@ -8,15 +8,7 @@ Package `cavesurvey.core.formats and cavesurvey.core.importer`. Depends on [surv
 
 ## Example
 
-```kotlin
-import cavesurvey.core.formats.*
-import cavesurvey.core.importer.SurveyImport
-
-val result = SurveyImport.read("cave.svx", bytes)
-val first = result.surveys.first()
-val svx: String = SvxWriter.write(info, shots)
-val dat: String = CompassExport.write(ExportData(info, shots), appVersion = "1.0")
-```
+A complete example that compiles and runs (it is part of the tests) is in [docs/REUSE.md](../../docs/REUSE.md#survey-formats-import-and-export).
 
 ## Gotchas
 

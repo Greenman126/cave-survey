@@ -15,15 +15,7 @@ The sketch model and everything that doesn't draw on a screen:
 
 ## Example
 
-```kotlin
-import cavesurvey.core.geom.P2
-import cavesurvey.core.sketch.*
-
-val store = SketchStore.open(surveyFolder, SketchView.PLAN)
-val nodes = StrokeFilter.apply(fingerPoints, LineStyle.SMOOTH) ?: return
-store.commit(listOf(SketchOp.Add(LineItem(store.newId(), "wall", Ink(), nodes))))
-val marks = SketchRenderer().render(store.all.first())   // draw these on your canvas
-```
+A complete example that compiles and runs (it is part of the tests) is in [docs/REUSE.md](../../docs/REUSE.md#sketch-draw-store-and-render-sketches).
 
 ## Gotchas
 

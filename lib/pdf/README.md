@@ -6,14 +6,7 @@ Package `cavesurvey.core.pdf`. Depends on [geometry](../geometry).
 
 ## Example
 
-```kotlin
-import cavesurvey.core.pdf.Pdf
-
-val pdf = Pdf()                       // US Letter, points
-val page = pdf.page()
-page.text(72.0, 72.0, "Hello cave", size = 14.0)
-val bytes: ByteArray = pdf.bytes(title = "Test", producer = "me")
-```
+A complete example that compiles and runs (it is part of the tests) is in [docs/REUSE.md](../../docs/REUSE.md#pdf-write-a-pdf).
 
 ## Gotchas
 

@@ -9,11 +9,7 @@ Package `cavesurvey.core.survex`. Depends on [survey-model](../survey-model), [p
 
 ## Example
 
-```kotlin
-val cavern = Cavern(File("/usr/bin/cavern"), File("/usr/share/survex"), File("/tmp/cavern-runs"))
-val result = cavern.process(info, shots)
-if (result.processed) result.loops.forEach { println("${it.stations} ${it.percent}%") }
-```
+A complete example that compiles and runs (it is part of the tests) is in [docs/REUSE.md](../../docs/REUSE.md#survex-loop-closure-with-survex-cavern).
 
 ## Gotchas
 

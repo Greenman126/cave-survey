@@ -6,10 +6,7 @@ Package `cavesurvey.core.stats`. Depends on [survey-model](../survey-model), [su
 
 ## Example
 
-```kotlin
-val s = SurveyStats.of(info, shots)
-println(StatsFormat.length(s.length, info.lengthUnit))
-```
+A complete example that compiles and runs (it is part of the tests) is in [docs/REUSE.md](../../docs/REUSE.md#stats-survey-statistics).
 
 ## Gotchas
 

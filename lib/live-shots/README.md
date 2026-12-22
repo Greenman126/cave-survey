@@ -8,11 +8,7 @@ Package `cavesurvey.core.live`. Depends on [instrument](../instrument), [survey-
 
 ## Example
 
-```kotlin
-val host = SurveyInstrumentHost(survey, onRecorded = { println(it.outcome) }, stateChanged = {}, notice = ::println)
-val driver = Bric4Driver(deviceName, gattLink, host, ExecutorLoop("bric4"))
-driver.connect()
-```
+A complete example that compiles and runs (it is part of the tests) is in [docs/REUSE.md](../../docs/REUSE.md#instrument-and-live-shots-a-bric4-into-a-survey).
 
 ## Gotchas
 
