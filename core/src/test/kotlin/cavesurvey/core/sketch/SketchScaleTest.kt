@@ -96,7 +96,7 @@ class SketchScaleTest {
     @Test
     fun inkIsSizedOnPaperAtTheDrawingScale() {
         // A standard wall (weight 2) is 0.4 mm on paper: 9.6 cm of cave at 1:240, twice that at 1:480.
-        val wall = LineItem(1, "wall", Ink(2.0), listOf(Node(P2(0.0, 0.0)), Node(P2(5.0, 0.0))))
+        val wall = LineItem(1, "test-plain-line", Ink(2.0), listOf(Node(P2(0.0, 0.0)), Node(P2(5.0, 0.0))))
         fun width(ratio: Int) = (SketchRenderer(paperRatio = ratio).render(wall).first() as Mark.Stroke).width
         near(width(240), 0.096)
         near(width(480), 0.192)
