@@ -57,6 +57,7 @@ fun ShotListScreen(model: AppModel) {
     var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Shot?>(null) }
     var exporting by remember { mutableStateOf(false) }
+    var details by remember { mutableStateOf(false) }
     val unit = survey.info.lengthUnit
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -71,7 +72,8 @@ fun ShotListScreen(model: AppModel) {
         // Upright the toolbar row is full, so Stats sits in the top bar instead.
         val stats: @Composable () -> Unit = { ToolButton("Stats", { model.openSurveyStats() }) }
         Column(Modifier.fillMaxSize()) {
-            Header(survey.info.name, shots, pending, onBack = { model.closeSurvey() }, tools = if (wide) tools else stats)
+            Header(survey.info.name, shots, pending, onBack = { model.closeSurvey() }, onDetails = { details = true },
+                tools = if (wide) tools else stats)
             if (!wide) {
                 // Upright the toolbar gets its own row, with the next leg at its end.
                 Row(
@@ -120,6 +122,10 @@ fun ShotListScreen(model: AppModel) {
     }
 
     if (exporting) ExportDialog(survey, model.survex) { exporting = false }
+    if (details) DetailsDialog(survey.info, onDismiss = { details = false }) { info ->
+        details = false
+        model.updateDetails(info)
+    }
     if (adding) {
         ShotDialog(initial = null, suggestedFrom = next.first, suggestedTo = next.second,
             onDismiss = { adding = false },
@@ -138,7 +144,8 @@ fun ShotListScreen(model: AppModel) {
 
 /** The slim bar along the top: back, the survey's name and state, and the toolbar when wide. */
 @Composable
-private fun Header(name: String, shots: List<Shot>, pending: Int, onBack: () -> Unit, tools: (@Composable () -> Unit)?) {
+private fun Header(name: String, shots: List<Shot>, pending: Int, onBack: () -> Unit, onDetails: () -> Unit,
+                   tools: (@Composable () -> Unit)?) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -160,8 +167,10 @@ private fun Header(name: String, shots: List<Shot>, pending: Int, onBack: () -> 
                 )
             }
         }
-        if (tools != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { tools() }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Cave, team and sketcher, for the survey sheet and exports.
+            ToolButton("Details", onDetails, solid = false)
+            tools?.invoke()
         }
     }
     HorizontalDivider(color = Field.line)

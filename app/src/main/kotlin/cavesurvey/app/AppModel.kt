@@ -229,6 +229,15 @@ class AppModel(
         onMain { openLoaded(s) }
     }
 
+    /** Saves the open survey's cave, team and sketcher. Shots and Survex are not touched. */
+    fun updateDetails(info: SurveyInfo) {
+        val s = survey ?: return
+        background {
+            s.updateInfo(info)
+            onMain { if (survey === s) revision++ }
+        }
+    }
+
     fun openSurvey(entry: SurveyLibrary.Entry) = background {
         val s = try {
             library.open(entry.folder)
