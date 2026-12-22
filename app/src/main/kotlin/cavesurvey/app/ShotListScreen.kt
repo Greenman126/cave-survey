@@ -76,6 +76,7 @@ fun ShotListScreen(model: AppModel) {
     val onExtend: (Shot, Extend?) -> Unit = { shot, e -> model.setExtend(shot, e) }
     var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Shot?>(null) }
+    var renaming by remember { mutableStateOf<ShotRow.Leg?>(null) }
     var exporting by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf(false) }
     val unit = survey.info.lengthUnit
@@ -119,7 +120,7 @@ fun ShotListScreen(model: AppModel) {
             }
             if (wide) {
                 Row(Modifier.fillMaxSize()) {
-                    ShotTable(shots, backsights, extends, onExtend, Modifier.weight(1f).fillMaxHeight(), wide = true, unit = unit) { editing = it }
+                    ShotTable(shots, backsights, extends, onExtend, Modifier.weight(1f).fillMaxHeight(), wide = true, unit = unit, onRenameLeg = { renaming = it }) { editing = it }
                     Column(
                         Modifier.width(280.dp).fillMaxHeight().background(Field.panel)
                             .verticalScroll(rememberScrollState()).padding(12.dp),
@@ -130,7 +131,7 @@ fun ShotListScreen(model: AppModel) {
                     }
                 }
             } else {
-                ShotTable(shots, backsights, extends, onExtend, Modifier.weight(1f).fillMaxWidth(), wide = false, unit = unit) { editing = it }
+                ShotTable(shots, backsights, extends, onExtend, Modifier.weight(1f).fillMaxWidth(), wide = false, unit = unit, onRenameLeg = { renaming = it }) { editing = it }
                 Column(Modifier.fillMaxWidth().background(Field.panel).padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     SurvexStrip(model)
@@ -149,6 +150,12 @@ fun ShotListScreen(model: AppModel) {
             onDismiss = { adding = false },
             onSave = { r -> adding = false; model.addManual(r.from, r.to, r.distance, r.azimuth, r.clino, r.comment) },
             lengthUnit = unit)
+    }
+    renaming?.let { leg ->
+        LegRenameDialog(leg, onDismiss = { renaming = null }) { from, to ->
+            renaming = null
+            model.editAll(leg.shots.map { it.id }, mapOf("from" to from, "to" to to))
+        }
     }
     editing?.let { shot ->
         ShotDialog(initial = shot, suggestedFrom = shot.from ?: "", suggestedTo = shot.to ?: "",
@@ -206,7 +213,8 @@ private val EXTEND_WIDTH = 44.dp
 
 @Composable
 private fun ShotTable(shots: List<Shot>, backsights: Map<Long, Backsights.Check>, extends: Map<Long, ShotExtend>,
-                      onExtend: (Shot, Extend?) -> Unit, modifier: Modifier, wide: Boolean, unit: String, onTap: (Shot) -> Unit) {
+                      onExtend: (Shot, Extend?) -> Unit, modifier: Modifier, wide: Boolean, unit: String,
+                      onRenameLeg: (ShotRow.Leg) -> Unit, onTap: (Shot) -> Unit) {
     val state = rememberLazyListState()
     // A leg taken as several shots shows as one row; tap it to see the shots behind it.
     val rows = remember(shots) { ShotRow.of(shots) }
@@ -239,7 +247,14 @@ private fun ShotTable(shots: List<Shot>, backsights: Map<Long, Backsights.Check>
                         LegLine(r, wide, unit, expanded, Backsights.agree(r.shots.mapNotNull { backsights[it.id] }),
                             extends[r.shots.first().id], { e -> onExtend(r.shots.first(), e) }) { open = if (expanded) open - r.key else open + r.key }
                     }
-                    if (expanded) items(r.shots, key = { -it.id }) { s -> ShotLine(s, wide, backsights[s.id]?.agrees, inLeg = true) { onTap(s) } }
+                    if (expanded) {
+                        items(r.shots, key = { -it.id }) { s -> ShotLine(s, wide, backsights[s.id]?.agrees, inLeg = true) { onTap(s) } }
+                        item(key = "rename-${r.key}") {
+                            Row(Modifier.fillMaxWidth().background(Field.panel).padding(start = 28.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)) {
+                                BigButton("Rename leg", { onRenameLeg(r) })
+                            }
+                        }
+                    }
                 }
             }
         }
