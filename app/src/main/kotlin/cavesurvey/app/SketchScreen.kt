@@ -245,12 +245,14 @@ private fun TopBar(model: AppModel, session: SketchSession, ui: SketchUi, wide: 
 
 /**
  * The scraps of this view, one button each, then New scrap and what the other scraps show
- * behind the one being drawn. Scrolls sideways when there are many.
+ * behind the one being drawn, wrapping onto more rows on a narrow screen.
  */
 @Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 private fun ScrapStrip(session: SketchSession, ui: SketchUi) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically) {
+    // Wraps onto a second row rather than scrolling, so every button shows on a phone.
+    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (n in session.scraps) {
             val size = session.scrapSizes[n] ?: 0
             ToolButton("${shortName(session.nameOf(n))} · $size", {
@@ -262,12 +264,14 @@ private fun ScrapStrip(session: SketchSession, ui: SketchUi) {
         if (session.deletedScraps.isNotEmpty()) {
             ToolButton("Deleted (${session.deletedScraps.size})", { ui.deletedDialog = true }, solid = false)
         }
-        session.scrapUndo?.let { words ->
-            Text(words, color = Field.muted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+        ToolButton("Behind: ${ui.behind.label}", { ui.behind = ui.behind.next() }, solid = false, on = ui.behind != Scraps.Behind.NONE)
+    }
+    // Straight after a delete or join: what happened, and Undo (the top bar's Undo does the same).
+    session.scrapUndo?.let { words ->
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(words, Modifier.weight(1f, fill = false), color = Field.muted, style = MaterialTheme.typography.bodySmall, maxLines = 2)
             ToolButton("Undo", { ui.selected = null; session.undo() })
         }
-        Spacer(Modifier.size(4.dp))
-        ToolButton("Behind: ${ui.behind.label}", { ui.behind = ui.behind.next() }, solid = false, on = ui.behind != Scraps.Behind.NONE)
     }
 }
 
