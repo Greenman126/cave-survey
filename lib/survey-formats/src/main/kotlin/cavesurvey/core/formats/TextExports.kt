@@ -111,7 +111,7 @@ object WallsExport {
         if (info.team.isNotBlank()) head("; Team: " + clean(info.team))
         if (info.sketcher.isNotBlank()) head("; Sketcher: " + clean(info.sketcher.trim()))
         if (info.instrument.isNotBlank()) head("; Instrument: " + clean(info.instrument))
-        if (info.comment.isNotBlank()) head("; " + clean(info.comment))
+        for (c in info.commentLines()) head("; " + clean(c))
         head("; Legs shot more than once are averaged. LRUD is as typed in, or else estimated from the splays.")
         for ((app, w) in names.renamed) head("; Station \"${clean(app)}\" is written as $w")
         val units = buildString {
@@ -158,7 +158,7 @@ object CompassExport {
         line("SURVEY NAME: " + surveyName(info.name))
         val d = info.date
         val comment = listOf(info.sketcher.trim().takeIf { it.isNotEmpty() }?.let { "Sketcher: $it" } ?: "",
-            info.comment, "Cave Survey $appVersion").filter { it.isNotBlank() }.joinToString(" - ")
+            info.commentLines().joinToString(" / "), "Cave Survey $appVersion").filter { it.isNotBlank() }.joinToString(" - ")
         line("SURVEY DATE: ${d.monthValue} ${d.dayOfMonth} ${d.year}  COMMENT:" + ascii(comment).take(80))
         line("SURVEY TEAM:")
         line(ascii(info.team).take(100))
