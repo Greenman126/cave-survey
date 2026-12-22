@@ -1,3 +1,10 @@
+plugins {
+    id("org.jetbrains.kotlin.jvm")
+}
+
+// Bytecode for Java 17, so Android (minSdk 26) can use it.
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
+
 description = "Runs Survex cavern on a survey and reads its results (.3d positions, loop closures, messages)."
 
 dependencies {

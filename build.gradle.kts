@@ -1,7 +1,6 @@
-// Plugin versions live in settings.gradle.kts (pluginManagement).
-plugins {
-    id("org.jetbrains.kotlin.jvm") apply false
-}
+// Plugin versions live in settings.gradle.kts (pluginManagement). Each library applies the Kotlin
+// plugin itself rather than here: loading it into this root project would put it in a class loader
+// that can't see the Android plugin, and the app's build would fail.
 
 // Settings every library in lib/ shares: plain Kotlin for the JVM, bytecode for Java 17 so
 // Android (minSdk 26) can use it, JUnit 5 tests, and a Maven publication so another project can
@@ -10,7 +9,10 @@ val libraryVersion = "0.1.0"
 
 subprojects {
     if (!path.startsWith(":lib:") && path != ":core") return@subprojects
-    apply(plugin = "org.jetbrains.kotlin.jvm")
+    plugins.withId("org.jetbrains.kotlin.jvm") { configureLibrary() }
+}
+
+fun Project.configureLibrary() {
     apply(plugin = "java-library")
     apply(plugin = "maven-publish")
     group = "cavesurvey"
@@ -21,9 +23,6 @@ subprojects {
         targetCompatibility = JavaVersion.VERSION_17
         withSourcesJar()
     }
-    extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension> {
-        compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
-    }
     dependencies {
         "testImplementation"(kotlin("test"))
         "testImplementation"("org.junit.jupiter:junit-jupiter:5.11.4")
@@ -31,7 +30,7 @@ subprojects {
     }
     extensions.configure<PublishingExtension> {
         publications.create<MavenPublication>("library") {
-            artifactId = if (path == ":core") "core" else name
+            artifactId = project.name
             from(components["java"])
             pom {
                 description.set(project.description)
