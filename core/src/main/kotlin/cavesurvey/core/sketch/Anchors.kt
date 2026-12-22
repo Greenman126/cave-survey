@@ -6,13 +6,19 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.max
 
-/** A leg on the sketch page: its permanent shot id and its two ends, in page metres. */
-data class LegFrame(val shot: Long, val a: P2, val b: P2) {
+/**
+ * A leg on the sketch page: its permanent shot id and its two ends, in page metres.
+ *
+ * A [mirrored] leg is a profile leg drawn right to left. Its normal and angle are those of the
+ * same leg drawn left to right, mirrored, so when a leg's extend is turned round the drawing
+ * on it flips over sideways and the roof stays above the floor.
+ */
+data class LegFrame(val shot: Long, val a: P2, val b: P2, val mirrored: Boolean = false) {
     val length: Double get() = a.distance(b)
     val dir: P2 get() = (b - a).normalized()
     /** Unit normal: the side a positive offset is on. */
-    val normal: P2 get() = dir.let { P2(-it.y, it.x) }
-    val angleDeg: Double get() = angleOf(b - a) * 180 / PI
+    val normal: P2 get() = dir.let { if (mirrored) P2(it.y, -it.x) else P2(-it.y, it.x) }
+    val angleDeg: Double get() = (if (mirrored) angleOf(a - b) else angleOf(b - a)) * 180 / PI
 }
 
 /**
@@ -67,7 +73,8 @@ class LegFrames(val frames: List<LegFrame>) {
 
         fun profile(profile: Profile) = LegFrames(profile.legs.filter { !it.closesLoop }.mapNotNull { l ->
             val shot = l.shotIds.minOrNull() ?: return@mapNotNull null
-            LegFrame(shot, P2(l.start.s, -l.start.z), P2(l.end.s, -l.end.z)).takeIf { it.length > 1e-6 }
+            LegFrame(shot, P2(l.start.s, -l.start.z), P2(l.end.s, -l.end.z), mirrored = l.end.s < l.start.s)
+                .takeIf { it.length > 1e-6 }
         }.distinctBy { it.shot })
     }
 }

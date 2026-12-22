@@ -5,6 +5,7 @@ import cavesurvey.core.Shot
 import cavesurvey.core.ShotFlag
 import cavesurvey.core.ShotKind
 import cavesurvey.core.SurveyInfo
+import cavesurvey.core.plot.Extend
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
@@ -20,7 +21,7 @@ object CsvExport {
         val sb = StringBuilder()
         fun row(vararg cells: String) { sb.append(cells.joinToString(",") { cell(it) }).append("\r\n") }
         row("From", "To", "Length ($unit)", "Azimuth ($angle)", "Inclination ($angle)",
-            "Type", "Flags", "Comment", "Time (UTC)", "Instrument")
+            "Type", "Flags", "Extend", "Comment", "Time (UTC)", "Instrument")
         val time = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneOffset.UTC)
         for (s in shots) {
             if (s.deleted || !s.distance.isFinite() || !s.azimuth.isFinite() || !s.clino.isFinite()) continue
@@ -37,7 +38,8 @@ object CsvExport {
             }.joinToString(" ")
             row(s.from?.trim() ?: "", if (s.isLeg) s.to!!.trim() else "",
                 fmt(s.distance, 3), fmt(s.azimuth, 2), fmt(s.clino, 2),
-                type, flags, s.comment ?: "", time.format(s.time), s.source ?: "by hand")
+                type, flags, (if (s.isLeg) Extend.parse(s.extend)?.code else null) ?: "",
+                s.comment ?: "", time.format(s.time), s.source ?: "by hand")
         }
         return sb.toString()
     }

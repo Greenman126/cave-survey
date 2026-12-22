@@ -3,6 +3,7 @@ package cavesurvey.app
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,6 +21,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,6 +44,10 @@ import cavesurvey.app.instrument.InstrumentPanel
 import cavesurvey.core.Shot
 import cavesurvey.core.ShotFlag
 import cavesurvey.core.instrument.Stations
+import cavesurvey.core.plot.Extend
+import cavesurvey.core.plot.ExtendedProfile
+import cavesurvey.core.plot.ShotExtend
+import cavesurvey.core.survex.CavernLayout
 import java.util.Locale
 
 /**
@@ -54,6 +61,15 @@ fun ShotListScreen(model: AppModel) {
     val shots = remember(model.revision) { survey.shots }
     val pending = remember(model.revision) { survey.pendingCount }
     val next = remember(model.revision) { nextStations(shots) }
+    // Which way each leg runs on the extended profile, worked out the way the sketch does it.
+    val survex = model.survex
+    val extends = remember(model.revision, survex) {
+        runCatching {
+            val layout = CavernLayout(survex).layout(survey.info, shots)
+            ExtendedProfile.shotDirections(ExtendedProfile.unfold(layout, shots), shots)
+        }.getOrDefault(emptyMap())
+    }
+    val onExtend: (Shot, Extend?) -> Unit = { shot, e -> model.setExtend(shot, e) }
     var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Shot?>(null) }
     var exporting by remember { mutableStateOf(false) }
@@ -99,7 +115,7 @@ fun ShotListScreen(model: AppModel) {
             }
             if (wide) {
                 Row(Modifier.fillMaxSize()) {
-                    ShotTable(shots, Modifier.weight(1f).fillMaxHeight(), wide = true, unit = unit) { editing = it }
+                    ShotTable(shots, extends, onExtend, Modifier.weight(1f).fillMaxHeight(), wide = true, unit = unit) { editing = it }
                     Column(
                         Modifier.width(280.dp).fillMaxHeight().background(Field.panel)
                             .verticalScroll(rememberScrollState()).padding(12.dp),
@@ -111,7 +127,7 @@ fun ShotListScreen(model: AppModel) {
                     }
                 }
             } else {
-                ShotTable(shots, Modifier.weight(1f).fillMaxWidth(), wide = false, unit = unit) { editing = it }
+                ShotTable(shots, extends, onExtend, Modifier.weight(1f).fillMaxWidth(), wide = false, unit = unit) { editing = it }
                 Column(Modifier.fillMaxWidth().background(Field.panel).padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     InstrumentPanel(model.instrument, compact = true)
@@ -179,9 +195,12 @@ private fun Header(name: String, shots: List<Shot>, pending: Int, onBack: () -> 
 private val columns = listOf(0.9f, 0.9f, 1.1f, 1.1f, 1.0f)
 /** Sideways there is room for notes beside the numbers, which keeps rows short. */
 private const val NOTE_WEIGHT = 2.6f
+/** The extended profile arrow's column: narrow, but wide enough to tap with gloves. */
+private val EXTEND_WIDTH = 44.dp
 
 @Composable
-private fun ShotTable(shots: List<Shot>, modifier: Modifier, wide: Boolean, unit: String, onTap: (Shot) -> Unit) {
+private fun ShotTable(shots: List<Shot>, extends: Map<Long, ShotExtend>, onExtend: (Shot, Extend?) -> Unit,
+                      modifier: Modifier, wide: Boolean, unit: String, onTap: (Shot) -> Unit) {
     val state = rememberLazyListState()
     LaunchedEffect(shots.size) { if (shots.isNotEmpty()) state.scrollToItem(shots.size - 1) }
     Column(modifier) {
@@ -190,6 +209,8 @@ private fun ShotTable(shots: List<Shot>, modifier: Modifier, wide: Boolean, unit
                 Text(h, Modifier.weight(columns[i]), style = MaterialTheme.typography.labelMedium, color = Field.muted,
                     textAlign = if (i >= 2) TextAlign.End else TextAlign.Start)
             }
+            Text("EXT", Modifier.width(EXTEND_WIDTH), style = MaterialTheme.typography.labelMedium, color = Field.muted,
+                textAlign = TextAlign.Center)
             if (wide) Text("NOTE", Modifier.weight(NOTE_WEIGHT).padding(start = 20.dp),
                 style = MaterialTheme.typography.labelMedium, color = Field.muted)
         }
@@ -198,13 +219,13 @@ private fun ShotTable(shots: List<Shot>, modifier: Modifier, wide: Boolean, unit
                 style = MaterialTheme.typography.bodyLarge, color = Field.muted)
         }
         LazyColumn(Modifier.fillMaxSize(), state = state) {
-            items(shots, key = { it.id }) { s -> ShotRow(s, wide) { onTap(s) } }
+            items(shots, key = { it.id }) { s -> ShotRow(s, wide, extends[s.id], { e -> onExtend(s, e) }) { onTap(s) } }
         }
     }
 }
 
 @Composable
-private fun ShotRow(s: Shot, wide: Boolean, onTap: () -> Unit) {
+private fun ShotRow(s: Shot, wide: Boolean, extend: ShotExtend?, onExtend: (Extend?) -> Unit, onTap: () -> Unit) {
     val dim = s.deleted || ShotFlag.EXCLUDED in s.flags
     val color = if (dim || s.isSplay) Field.muted else Field.text
     val deco = if (s.deleted) TextDecoration.LineThrough else TextDecoration.None
@@ -232,6 +253,7 @@ private fun ShotRow(s: Shot, wide: Boolean, onTap: () -> Unit) {
                         textDecoration = deco),
                     textAlign = if (i >= 2) TextAlign.End else TextAlign.Start)
             }
+            ExtendCell(s, extend, onExtend)
             if (wide) Text(note, Modifier.weight(NOTE_WEIGHT).padding(start = 20.dp), color = noteColor,
                 style = MaterialTheme.typography.bodySmall, maxLines = 2)
         }
@@ -240,6 +262,58 @@ private fun ShotRow(s: Shot, wide: Boolean, onTap: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall, color = noteColor)
         }
     }
+}
+
+/**
+ * The leg's arrow on the extended profile: → right, ← left, ↕ vertical, seen from its
+ * from-station. Grey when it just follows the passage, white and bold when someone set it.
+ * Tapping it offers the four choices. Splays and deleted shots have none.
+ */
+@Composable
+private fun ExtendCell(s: Shot, extend: ShotExtend?, onExtend: (Extend?) -> Unit) {
+    if (extend == null || s.deleted) {
+        Spacer(Modifier.width(EXTEND_WIDTH))
+        return
+    }
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.width(EXTEND_WIDTH).heightIn(min = Field.row).clickable { open = true },
+        contentAlignment = Alignment.Center) {
+        Text(arrow(extend.extend), style = MaterialTheme.typography.titleLarge.copy(
+            fontWeight = if (extend.chosen) FontWeight.Bold else FontWeight.Normal),
+            color = if (extend.chosen) Field.text else Field.muted)
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Field.raised) {
+            ExtendChoices(s.from ?: "", s.to ?: "", extend) { e -> open = false; onExtend(e) }
+        }
+    }
+}
+
+/** The extended profile choices for one leg; [onPick] gets null for "follow the passage". */
+@Composable
+fun ExtendChoices(from: String, to: String, extend: ShotExtend, onPick: (Extend?) -> Unit) {
+    Column {
+        Text("Extended profile, $from → $to", Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.labelLarge, color = Field.muted)
+        val choices = listOf(Extend.RIGHT to "Right", Extend.LEFT to "Left", Extend.VERTICAL to "Vertical", null to "Follow the passage")
+        for ((e, label) in choices) {
+            val current = if (extend.chosen) extend.extend == e else e == null
+            DropdownMenuItem(
+                text = {
+                    Text((e?.let { arrow(it) + "  " } ?: "") + label + (if (current) "  ✓" else ""),
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontWeight = if (current) FontWeight.Bold else FontWeight.Normal),
+                        color = Field.text)
+                },
+                onClick = { onPick(e) },
+                modifier = Modifier.heightIn(min = Field.touch),
+            )
+        }
+    }
+}
+
+private fun arrow(e: Extend) = when (e) {
+    Extend.RIGHT -> "→"
+    Extend.LEFT -> "←"
+    Extend.VERTICAL -> "↕"
 }
 
 fun fmt(v: Double, decimals: Int): String = String.format(Locale.ROOT, "%.${decimals}f", v)

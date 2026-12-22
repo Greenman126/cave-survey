@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import cavesurvey.core.RecordResult
+import cavesurvey.core.Shot
+import cavesurvey.core.plot.Extend
 import cavesurvey.core.ShotKind
 import cavesurvey.core.SurveyBackup
 import cavesurvey.core.SurveyCheck
@@ -406,6 +408,33 @@ class AppModel(
 
     fun edit(shotId: Long, changes: Map<String, String?>) = change { it.edit(shotId, changes) }
     fun delete(shotId: Long) = change { it.delete(shotId) }
+
+    /**
+     * Sets which way [shot]'s leg runs on the extended profile, or clears it with null so the
+     * leg follows the passage. Every shot of the leg gets it (a BRIC4 leg is three shots), turned
+     * round for one taken from the other end, so they never disagree.
+     */
+    fun setExtend(shot: Shot, extend: Extend?) {
+        if (!shot.isLeg) return
+        val a = shot.from!!.trim()
+        val b = shot.to!!.trim()
+        change { folder ->
+            var err: java.io.IOException? = null
+            for (s in folder.shots) {
+                if (s.deleted || !s.isLeg) continue
+                val sf = s.from!!.trim()
+                val st = s.to!!.trim()
+                val value = when {
+                    sf == a && st == b -> extend
+                    sf == b && st == a -> extend?.reversed()
+                    else -> continue
+                }
+                if (Extend.parse(s.extend) == value && (value != null || s.extend == null)) continue
+                folder.edit(s.id, mapOf("extend" to value?.code))?.let { if (err == null) err = it }
+            }
+            err
+        }
+    }
     fun restore(shotId: Long) = change { it.restore(shotId) }
 
     fun retry() {

@@ -1,5 +1,7 @@
 package cavesurvey.core
 
+import cavesurvey.core.plot.Extend
+
 /**
  * Writes the current shots as a Survex .svx file: a third readable copy of the survey that
  * opens in Survex, Aven and TopoDroid. Each shot is written as its own line for now; the
@@ -76,6 +78,7 @@ object SvxWriter {
             if (flags.isNotEmpty()) appendLine("*flags " + flags.joinToString(" ") { "not $it" })
         }
         appendLine("*end $block")
+        if (!legsOnly) extendSpec(live, block, names).forEach(::appendLine)
         return SvxOutput(sb.toString(), block, shotLines, names.toApp)
     }
 
@@ -99,6 +102,35 @@ object SvxWriter {
             toApp[candidate] = key
             return candidate
         }
+    }
+
+    /**
+     * The legs whose extended profile direction was set in the app, as comment lines. Cavern
+     * has no command for this; Survex's extend program reads the same lines, without the
+     * leading "; ", from a spec file. A vertical leg has no spec command and is only noted.
+     */
+    private fun extendSpec(live: List<Shot>, block: String, names: StationNames): List<String> {
+        val seen = HashSet<Set<String>>()
+        val lines = ArrayList<String>()
+        for (s in live) {
+            if (!s.isLeg || ShotFlag.EXCLUDED in s.flags) continue
+            val e = Extend.parse(s.extend) ?: continue
+            val from = names.svx(s.from!!) ?: continue
+            val to = names.svx(s.to!!) ?: continue
+            if (!seen.add(setOf(from, to))) continue
+            lines += when (e) {
+                Extend.LEFT -> "; *eleft $block.$from $block.$to"
+                Extend.RIGHT -> "; *eright $block.$from $block.$to"
+                Extend.VERTICAL -> "; vertical $block.$from $block.$to"
+            }
+        }
+        if (lines.isEmpty()) return lines
+        return listOf(
+            ";",
+            "; Extended profile directions set in the app, each from the first station to the second.",
+            "; For Survex's extend program, save the *e lines without \"; \" as a spec file and run",
+            "; extend --specfile=FILE with the .3d file.",
+        ) + lines
     }
 
     private fun measure(s: Shot) =

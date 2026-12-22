@@ -25,8 +25,27 @@ The screen only reads the shots already in memory. It never writes to the survey
   station already is
 - stations not joined to the first one are drawn as a separate piece 10 m to the east
 
-The extended profile (`ExtendedProfile.unfold`) lays each leg flat by its horizontal length,
-running right unless a shot's `extend` says `left`, `right` or `vertical`.
+The extended profile (`ExtendedProfile.unfold`) lays each leg flat by its horizontal length.
+The first leg runs right. A shot's `extend` (`left`, `right` or `vertical`, seen walking from
+the shot's from-station to its to-station) sets its leg's way; a leg with none carries on the
+way the passage before it went.
+
+## Extended profile direction on the shot list
+
+The **EXT** column on the shot list shows each leg's arrow: → right, ← left, ↕ vertical, seen
+from the shot's from-station. A grey arrow follows the passage; a white bold one was set.
+Tap the arrow for **Right**, **Left**, **Vertical** or **Follow the passage**. The choice goes
+to every shot of that leg (a BRIC4 leg is three shots; a shot taken from the other end gets
+the opposite), as an `edit ... extend=left` line in `shots.log`. Splays have no arrow: they
+follow their station.
+
+The lineplot's profile and the profile sketch use the same directions. When a leg is turned
+round, sketch strokes tied to it flip over sideways with it, so the roof stays on top
+(`LegFrame.mirrored`).
+
+Exports: the CSV has an **Extend** column, and the Survex file ends with the set directions
+as comments in the spec file form of Survex's `extend` program (`; *eleft survey.1 survey.2`).
+Cavern has no command for them, and Walls and Compass files have no place for them.
 
 ## Swapping in Survex
 

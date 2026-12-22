@@ -67,7 +67,7 @@ names, so Survex never joins stations by mistake.
 
 - Real-world coordinates (`*cs`, `*fix` against a grid): needs PROJ in place of the stand-in.
 - Extended elevation from Survex's `extend` program; the lineplot's profile still unfolds the
-  legs itself.
+  legs itself, using the directions set on the shot list (see LINEPLOT.md).
 - Only English messages are bundled.
 - Survex's warnings about splays (such as a compass reading over 360) aren't shown, since
   splays aren't sent to cavern.

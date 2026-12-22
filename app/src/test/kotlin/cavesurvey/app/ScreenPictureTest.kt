@@ -30,7 +30,7 @@ import java.time.LocalDate
 @Config(sdk = [28])
 class ScreenPictureTest {
 
-    private fun sampleSurvey(lengthUnit: String = "metres"): SurveyFolder {
+    private fun sampleSurvey(lengthUnit: String = "metres", turnLeft: Boolean = false): SurveyFolder {
         val dir = File(Files.createTempDirectory("pic").toFile(), "Upper-Series")
         val s = SurveyFolder.create(dir, SurveyInfo("Upper Series", LocalDate.parse("2026-12-21"), team = "Ana, Ben",
             lengthUnit = lengthUnit))
@@ -41,6 +41,11 @@ class ScreenPictureTest {
         val wrong = s.record(ShotKind.MANUAL, 9.99, 0.0, 0.0, from = "6", to = "7")
         s.delete((wrong as cavesurvey.core.RecordResult.Saved).shot.id)
         s.record(ShotKind.MANUAL, 2.95, 247.2, -6.0, from = "6", to = "7")
+        if (turnLeft) {
+            // The pit leg turned left on the extended profile; the legs after it follow.
+            val pit = s.shots.first { it.from == "5" && it.to == "6" }
+            s.edit(pit.id, mapOf("extend" to "left"))
+        }
         return s
     }
 
@@ -63,9 +68,9 @@ class ScreenPictureTest {
         }
     }
 
-    private fun shotList(name: String, lengthUnit: String = "metres") {
+    private fun shotList(name: String, lengthUnit: String = "metres", turnLeft: Boolean = false) {
         val model = survexModel()
-        model.showSurvey(sampleSurvey(lengthUnit))
+        model.showSurvey(sampleSurvey(lengthUnit, turnLeft))
         waitForSurvex(model)
         captureRoboImage("build/screenshots/$name.png") {
             FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { ShotListScreen(model) } }
@@ -84,6 +89,24 @@ class ScreenPictureTest {
     /** A typical phone held upright, like the one the app was first tried on. */
     @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
     fun shotListOnAPhone() = shotList("shot-list-phone-411dp")
+
+    /** One leg turned left on the extended profile: its arrow is bold, the legs after it follow in grey. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun shotListWithALegTurnedLeftOnAPhone() = shotList("shot-list-extend-phone-411dp", turnLeft = true)
+
+    /** The choices a tap on a leg's arrow offers. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun extendChoicesOnAPhone() {
+        captureRoboImage("build/screenshots/extend-choices-phone-411dp.png") {
+            FieldTheme {
+                Box(Modifier.fillMaxSize().background(Field.background)) {
+                    Box(Modifier.background(Field.raised)) {
+                        ExtendChoices("5", "6", cavesurvey.core.plot.ShotExtend(cavesurvey.core.plot.Extend.LEFT, chosen = true)) {}
+                    }
+                }
+            }
+        }
+    }
 
     /** A survey in feet, as new surveys are: the distance column says ft. */
     @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
