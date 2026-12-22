@@ -138,6 +138,10 @@ class SketchUi(initial: Toolbar) {
     var scrapsOpen by mutableStateOf(false)
     /** What the other scraps show faintly behind the one being drawn. */
     var behind by mutableStateOf(Scraps.Behind.WALLS)
+    /** The dialog to name, join or delete the scrap on the screen is open. */
+    var scrapDialog by mutableStateOf(false)
+    /** The list of deleted scraps, to bring one back, is open. */
+    var deletedDialog by mutableStateOf(false)
     /** The projected profile's bearing picker is open. */
     var facingOpen by mutableStateOf(false)
     /** Which panel the bottom bar has open over the drawing, or null. */
@@ -228,6 +232,8 @@ fun SketchScreen(model: AppModel, ui: SketchUi = remember { SketchUi(Toolbar.loa
         }
         ui.picker?.let { SymbolPicker(session, ui, it) }
         ui.askText?.let { LabelDialog(session, ui, it) }
+        if (ui.scrapDialog) ScrapDialog(session) { ui.scrapDialog = false; ui.selected = null }
+        if (ui.deletedDialog) DeletedScrapsDialog(session) { ui.deletedDialog = false; ui.selected = null }
         if (ui.facingOpen && placed != null) {
             FacingDialog(placed.layout, session.facing ?: cavesurvey.core.plot.ProjectedProfile.bestFacing(placed.layout),
                 drawn = session.scrapSizes.values.any { it > 0 } || session.items.isNotEmpty(),
@@ -245,7 +251,7 @@ private fun TopBar(model: AppModel, session: SketchSession, ui: SketchUi, wide: 
         !session.loaded -> "Opening…"
         session.unsaved > 0 -> "${plural(session.unsaved, "change")} not saved yet"
         else -> "Saved · ${plural(session.items.size, "item")}"
-    }.let { if (session.scraps.size > 1) "${Scraps.name(session.scrap)} of ${session.scraps.size} · $it" else it }
+    }.let { if (session.scraps.size > 1) "${session.nameOf(session.scrap)} · ${session.scraps.indexOf(session.scrap) + 1} of ${session.scraps.size} · $it" else it }
     // One row of icons: the drawing gets the room. Hold an icon to see its name.
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -266,21 +272,33 @@ private fun TopBar(model: AppModel, session: SketchSession, ui: SketchUi, wide: 
 
 /**
  * The scraps of this view, one button each, then New scrap and what the other scraps show
- * behind the one being drawn. Scrolls sideways when there are many.
+ * behind the one being drawn, wrapping onto more rows on a narrow screen.
  */
 @Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 private fun ScrapStrip(session: SketchSession, ui: SketchUi) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically) {
+    // Wraps onto a second row rather than scrolling, so every button shows on a phone.
+    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (n in session.scraps) {
             val size = session.scrapSizes[n] ?: 0
-            ToolButton("${Scraps.name(n)} · $size", {
+            ToolButton("${shortName(session.nameOf(n))} · $size", {
                 if (n != session.scrap) { ui.selected = null; session.switchScrap(n) }
             }, on = n == session.scrap)
         }
         ToolButton("+ New scrap", { ui.selected = null; session.newScrap() }, enabled = session.loaded)
-        Spacer(Modifier.size(4.dp))
+        ToolButton("Name, join, delete…", { ui.scrapDialog = true }, solid = false, enabled = session.loaded)
+        if (session.deletedScraps.isNotEmpty()) {
+            ToolButton("Deleted (${session.deletedScraps.size})", { ui.deletedDialog = true }, solid = false)
+        }
         ToolButton("Behind: ${ui.behind.label}", { ui.behind = ui.behind.next() }, solid = false, on = ui.behind != Scraps.Behind.NONE)
+    }
+    // Straight after a delete or join: what happened, and Undo (the top bar's Undo does the same).
+    session.scrapUndo?.let { words ->
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(words, Modifier.weight(1f, fill = false), color = Field.muted, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+            ToolButton("Undo", { ui.selected = null; session.undo() })
+        }
     }
 }
 
@@ -308,8 +326,9 @@ private fun ViewAndUndo(model: AppModel, session: SketchSession, ui: SketchUi, w
             for (v in SketchView.entries) IconTool(viewIcon(v), viewMenuLabel(v), { choose(v) }, on = model.sketchView == v)
         }
         // Which scrap is on the screen; opens the strip with the others and New scrap.
-        IconTool(SketchIcons.scraps, "Scraps: ${Scraps.name(session.scrap)}", { ui.scrapsOpen = !ui.scrapsOpen },
-            on = ui.scrapsOpen, solid = false, badge = "${session.scrap}")
+        // The badge is its place in the list, as in "2 of 3" under the survey name.
+        IconTool(SketchIcons.scraps, "Scraps: ${session.nameOf(session.scrap)}", { ui.scrapsOpen = !ui.scrapsOpen },
+            on = ui.scrapsOpen, solid = false, badge = "${session.scraps.indexOf(session.scrap) + 1}")
         // The projected profile's bearing; opens the swivelling picker.
         if (session.view == SketchView.PROJECTED) {
             IconTool(SketchIcons.facing, session.facing?.let { "Facing ${cavesurvey.core.plot.bearingLabel(it)}" } ?: "Facing",

@@ -5,7 +5,6 @@ import cavesurvey.core.sketch.Affine
 import cavesurvey.core.sketch.Box
 import cavesurvey.core.sketch.ItemCodec
 import cavesurvey.core.sketch.Mark
-import cavesurvey.core.sketch.Scraps
 import cavesurvey.core.sketch.P2
 import cavesurvey.core.sketch.SketchScale
 import cavesurvey.core.sketch.SketchSvg
@@ -87,7 +86,7 @@ object SketchSvgExport {
         // moved apart in Inkscape. Item numbers are per scrap, so ids carry the scrap's number.
         layer(sb, "sketch", "Sketch") {
             for (scrap in d.scraps) {
-                layer(sb, "scrap-${scrap.number}", Scraps.name(scrap.number)) {
+                layer(sb, "scrap-${scrap.number}", SketchSvg.esc(scrap.name)) {
                     for (item in scrap.items) {
                         sb.append("""<g id="s${scrap.number}-item-${item.id}" inkscape:label="${SketchSvg.esc(item.symbol)}">""").append('\n')
                         for (m in d.renderer.render(item)) sb.append(markSvg(m, t, k)).append('\n')
