@@ -82,6 +82,45 @@ class ScreenPictureTest {
         }
     }
 
+    /** A small cave with a loop, a side passage, a pitch and splays at most stations. */
+    private fun plotSurvey(): SurveyFolder {
+        val dir = File(Files.createTempDirectory("plot").toFile(), "Upper-Series")
+        val s = SurveyFolder.create(dir, SurveyInfo("Upper Series", LocalDate.parse("2026-12-21"), team = "Ana, Ben"))
+        val legs = listOf(
+            Triple("0", "1", doubleArrayOf(6.2, 95.0, -4.0)), Triple("1", "2", doubleArrayOf(5.4, 120.0, -8.0)),
+            Triple("2", "3", doubleArrayOf(7.9, 88.0, 2.0)), Triple("3", "4", doubleArrayOf(4.1, 20.0, -35.0)),
+            Triple("4", "5", doubleArrayOf(6.6, 330.0, -5.0)), Triple("5", "1", doubleArrayOf(8.3, 228.0, 14.0)),
+            Triple("3", "6", doubleArrayOf(5.0, 140.0, -60.0)), Triple("6", "7", doubleArrayOf(9.0, 150.0, -3.0)),
+            Triple("7", "8", doubleArrayOf(6.4, 200.0, 4.0)), Triple("8", "9", doubleArrayOf(5.2, 175.0, -2.0)),
+        )
+        for ((from, to, m) in legs) {
+            s.record(ShotKind.MANUAL, m[0], m[1], m[2], from = from, to = to)
+            for (k in 0 until 4) s.record(ShotKind.SCAN, 1.0 + (k % 2) * 1.4, m[1] + 45.0 + k * 90.0, -5.0 + k * 6, from = to)
+        }
+        return s
+    }
+
+    private fun plot(name: String, view: PlotView) {
+        val model = AppModel(RuntimeEnvironment.getApplication() as CaveSurveyApp)
+        model.showSurvey(plotSurvey())
+        model.openPlot()
+        captureRoboImage("build/screenshots/$name.png") {
+            FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { PlotScreen(model, initialView = view) } }
+        }
+    }
+
+    @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
+    fun plotPlanSideways() = plot("plot-plan-sideways-960dp", PlotView.PLAN)
+
+    @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
+    fun plotProfileSideways() = plot("plot-profile-sideways-960dp", PlotView.PROFILE)
+
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun plotPlanOnAPhone() = plot("plot-plan-phone-411dp", PlotView.PLAN)
+
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun plotProfileOnAPhone() = plot("plot-profile-phone-411dp", PlotView.PROFILE)
+
     @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
     fun recoveryScreen() {
         val s = sampleSurvey()

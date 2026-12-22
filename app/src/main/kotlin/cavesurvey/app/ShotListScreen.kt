@@ -75,14 +75,14 @@ fun ShotListScreen(model: AppModel) {
                             .verticalScroll(rememberScrollState()).padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Controls(next, onByHand = { adding = true })
+                        Controls(next, onByHand = { adding = true }, onPlot = { model.openPlot() })
                     }
                 }
             } else {
                 ShotTable(shots, Modifier.weight(1f).fillMaxWidth(), wide = false) { editing = it }
                 Column(Modifier.fillMaxWidth().background(Field.panel).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Controls(next, onByHand = { adding = true }, compact = true)
+                    Controls(next, onByHand = { adding = true }, onPlot = { model.openPlot() }, compact = true)
                 }
             }
         }
@@ -195,11 +195,22 @@ private fun ShotRow(s: Shot, wide: Boolean, onTap: () -> Unit) {
 }
 
 @Composable
-private fun Controls(next: Pair<String, String>, onByHand: () -> Unit, compact: Boolean = false) {
-    Text(
-        "Next leg ${next.first} → ${next.second}",
-        style = MaterialTheme.typography.titleMedium, color = Field.text,
-    )
+private fun Controls(next: Pair<String, String>, onByHand: () -> Unit, onPlot: () -> Unit, compact: Boolean = false) {
+    val nextLeg: @Composable (Modifier) -> Unit = { m ->
+        Text(
+            "Next leg ${next.first} → ${next.second}", m,
+            style = MaterialTheme.typography.titleMedium, color = Field.text,
+        )
+    }
+    if (compact) {
+        // Upright there is room for the lineplot button beside the next leg's stations.
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            nextLeg(Modifier.weight(1f))
+            BigButton("Lineplot", onPlot)
+        }
+    } else {
+        nextLeg(Modifier)
+    }
     if (!compact) {
         Column(Modifier.fillMaxWidth().background(Field.warnBg, RoundedCornerShape(14.dp)).padding(14.dp)) {
             Text("BRIC4 not connected", style = MaterialTheme.typography.labelLarge, color = Field.warnText)
@@ -216,6 +227,8 @@ private fun Controls(next: Pair<String, String>, onByHand: () -> Unit, compact: 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) { buttons(Modifier.weight(1f)) }
     } else {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { buttons(Modifier.fillMaxWidth()) }
+        Spacer(Modifier.size(8.dp))
+        BigButton("Lineplot", onPlot, Modifier.fillMaxWidth())
     }
 }
 

@@ -22,6 +22,8 @@ sealed class Screen {
     data class Recovery(val report: RecoveryReport) : Screen()
     data object Surveys : Screen()
     data object Shots : Screen()
+    /** The lineplot of the open survey. Read only. */
+    data object Plot : Screen()
 }
 
 data class RecoveryReport(
@@ -130,6 +132,14 @@ class AppModel(private val app: CaveSurveyApp) {
         survey = s
         revision++
         screen = Screen.Shots
+    }
+
+    fun openPlot() {
+        if (survey != null) screen = Screen.Plot
+    }
+
+    fun closePlot() {
+        screen = if (survey != null) Screen.Shots else Screen.Surveys
     }
 
     fun closeSurvey() {

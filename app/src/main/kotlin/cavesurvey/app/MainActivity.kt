@@ -60,5 +60,9 @@ fun AppRoot(model: AppModel, onAskPermission: () -> Unit) {
             BackHandler { model.closeSurvey() }
             ShotListScreen(model)
         }
+        Screen.Plot -> {
+            BackHandler { model.closePlot() }
+            PlotScreen(model)
+        }
     }
 }
