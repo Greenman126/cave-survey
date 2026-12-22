@@ -222,7 +222,9 @@ class SurveyFolder private constructor(
         val st = station.trim()
         require(st.isNotEmpty()) { "no station" }
         require(lrud.sides.all { it == null || (it.isFinite() && it >= 0) }) { "bad LRUD" }
-        if ((reduced.lruds[st] ?: Lrud.NONE) == lrud) return null
+        // Compare as it would be saved (to 4 places), so typing the same size again adds nothing.
+        val asSaved = (asSaved(LogEntry.StationLrud(nextSeq, now(), st, lrud)) as LogEntry.StationLrud).lrud
+        if ((reduced.lruds[st] ?: Lrud.NONE) == asSaved) return null
         return appendOrHold(LogEntry.StationLrud(nextSeq++, now(), st, lrud))
     }
 
@@ -240,9 +242,9 @@ class SurveyFolder private constructor(
         val made = ArrayList<LogEntry>()
         val time = now()
         for (s in shots) {
-            val r = LogEntry.Reading(nextSeq++, time, ShotKind.MANUAL, s.distance, s.azimuth, s.clino,
+            val r = asSaved(LogEntry.Reading(nextSeq++, time, ShotKind.MANUAL, s.distance, s.azimuth, s.clino,
                 from = s.from?.trim()?.ifEmpty { null }, to = s.to?.trim()?.ifEmpty { null },
-                source = source, comment = s.comment?.ifBlank { null })
+                source = source, comment = s.comment?.ifBlank { null })) as LogEntry.Reading
             made += r
             val changes = LinkedHashMap<String, String?>()
             if (s.flags.isNotEmpty()) changes["flags"] = ShotFlag.format(s.flags)
@@ -276,7 +278,8 @@ class SurveyFolder private constructor(
     @Synchronized
     fun updateInfo(newInfo: SurveyInfo) {
         infoFile.write(newInfo)
-        info = newInfo
+        // Hold what the file now says (the declination to the places it keeps), as a reopen would.
+        info = SurveyInfo.parse(newInfo.toText().toByteArray(Charsets.UTF_8)) ?: newInfo
         writeSvxQuietly()
     }
 
@@ -333,7 +336,15 @@ class SurveyFolder private constructor(
         return true
     }
 
-    private fun appendOrHold(e: LogEntry): IOException? {
+    /**
+     * The entry exactly as reading its line back gives it: numbers to the places the log keeps.
+     * What the app holds in memory is always what a reopen would give, so nothing (the shot
+     * list, survey.svx, Survex, stats) changes by a rounding step when the survey is reopened.
+     */
+    private fun asSaved(e: LogEntry): LogEntry = LogEntry.parse(e.body())
+
+    private fun appendOrHold(entry: LogEntry): IOException? {
+        val e = asSaved(entry)
         // Entries must reach the log in order, so a new one waits behind any that failed.
         if (pending.isNotEmpty()) retryPending()
         val err: IOException? = if (pending.isEmpty()) {

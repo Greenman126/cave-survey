@@ -216,6 +216,11 @@ class SketchDrawing(
             if (start + n * size < hi - 1e-9) n++
             return start to n
         }
+        // Refuse a drawing too big to print rather than run out of memory: a line drawn far from
+        // the rest, or a mistyped leg, can spread it over kilometres of paper.
+        val across = (b.right - b.left) / tileW
+        val down = (b.bottom - b.top) / tileH
+        if (!(across * down <= MAX_GRID)) throw java.io.IOException(tooBig(b))
         val (x0, cols) = cut(b.left, b.right, tileW)
         val (y0, rows) = cut(b.top, b.bottom, tileH)
         val used = Array(rows) { BooleanArray(cols) }
@@ -235,8 +240,20 @@ class SketchDrawing(
         val sheets = ArrayList<Sheet>()
         for (r in 0 until rows) for (c in 0 until cols) if (used[r][c]) sheets += Sheet(c, r, area(c, r))
         if (sheets.isEmpty()) sheets += Sheet(0, 0, area(0, 0))
+        if (sheets.size > MAX_SHEETS) throw java.io.IOException(tooBig(b, sheets.size))
         return Tiling(cols, rows, tileW, tileH, sheets)
     }
+}
+
+/** Sheets a drawing may be cut into, and grid squares it may cover, before it is refused as too big to print. */
+private const val MAX_SHEETS = 1000
+private const val MAX_GRID = 1_000_000.0
+
+internal fun SketchDrawing.tooBig(b: Box, sheets: Int? = null): String {
+    val w = SketchScale.length(b.width, lengthUnit)
+    val h = SketchScale.length(b.height, lengthUnit)
+    return "The ${title.lowercase()} is too big to print at 1:$ratio: it spans $w by $h" +
+        (sheets?.let { ", $it sheets" } ?: "") + ". Look for a line drawn far from the rest of the sketch."
 }
 
 /** "A" to "Z", then "AA", "AB" and so on. */

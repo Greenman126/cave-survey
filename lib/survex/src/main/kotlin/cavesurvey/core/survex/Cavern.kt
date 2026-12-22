@@ -35,6 +35,8 @@ class Cavern(
         private const val MAX_OUTPUT = 256 * 1024
         private const val MAX_3D = 64L * 1024 * 1024
         private const val RUN_PREFIX = "run-"
+        /** Makes each run folder name its own, even for runs started in the same nanosecond. */
+        private val RUNS = java.util.concurrent.atomic.AtomicLong()
     }
 
     /** Why cavern can't run here, or null if it should. */
@@ -58,7 +60,7 @@ class Cavern(
         unavailableReason()?.let { return SurvexResult.unavailable(svx.text, it) }
         val started = System.nanoTime()
         cleanLeftovers()
-        val work = File(workRoot, RUN_PREFIX + System.nanoTime())
+        val work = File(workRoot, RUN_PREFIX + System.nanoTime() + "-" + RUNS.incrementAndGet())
         try {
             if (!work.mkdirs()) throw IOException("can't make ${work.path}")
             File(work, SVX).writeText(svx.text)
@@ -114,9 +116,14 @@ class Cavern(
         }
     }
 
-    /** Removes run folders left by a run that was cut short, such as by the app being closed. */
+    /**
+     * Removes run folders left by a run that was cut short, such as by the app being closed.
+     * Only old ones: another run may be going on in the same folder (a second thread, or a
+     * second Cavern on the same work folder), and its files must not vanish under it.
+     */
     private fun cleanLeftovers() {
-        workRoot.listFiles()?.filter { it.name.startsWith(RUN_PREFIX) }?.forEach { deleteRun(it) }
+        val before = System.currentTimeMillis() - maxOf(2 * timeoutMillis, 120_000L)
+        workRoot.listFiles()?.filter { it.name.startsWith(RUN_PREFIX) && it.lastModified() < before }?.forEach { deleteRun(it) }
     }
 
     private fun deleteRun(dir: File) {

@@ -142,7 +142,11 @@ class SurveyLibrary(val root: File, private val clock: Clock = Clock.systemUTC()
 
         /** A safe folder name from a survey name: letters, digits, `-` and `_` only. */
         fun folderName(name: String): String {
-            val s = name.trim().map { if (it.isLetterOrDigit() || it == '-' || it == '_') it else '-' }
+            // Android names files in UTF-8; a desktop computer set to another character set can't
+            // name a folder with letters outside it, so those become '-' there too.
+            val names = try { java.nio.charset.Charset.forName(System.getProperty("sun.jnu.encoding") ?: "UTF-8").newEncoder() }
+                catch (_: Exception) { Charsets.UTF_8.newEncoder() }
+            val s = name.trim().map { if ((it.isLetterOrDigit() && names.canEncode(it)) || it == '-' || it == '_') it else '-' }
                 .joinToString("").replace(Regex("-+"), "-").trim('-')
             return s.take(60).ifEmpty { "survey" }
         }

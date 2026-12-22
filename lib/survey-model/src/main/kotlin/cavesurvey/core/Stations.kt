@@ -13,7 +13,7 @@ object Stations {
     }
 
     /**
-     * "7" gives "8", "A12" gives "A13", and a name ending in lowercase letters after a number
+     * "7" gives "8", "A12" gives "A13", "A07" gives "A08", and a name ending in lowercase letters after a number
      * steps the letters instead: "A15a" gives "A15b", "A15z" gives "A15aa", "A15az" gives
      * "A15ba". Skips names already used. Any other name gets a number added ("entrance"
      * gives "entrance1").
@@ -30,9 +30,13 @@ object Stations {
         val m = NUMBER.find(name)
         if (m != null) {
             val prefix = m.groupValues[1]
-            var num = m.groupValues[2].toLong() + 1
-            while (prefix + num in used) num++
-            return prefix + num
+            val digits = m.groupValues[2]
+            // Count on with as many digits as the name had ("A07" gives "A08", "A09" gives "A10"),
+            // and with no limit on its size, so a very long number can't overflow.
+            var num = java.math.BigInteger(digits) + java.math.BigInteger.ONE
+            fun named() = prefix + num.toString().padStart(digits.length, '0')
+            while (named() in used) num += java.math.BigInteger.ONE
+            return named()
         }
         var n = 1L
         while (name + n in used) n++

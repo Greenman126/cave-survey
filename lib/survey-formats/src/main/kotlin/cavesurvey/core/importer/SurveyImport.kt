@@ -93,8 +93,26 @@ object SurveyImport {
             ImportFormat.COMPASS -> CompassImport.read(decode(bytes), base)
             ImportFormat.TOPODROID -> TopoDroidImport.read(bytes, base)
         }
-        if (surveys.isEmpty()) throw ImportException("$fileName holds no shots the app can read.")
-        return ImportResult(format, fileName, surveys)
+        val usable = surveys.mapNotNull { usableShots(it) }
+        if (usable.isEmpty()) throw ImportException("$fileName holds no shots the app can read.")
+        return ImportResult(format, fileName, usable)
+    }
+
+    /**
+     * Leaves out shots whose numbers can't be stored (not a number, infinite, or a negative
+     * length, as "NaN" or "1e999" in a damaged file give), with a note saying how many; null
+     * when nothing is left. Without this, such a shot made saving the import fail.
+     */
+    private fun usableShots(survey: ImportedSurvey): ImportedSurvey? {
+        // A declination that isn't a number can't be saved either; the survey comes in without one.
+        val s = survey.info.declination?.takeIf { !it.isFinite() }?.let {
+            survey.copy(info = survey.info.copy(declination = null), notes = survey.notes + "The declination couldn't be read, so none was set.")
+        } ?: survey
+        val ok = s.shots.filter { it.distance.isFinite() && it.distance >= 0 && it.azimuth.isFinite() && it.clino.isFinite() }
+        if (ok.size == s.shots.size) return s
+        if (ok.isEmpty()) return null
+        val n = s.shots.size - ok.size
+        return s.copy(shots = ok, notes = s.notes + "$n shot${if (n == 1) "" else "s"} with numbers that can't be read (such as NaN, or too big) left out.")
     }
 
     /** UTF-8 when the bytes are valid UTF-8, otherwise the Windows character set Compass and Walls use. */

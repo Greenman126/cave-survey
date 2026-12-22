@@ -28,6 +28,8 @@ object SketchSvgExport {
     private const val INKSCAPE = "http://www.inkscape.org/namespaces/inkscape"
     private const val MARGIN_MM = 12.0
     private const val TITLE_MM = 30.0
+    /** Grid lines one way, about 20 m of paper with millimetre squares. */
+    private const val MAX_GRID_LINES = 20_000.0
 
     fun write(d: SketchDrawing, info: SurveyInfo, appVersion: String): String {
         val k = 1000.0 / d.ratio
@@ -35,6 +37,8 @@ object SketchSvgExport {
         val raw = (d.bounds ?: Box(-1.0, -1.0, 1.0, 1.0)).inset(-d.mm(MARGIN_MM))
         val sq = d.boldSquare
         val b = Box(floor(raw.left / sq) * sq, floor(raw.top / sq) * sq, ceil(raw.right / sq) * sq, ceil(raw.bottom / sq) * sq)
+        // Graph paper over kilometres of drawing would never finish: refuse it as the PDF does.
+        if (!(b.width / d.fineSquare <= MAX_GRID_LINES && b.height / d.fineSquare <= MAX_GRID_LINES)) throw java.io.IOException(d.tooBig(raw))
         val w = b.width * k
         val drawH = b.height * k
         val h = drawH + TITLE_MM
@@ -44,7 +48,9 @@ object SketchSvgExport {
         val view = d.title
         val sb = StringBuilder()
         sb.append("""<?xml version="1.0" encoding="UTF-8"?>""").append('\n')
-        sb.append("<!-- ${SketchSvg.esc(info.name)}, ${view.lowercase()}, ${d.scaleLabel}. One unit is one millimetre on paper. Made by Cave Survey $appVersion. -->\n")
+        // "--" can't appear inside an XML comment (a survey called "Pit -- lower" made the file unreadable).
+        val note = "${info.name}, ${view.lowercase()}, ${d.scaleLabel}. One unit is one millimetre on paper. Made by Cave Survey $appVersion."
+        sb.append("<!-- ${SketchSvg.esc(note).replace("--", "- -").trimEnd('-')} -->\n")
         sb.append("""<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="$INKSCAPE" version="1.1" """)
         sb.append("""width="${n(w)}mm" height="${n(h)}mm" viewBox="0 0 ${n(w)} ${n(h)}">""").append('\n')
         sb.append("<title>").append(SketchSvg.esc("${info.name} — $view")).append("</title>\n")

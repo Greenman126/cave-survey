@@ -104,8 +104,10 @@ Known limits:
 
 - A survey's very first shot, if lost on the way, can't be told apart from an earlier survey's
   shots, so it isn't fetched. It is still in the BRIC4's memory.
-- A measurement whose metadata packet is lost has no shot number, so it can't be matched if
-  it arrives again.
+- A measurement whose metadata packet is lost is stored without a shot number. When the
+  catch-up brings it back with its number, it is recognised by its identical first packet
+  (date, length and angles) and not stored twice. `Bric4FuzzTest` cuts the link at random
+  points, including between a shot's two packets, and checks every shot is stored once.
 
 ## Permissions and Android versions
 

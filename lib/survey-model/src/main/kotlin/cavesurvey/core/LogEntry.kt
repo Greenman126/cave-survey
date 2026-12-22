@@ -139,7 +139,7 @@ sealed class LogEntry {
             }
             fun req(k: String) = f[k] ?: throw FormatException("missing $k")
             fun dbl(k: String) = req(k).fastDoubleOrNull()?.takeIf { it.isFinite() } ?: throw FormatException("bad $k")
-            fun optDbl(k: String) = f[k]?.let { it.fastDoubleOrNull() ?: throw FormatException("bad $k") }
+            fun optDbl(k: String) = f[k]?.let { it.fastDoubleOrNull()?.takeIf { v -> v.isFinite() } ?: throw FormatException("bad $k") }
             fun target() = req("shot").toLongOrNull() ?: throw FormatException("bad shot")
             return when (tokens[2]) {
                 "reading" -> Reading(

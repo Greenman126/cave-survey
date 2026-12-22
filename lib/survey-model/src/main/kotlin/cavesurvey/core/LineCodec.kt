@@ -47,8 +47,11 @@ object LineCodec {
         while (i < bytes.size) {
             val b = bytes[i]
             if (b == '%'.code.toByte() && i + 2 < bytes.size) {
-                val hex = String(bytes, i + 1, 2, Charsets.US_ASCII)
-                val v = hex.toIntOrNull(16) ?: throw FormatException("bad escape %$hex")
+                val hi = Character.digit(bytes[i + 1].toInt(), 16)
+                val lo = Character.digit(bytes[i + 2].toInt(), 16)
+                // Two hex digits exactly: "%-1" or "%+F" is damage, not an escape.
+                if (hi < 0 || lo < 0) throw FormatException("bad escape %${String(bytes, i + 1, 2, Charsets.UTF_8)}")
+                val v = hi * 16 + lo
                 out.write(v)
                 i += 3
             } else if (b == '%'.code.toByte()) {

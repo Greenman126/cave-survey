@@ -32,6 +32,7 @@ class LiveShots(private val survey: SurveyFolder) {
     fun record(reading: InstrumentReading): Result {
         val r = inSurveyUnits(reading, survey.info.lengthUnit, survey.info.angleUnit)
         val shots = survey.shots
+        if (keptWithoutNumber(shots, r)) return Result(SaveOutcome.ALREADY_HAD)
         val (station, nextStation) = Stations.next(shots)
         val comment = r.problems.takeIf { it.isNotEmpty() }?.joinToString("; ", prefix = "BRIC4 warning: ")
         val run = if (r.scan) emptyList() else matchingRun(shots, station, r)
@@ -53,6 +54,23 @@ class LiveShots(private val survey: SurveyFolder) {
                 }
                 Result(SaveOutcome.SAVED, res.shot, if (makesLeg) station to nextStation else null)
             }
+        }
+    }
+
+    /**
+     * Whether [r] is a shot already saved without its number: when the link drops after a
+     * shot's first packet, what arrived is kept (so nothing is lost), but without the shot
+     * number, which comes in the second packet. The memory catch-up then sends the whole shot
+     * again with its number; it is the same measurement (the same first packet: clock stamp
+     * and readings), so it is not stored a second time.
+     */
+    private fun keptWithoutNumber(shots: List<Shot>, r: InstrumentReading): Boolean {
+        if (r.index == null) return false
+        val first = r.raw.substringBefore(cavesurvey.core.instrument.Bric4Assembler.RAW_SEPARATOR)
+        if (first.isEmpty()) return false
+        return shots.any { s ->
+            s.index == null && s.source == r.source && !s.deleted &&
+                s.raw?.substringBefore(cavesurvey.core.instrument.Bric4Assembler.RAW_SEPARATOR) == first
         }
     }
 

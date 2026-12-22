@@ -124,6 +124,14 @@ object SketchSvg {
 
     private fun n(v: Double) = ItemCodec.num(if (v.isFinite()) v else 0.0, 3)
 
-    fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+    /**
+     * Escapes text for XML. Control characters XML doesn't allow at all (a pasted label can
+     * hold them) are left out, or browsers refuse to show the whole file.
+     */
+    fun esc(s: String): String {
+        val clean = if (s.none { it < ' ' && it != '\t' && it != '\n' && it != '\r' }) s
+            else s.filter { it >= ' ' || it == '\t' || it == '\n' || it == '\r' }
+        return clean.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+    }
     fun unesc(s: String) = s.replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&#39;", "'").replace("&amp;", "&")
 }

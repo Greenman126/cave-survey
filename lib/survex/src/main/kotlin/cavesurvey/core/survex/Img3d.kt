@@ -104,9 +104,11 @@ private class Reader(private val b: ByteArray) {
             add = if (a != 0xff) a else s32()
         }
         if (del < 0 || add < 0 || del > labelLen) bad("damaged station label")
+        // Check the label fits in the file before making room for it: a damaged length could
+        // otherwise ask for gigabytes.
+        if (add.toLong() > b.size - pos) bad("ended inside a label")
         labelLen -= del
         if (labelLen + add > labelBytes.size) labelBytes = labelBytes.copyOf(maxOf(labelBytes.size * 2, labelLen + add))
-        if (pos + add > b.size) bad("ended inside a label")
         System.arraycopy(b, pos, labelBytes, labelLen, add)
         pos += add
         labelLen += add
