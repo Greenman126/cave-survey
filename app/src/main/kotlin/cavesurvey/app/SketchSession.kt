@@ -72,8 +72,13 @@ class SketchSession(
 
     private fun onMain(block: () -> Unit) = main.post(block)
 
-    private fun background(work: (SketchStore) -> Unit) = io.execute {
-        val s = store ?: return@execute
+    /** Runs [task] on the storage thread; does nothing once the sketch has been closed. */
+    private fun onIo(task: () -> Unit) {
+        try { io.execute(task) } catch (_: java.util.concurrent.RejectedExecutionException) { }
+    }
+
+    private fun background(work: (SketchStore) -> Unit) = onIo {
+        val s = store ?: return@onIo
         try {
             work(s)
         } catch (e: Exception) {
@@ -96,12 +101,12 @@ class SketchSession(
         }
     }
 
-    fun open() = io.execute {
+    fun open() = onIo {
         val s = try {
             SketchStore.open(folder, view)
         } catch (e: Exception) {
             onMain { notice = "The ${view.label.lowercase()} sketch could not be opened: ${e.message}. Its files were not changed." }
-            return@execute
+            return@onIo
         }
         store = s
         val w = s.warnings.toList()
@@ -153,7 +158,7 @@ class SketchSession(
     fun updateLegs(frames: LegFrames, line: SketchSvg.Centreline) {
         legs = frames
         centreline = line
-        io.execute { store?.let { checkLayout(it, frames) } }
+        onIo { store?.let { checkLayout(it, frames) } }
     }
 
     private fun checkLayout(s: SketchStore, frames: LegFrames) {
@@ -196,7 +201,7 @@ class SketchSession(
 
     /** Writes the SVG and stops. Called when the sketch screen closes. */
     fun close(done: () -> Unit = {}) {
-        io.execute {
+        onIo {
             store?.let {
                 try { it.snapshot(renderer, centreline, title) } catch (e: Exception) {
                     onMain { notice = "The sketch picture could not be written (${e.message}); every stroke is still in its log." }

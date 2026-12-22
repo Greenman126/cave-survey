@@ -692,8 +692,12 @@ private fun ToolPanel(session: SketchSession, ui: SketchUi) {
         Chip(if (ui.editingSlots) "Done" else "Change slots", ui.editingSlots, Modifier.weight(1f)) { ui.editingSlots = !ui.editingSlots }
     }
     Label("Preset")
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        ui.toolbar.presets.forEachIndexed { i, p -> Chip(p.name, ui.preset == i, Modifier.weight(1f)) { ui.preset = i } }
+    // Two to a row, so names like Straight fit on the narrow panel.
+    for (pair in ui.toolbar.presets.withIndex().chunked(2)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for ((i, p) in pair) Chip(p.name, ui.preset == i, Modifier.weight(1f)) { ui.preset = i }
+            if (pair.size == 1) Spacer(Modifier.weight(1f))
+        }
     }
     Label("Weight")
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
