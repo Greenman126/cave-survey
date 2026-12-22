@@ -348,7 +348,7 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
                             penOnly && !stylus -> SketchMode.PAN
                             else -> mode0
                         }
-                        val tol = 24.dp.toPx() / scale
+                        val tol = (24.dp.toPx() / scale).toDouble()
                         val pts = ArrayList<P2>()
                         val hit = LinkedHashSet<Long>()
                         var last = down.position
@@ -559,7 +559,7 @@ private class Grab(val node: Int?) {
             when (j) {
                 i -> shift(n)
                 // The next point's first handle belongs to this point.
-                i + 1 -> if (n.c1 != null) n.copy(c1 = n.c1 + d) else n
+                i + 1 -> n.c1?.let { c -> n.copy(c1 = c + d) } ?: n
                 else -> n
             }
         }

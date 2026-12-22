@@ -1,0 +1,89 @@
+# Sketching
+
+The sketch screen draws over the plan or the extended profile, the way topodroid-sketch
+does, with its symbols, line styles, stamps, weights, presets and toolbar slots. It opens
+from the **Sketch** button on the shot list.
+
+## What came from topodroid-sketch
+
+| Part | Here | From |
+|---|---|---|
+| Symbols (67 points, 27 lines, 4 areas) | `core/src/main/resources/cavesurvey/symbols`, unchanged files | `symbols-git/symbols_topodroid_sketch` |
+| Symbol file reader | `core/.../sketch/Symbols.kt` | `SymbolPoint`, `SymbolLine`, `SymbolArea`, `AreaLinePattern` |
+| Carriers, stamps, dashes, gap and end stamps, slope-fan envelope | `SketchRenderer.renderLine` | `LineSymbolEffect` |
+| Area fills and line patterns (parallel, crosshatch, dashes, bedrock) | `SketchRenderer.hatch` | `AreaPatternRenderer` |
+| Line styles Fine, Smooth (Bezier), Simplified, Straight, Snap 22.5/45/90 | `Strokes.kt` | `DrawingPointLineFilter`, `BezierInterpolator` |
+| Presets Fine, Smooth, Straight, Snap | `Preset.DEFAULTS` | sketch preset settings |
+| Weights Thin 1, Standard 2, Thick 5 | `WeightSlot.DEFAULTS` | sketch style settings |
+| Toolbar rows A and B and the quick row | `Toolbar.DEFAULT` | `ToolsetProfile.freshDefault` |
+| Line end trimming (3 points) | `StrokeFilter.dropEnds` | `dropEndPoints` |
+
+Sizes follow topodroid-sketch's ink model: weight 1 is 1.5 cm of ink on the page, so
+standard lines are 3 cm wide and pit ticks, stamps and arrows grow with the weight.
+
+## What is simpler
+
+- No experience levels: every tool is on the screen.
+- One properties panel (Select mode, tap an item) instead of a dialog per item type:
+  symbol, weight, reverse, close, size, turn, text, delete.
+- Scraps, cross-section viewports, reference images and the title block come later.
+
+## Using it
+
+- **Draw**: one finger or the pen draws with the chosen tool. Two fingers move and zoom.
+  Holding the S Pen's side button, or using its eraser end, erases.
+- **Erase**: drag over a line to take out the points under the eraser; the line is
+  shortened or split. Symbols under it are removed. Undo puts everything back.
+- **Select**: tap an item to open its panel. Drag one of its blue points to move that point,
+  or drag the item to move it all.
+- **Move**: one finger moves the view, for gloves.
+- **Pen only**: only the pen draws; a finger moves the view.
+- **Change slots**: tap a slot, then choose a symbol for it. The toolbar is kept in
+  `Documents/CaveSurvey/sketch-toolbar.txt`.
+
+## Files
+
+Each survey folder gets a `sketches/` folder:
+
+| File | Holds | Written |
+|---|---|---|
+| `plan-1.log`, `profile-1.log` | Every stroke and edit, one line each with a checksum | Appended and synced before the stroke counts |
+| `plan-1.svg`, `profile-1.svg` | The whole sketch | Replaced atomically every 50 changes and when the screen closes; the last 20 copies are in `backups/` |
+
+The SVG opens in any browser or Inkscape. Each item is one `<g>` element: its `cs:item`
+attribute is the app's record (symbol, weight, points and the legs they are tied to), and
+inside are the shapes as drawn, pit ticks, stamps and patterns included, so other programs
+show them. White ink is written black for paper. The page is in metres at 1:100.
+
+Opening a sketch reads the SVG and replays the log lines made after it. A damaged log line
+is skipped; a damaged SVG is replaced by its newest good backup, and the log keeps the lines
+since the snapshot before the newest, so nothing is lost. `SketchCrashTest` kills a
+stand-in app at random moments while it draws and rewrites the SVG, and checks that no
+saved stroke is lost.
+
+## When Survex closes a loop
+
+Every point of a line or area is tied to its nearest leg (by the leg's shot id): how far
+along it is and how far to its side. Near a junction it is tied to up to three legs,
+weighted by closeness, so lines bend smoothly. Symbols keep their size and turn with their
+leg. Pit ticks and the like are redrawn from the moved line.
+
+When new station positions arrive (Survex, or the quick traverse before Survex has run):
+
+- Moves under 2 mm are ignored.
+- Moves up to 5 cm are applied once the pen is lifted.
+- Bigger moves show a banner with the old drawing faint behind the new one:
+  **Update sketch** or **Keep for now**.
+- Applying is one change in the log, so Undo brings the old shape back.
+- An item whose leg was deleted is tied to the nearest remaining leg, kept where it is, and
+  marked for a look. Nothing is deleted.
+
+`RelayoutTest` checks a synthetic loop: no error moves nothing, strokes follow their legs,
+and applying then undoing gives back the exact original.
+
+## Not done yet
+
+- Cross-sections, reference images, layers (scraps), photos and audio points.
+- PNG, Therion and PDF export, and a PNG written on close.
+- Editing presets and weights on the device (the file can be edited).
+- Joining a new stroke onto the end of an existing line.
