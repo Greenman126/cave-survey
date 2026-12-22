@@ -223,7 +223,9 @@ fun SurveyListScreen(
 @Composable
 fun NewSurveyDialog(onDismiss: () -> Unit, onCreate: (SurveyInfo) -> Unit) {
     var name by remember { mutableStateOf("") }
+    var cave by remember { mutableStateOf("") }
     var team by remember { mutableStateOf("") }
+    var sketcher by remember { mutableStateOf("") }
     var declination by remember { mutableStateOf("") }
     var unit by remember { mutableStateOf(Lengths.NEW_SURVEY_UNIT) }
     val decl = declination.replace(',', '.').toDoubleOrNull()
@@ -237,7 +239,11 @@ fun NewSurveyDialog(onDismiss: () -> Unit, onCreate: (SurveyInfo) -> Unit) {
             Text("New survey", style = MaterialTheme.typography.titleLarge, color = Field.text)
             OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(cave, { cave = it }, label = { Text("Cave") }, singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(team, { team = it }, label = { Text("Team, separated by commas") }, singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(sketcher, { sketcher = it }, label = { Text("Sketcher") }, singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(declination, { declination = it }, label = { Text("Declination in degrees (optional)") },
                 singleLine = true, textStyle = MaterialTheme.typography.bodyLarge,
@@ -259,7 +265,8 @@ fun NewSurveyDialog(onDismiss: () -> Unit, onCreate: (SurveyInfo) -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 BigButton("Cancel", onDismiss)
                 BigButton("Create", {
-                    onCreate(SurveyInfo(name = name.trim(), team = team.trim(), declination = decl, lengthUnit = unit))
+                    onCreate(SurveyInfo(name = name.trim(), team = team.trim(), declination = decl, lengthUnit = unit,
+                        cave = cave.trim(), sketcher = sketcher.trim()))
                 }, primary = true, enabled = ok)
             }
         }

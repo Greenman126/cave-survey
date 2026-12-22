@@ -137,6 +137,15 @@ class ScreenPictureTest {
         }
     }
 
+    /** The Details button: cave, team and sketcher for the survey sheet and exports. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun surveyDetailsOnAPhone() {
+        val info = sampleSurvey().info.copy(cave = "Spring Hollow Cave", sketcher = "Ben")
+        captureRoboImage("build/screenshots/survey-details-phone-411dp.png") {
+            FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { DetailsForm(info, {}, {}) } }
+        }
+    }
+
     /** What tapping the Survex line shows: the loop and its closure. */
     @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
     fun survexDetailsOnAPhone() {
