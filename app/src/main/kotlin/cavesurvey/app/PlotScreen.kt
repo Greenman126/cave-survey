@@ -35,6 +35,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
@@ -139,7 +140,7 @@ fun PlotScreen(model: AppModel, method: SurveyLayout = SimpleTraverse, initialVi
                     showLabels, { showLabels = it }, Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 4.dp))
             }
             HorizontalDivider(color = Field.line)
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
                 val failure = data.exceptionOrNull()
                 when {
                     failure != null -> Message("The plot could not be drawn (${failure.message}). Your shots are not affected.")
@@ -225,12 +226,13 @@ private fun PlotCanvas(
         scale = next
     }
 
-    LaunchedEffect(drawing, canvasSize, infoHeight > 0) { fit() }
+    LaunchedEffect(drawing) { fit() }
 
     Box(Modifier.fillMaxSize()) {
         Canvas(
             Modifier.fillMaxSize()
-                .onSizeChanged { canvasSize = it }
+                // Fit as soon as the size is known, so the first frame drawn already shows the whole survey.
+                .onSizeChanged { if (it != canvasSize) { canvasSize = it; fit() } }
                 .pointerInput(Unit) {
                     detectTransformGestures { centroid, move, zoom, _ ->
                         if (zoom != 1f) zoomBy(zoom, centroid)
@@ -313,7 +315,9 @@ private fun PlotCanvas(
             if (view == PlotView.PLAN) northArrow(px, measurer.measure("N", labelStyle))
         }
 
-        Box(Modifier.align(Alignment.BottomStart).padding(10.dp).padding(end = 64.dp).onSizeChanged { infoHeight = it.height }) { info() }
+        Box(Modifier.align(Alignment.BottomStart).padding(10.dp).padding(end = 64.dp).onSizeChanged {
+            if (it.height != infoHeight) { infoHeight = it.height; fit() }
+        }) { info() }
 
         Column(
             Modifier.align(Alignment.BottomEnd).padding(8.dp),

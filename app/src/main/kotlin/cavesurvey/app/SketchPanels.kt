@@ -127,7 +127,7 @@ private fun PanelChip(label: String, on: Boolean, modifier: Modifier = Modifier,
         shape = RoundedCornerShape(8.dp),
         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = if (on) Field.accent else Field.surface,
+            containerColor = if (on) Field.accent else Field.raised,
             contentColor = if (on) Field.onAccent else Field.text,
         ),
     ) {
@@ -203,7 +203,7 @@ fun SymbolPicker(session: SketchSession, ui: SketchUi, why: PickerFor) {
                         shape = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(6.dp),
                         border = if (ui.slot == Slot(s.kind, s.thName)) BorderStroke(2.dp, Field.accent) else null,
-                        colors = ButtonDefaults.buttonColors(containerColor = Field.surface, contentColor = Field.text),
+                        colors = ButtonDefaults.buttonColors(containerColor = Field.raised, contentColor = Field.text),
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             SymbolIcon(s, session.renderer, Modifier.size(width = 76.dp, height = 38.dp))
