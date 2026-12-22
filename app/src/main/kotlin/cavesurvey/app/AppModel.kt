@@ -107,7 +107,8 @@ class AppModel(private val app: CaveSurveyApp) {
             onMain { loadingDetail = "Checking ${e.name}" }
             // Paths in error messages are long on a phone; the folder name says enough.
             fun short(reason: String) = reason.replace(e.folder.path + File.separator, "")
-            if (e.problem != null) { failed += "${e.folder.name}: ${short(e.problem)}"; continue }
+            val problem = e.problem
+            if (problem != null) { failed += "${e.folder.name}: ${short(problem)}"; continue }
             try {
                 checks += library.open(e.folder).check
             } catch (ex: Exception) {
