@@ -47,7 +47,8 @@ class LiveShots(private val survey: SurveyFolder) {
     data class Result(val outcome: SaveOutcome, val shot: Shot? = null, val madeLeg: Pair<String, String>? = null,
                       val notSavedReason: String? = null)
 
-    fun record(r: InstrumentReading): Result {
+    fun record(reading: InstrumentReading): Result {
+        val r = inSurveyUnits(reading, survey.info.lengthUnit, survey.info.angleUnit)
         val shots = survey.shots
         val (station, nextStation) = Stations.next(shots)
         val comment = r.problems.takeIf { it.isNotEmpty() }?.joinToString("; ", prefix = "BRIC4 warning: ")
@@ -79,16 +80,30 @@ class LiveShots(private val survey: SurveyFolder) {
      * [r]. Empty if the run is broken by anything else.
      */
     private fun matchingRun(shots: List<Shot>, station: String, r: InstrumentReading): List<Shot> {
+        val k = if (survey.info.angleUnit == "grads") 360.0 / 400.0 else 1.0
         val recent = shots.filter { !it.deleted }.takeLast(LEG_SHOTS - 1)
         if (recent.size < LEG_SHOTS - 1) return emptyList()
         val ok = recent.all { s ->
             s.kind == ShotKind.SHOT && s.isSplay && s.from == station && s.source == r.source &&
-                agree(s.distance, s.azimuth, s.clino, r.distance, r.azimuth, r.clino)
+                agree(s.distance, s.azimuth * k, s.clino * k, r.distance, r.azimuth * k, r.clino * k)
         }
         return if (ok) recent else emptyList()
     }
 
     companion object {
+        const val METRES_PER_FOOT = 0.3048
+
+        /**
+         * Instruments send metres and degrees. Shots are stored in the survey's own units
+         * (survey.svx tells Survex which), so a feet survey gets feet. The packets in `raw`
+         * keep the instrument's original values.
+         */
+        fun inSurveyUnits(r: InstrumentReading, lengthUnit: String, angleUnit: String): InstrumentReading {
+            val d = if (lengthUnit == "feet") r.distance / METRES_PER_FOOT else r.distance
+            val k = if (angleUnit == "grads") 400.0 / 360.0 else 1.0
+            return r.copy(distance = d, azimuth = r.azimuth * k, clino = r.clino * k)
+        }
+
         /** TopoDroid's default: three agreeing shots make a leg. */
         const val LEG_SHOTS = 3
         /** TopoDroid's default closeness: the shots' vectors differ by under 5% of their length. */

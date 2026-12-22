@@ -41,6 +41,13 @@ packet is ignored. A laser failure (codes 7 to 13) or a zero distance is not sto
 screen says the shot failed. Sensor warnings (codes 1 to 6, 14, 15) are stored with the
 reading, as a comment such as "BRIC4 warning: magnetometers disagree".
 
+## Units
+
+The BRIC4 sends metres and degrees. Readings are converted into the survey's own units
+before they are stored (`LiveShots.inSurveyUnits`): a survey whose `survey.txt` says
+`length=feet` gets feet in `shots.log`, and `survey.svx` tells Survex `*units tape feet`.
+Grads are converted the same way. The `raw` packets keep the instrument's own values.
+
 ## Shots, legs and splays
 
 Every reading is saved first, as a splay from the current station. When three normal shots in

@@ -293,3 +293,22 @@ class Bric4LedgerTest {
         assertEquals(a.path, InstrumentLedger(File(root, "ledger.txt")).lastSurvey("bric4-l"))
     }
 }
+
+class Bric4UnitsTest {
+    @Test
+    fun aFeetSurveyStoresFeetAndSurvexIsToldSo() {
+        val dir = Files.createTempDirectory("bric4ft").toFile().resolve("s")
+        val survey = SurveyFolder.create(dir, SurveyInfo("Feet", LocalDate.parse("2026-12-22"), lengthUnit = "feet"))
+        val loop = ManualLoop()
+        val sim = SimulatedBric4("BRIC4_FT")
+        val d = Bric4Driver("BRIC4_FT", sim, SurveyInstrumentHost(survey, {}, {}, {}), loop)
+        d.connect(); loop.runDue()
+        repeat(3) { sim.takeShot(distance = 3.048, azimuth = 90.0, clino = 0.0); loop.runDue() }
+        val shots = SurveyFolder.open(dir).shots
+        assertTrue(shots.all { kotlin.math.abs(it.distance - 10.0) < 1e-3 }, shots.map { it.distance }.toString())
+        assertEquals(3, shots.count { it.isLeg }, "the leg rule works in feet too")
+        assertTrue(File(dir, SurveyFolder.SVX).readText().contains("*units tape feet"))
+        // The instrument's own metres stay in the packets.
+        assertEquals(3.048, Bric4.primary(Bric4Assembler.unhex(shots[0].raw!!.substringBefore('.'))!!).distance, 1e-4)
+    }
+}
