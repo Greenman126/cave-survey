@@ -9,7 +9,7 @@ The app is built to its limits and must keep working on newer Tab Actives.
 |---|---|---|
 | Android | Shipped with 7.1; updated to 8.1, then 9 (One UI 1.0), its last major version | `minSdk 26` (Android 8.0). A tablet still on 7.1 needs Samsung's free update first. |
 | Screen | 8.0 inch TFT, 1280 x 800, about 189 ppi, 480 nits | Laid out for about 960 x 600 dp sideways (unconfirmed; see below), and still works at 1280 x 800 dp or 600 dp wide upright. |
-| Touch | Glove Touch and Wet Touch modes | Every control at least 64 dp tall, nothing needs a long press. |
+| Touch | Glove Touch and Wet Touch modes | Every control at least 64 dp tall, nothing everyday needs a long press (only the optional remote buttons, behind a long press on the instrument button). |
 | Pen | IP68 S Pen (Wacom), no Bluetooth | Not used yet; sketching (phase 4 and 5) reads it as a stylus with pressure. |
 | Chip and memory | Exynos 7870, 3 GB (some listings say 2 GB) | Small app, no heavy libraries, files read in one pass (20,000 shots read in about 0.25 s on a desktop). |
 | Storage | 16 GB plus microSD | Warns below 200 MB free. A second backup copy on the SD card comes later. |
