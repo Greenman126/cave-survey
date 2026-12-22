@@ -9,8 +9,8 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * A point on the sketch page, in metres. Sketches use "scene" axes like SVG and like
- * TopoDroid's canvas: x to the right, y DOWN. On the plan x is east and y is south (minus
+ * A point on the sketch page, in metres. Sketches use screen axes, like SVG and
+ * Android's canvas: x to the right, y DOWN. On the plan x is east and y is south (minus
  * north); on the extended profile x is the distance along and y is minus the height.
  */
 data class P2(val x: Double, val y: Double) {
@@ -65,7 +65,7 @@ class Path2(val segs: List<Seg>) {
         }
     })
 
-    /** Mirror in the x axis (y → −y): TopoDroid's reversed copy of a line pattern. */
+    /** Mirror in the x axis (y → −y). */
     fun mirrorY() = transform(Affine.scale(1.0, -1.0))
 
     /** Bounds of every point and control point, or null for an empty path. */

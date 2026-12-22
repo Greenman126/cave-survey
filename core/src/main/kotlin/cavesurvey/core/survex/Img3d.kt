@@ -7,7 +7,7 @@ import java.io.IOException
  * station positions, the legs between them and the loop closure figures.
  *
  * Positions are in metres: x east, y north, z up, as in Survex. Adapted from Survex's img.c
- * (GPL-2.0-or-later), which TopoDroid's Parser3d also follows.
+ * (GPL-2.0-or-later).
  */
 data class Img3d(
     val title: String,

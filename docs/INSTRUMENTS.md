@@ -23,8 +23,9 @@ stays free of libraries and every test runs on any computer.
 
 ## The BRIC4 protocol
 
-Taken from TopoDroid's `dev/bric` code (GPL-3.0-or-later) and checked against SexyTopo's
-`Bric4Manager` (GPL-3.0). Numbers are little-endian.
+The app's own code (`Bric4Protocol.kt`), written from the BRIC4's wire format below. The
+tests in `Bric4ProtocolTest` check it against packets written out by hand from this table.
+Numbers are little-endian.
 
 | Characteristic | Use |
 |---|---|
@@ -51,7 +52,7 @@ Grads are converted the same way. The `raw` packets keep the instrument's own va
 ## Shots, legs and splays
 
 Every reading is saved first, as a splay from the current station. When three normal shots in
-a row agree (their vectors differ by under 5% of their length, TopoDroid's default), the third
+a row agree (their vectors differ by under 5% of their length), the third
 is saved as the next leg and the two before it get the same to-station, each as an edit line
 in `shots.log`. Scan shots are always splays. Stations follow the shot list's "Next leg"
 (the last leg's to-station, then the next number).
@@ -125,7 +126,7 @@ None of this has met a real BRIC4 yet. Worth checking:
 - Three shots from the same spot make a leg; scans become splays.
 - Writing a time to 58d4 does make it resend memory. Switch the BRIC4 off mid-survey, take
   shots on it, switch it back on: the shots should arrive. Also walk out of range and back.
-- The clock fields: the app reads months from 1 (as SexyTopo does; TopoDroid reads them
-  differently). A shot's time shows in `shots.log`'s `raw` field.
+- The clock fields: the app reads months as 1 to 12. A shot's time shows in `shots.log`'s
+  `raw` field.
 - Whether a failed shot uses up a shot number (if it does, a "didn't arrive" message may
   follow a failed shot).

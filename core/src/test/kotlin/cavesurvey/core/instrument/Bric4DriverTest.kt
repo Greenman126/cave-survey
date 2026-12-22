@@ -222,10 +222,10 @@ class Bric4DriverTest {
         assertEquals(1, survey.shots.size, "a repeated primary packet is one reading")
         sim.takeShot(errors = listOf(8)); loop.runDue()
         assertEquals(1, survey.shots.size, "a failed laser shot is not stored")
-        assertTrue(notices.any { "laser signal too weak" in it })
+        assertTrue(notices.any { "too little laser light came back" in it })
         sim.takeShot(errors = listOf(6)); loop.runDue()
         val warned = survey.shots.last()
-        assertEquals("BRIC4 warning: magnetometers disagree (1.50)", warned.comment)
+        assertEquals("BRIC4 warning: the two magnetometers disagree (1.50)", warned.comment)
     }
 
     @Test
