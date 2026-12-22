@@ -84,7 +84,7 @@ fun SurvexStrip(model: AppModel, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
     Row(
         modifier.fillMaxWidth().heightIn(min = Field.touch)
-            .background(Field.surface, RoundedCornerShape(Field.corner))
+            .background(Field.raised, RoundedCornerShape(Field.corner))
             .clickable(enabled = line.hasDetails) { open = true }
             .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

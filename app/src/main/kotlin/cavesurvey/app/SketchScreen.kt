@@ -41,6 +41,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -177,14 +178,14 @@ fun SketchScreen(model: AppModel) {
             HorizontalDivider(color = Field.line)
             if (wide) {
                 Row(Modifier.weight(1f).fillMaxWidth()) {
-                    Box(Modifier.weight(1f).fillMaxHeight()) { SketchCanvas(session, ui, placed?.centreline) }
+                    Box(Modifier.weight(1f).fillMaxHeight().clipToBounds()) { SketchCanvas(session, ui, placed?.centreline) }
                     Column(
                         Modifier.width(280.dp).fillMaxHeight().background(Field.panel).verticalScroll(rememberScrollState()).padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) { ToolPanel(session, ui) }
                 }
             } else {
-                Box(Modifier.weight(1f).fillMaxWidth()) { SketchCanvas(session, ui, placed?.centreline) }
+                Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) { SketchCanvas(session, ui, placed?.centreline) }
                 Column(
                     Modifier.fillMaxWidth().heightIn(max = 260.dp).background(Field.panel).verticalScroll(rememberScrollState()).padding(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -247,9 +248,9 @@ private fun Chip(label: String, on: Boolean, modifier: Modifier = Modifier, enab
         shape = RoundedCornerShape(8.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 4.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = if (on) Field.accent else Field.surface,
+            containerColor = if (on) Field.accent else Field.raised,
             contentColor = if (on) Field.onAccent else Field.text,
-            disabledContainerColor = Field.surface, disabledContentColor = Field.muted.copy(alpha = 0.6f),
+            disabledContainerColor = Field.raised.copy(alpha = 0.45f), disabledContentColor = Field.muted.copy(alpha = 0.6f),
         ),
     ) {
         Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
@@ -322,9 +323,10 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
         scale = s
         pan = Offset(size.width / 2f - box.centerX.toFloat() * s, size.height / 2f - ((box.top + box.bottom) / 2).toFloat() * s)
     }
-    LaunchedEffect(size, session.loaded, centreline != null) {
+    fun fitOnce() {
         if (!fitted && size.width > 0 && session.loaded && (items.isNotEmpty() || centreline != null)) { fit(); fitted = true }
     }
+    LaunchedEffect(size, session.loaded, centreline != null) { fitOnce() }
 
     fun toPage(o: Offset) = P2(((o.x - pan.x) / scale).toDouble(), ((o.y - pan.y) / scale).toDouble())
     fun zoomBy(f: Float, around: Offset) {
@@ -338,7 +340,7 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
     Box(Modifier.fillMaxSize()) {
         Canvas(
             Modifier.fillMaxSize()
-                .onSizeChanged { size = it }
+                .onSizeChanged { size = it; fitOnce() }
                 .pointerInput(session) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -732,7 +734,7 @@ private fun SlotButton(sym: SketchSymbol?, slot: Slot?, on: Boolean, renderer: S
         shape = RoundedCornerShape(8.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(3.dp),
         border = if (on) BorderStroke(2.dp, Field.accent) else null,
-        colors = ButtonDefaults.buttonColors(containerColor = Field.surface, contentColor = Field.text),
+        colors = ButtonDefaults.buttonColors(containerColor = Field.raised, contentColor = Field.text),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (sym != null) SymbolIcon(sym, renderer, Modifier.size(width = 58.dp, height = 32.dp))
