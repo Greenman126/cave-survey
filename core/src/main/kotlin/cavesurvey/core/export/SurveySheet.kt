@@ -160,9 +160,11 @@ object SurveySheet {
             val top = firstRow + i * ROW
             fitText(p, L + STATION_W / 2, top + HALF + 5, row.station, 14.0, STATION_W - 10, Pdf.Font.BOLD, Pdf.Align.CENTRE)
             data.lrud[row.station]?.let { l ->
-                listOf(l.left, l.right, l.up, l.down).forEachIndexed { k, v ->
+                // Typed sides in ink; sides estimated from the splays in grey.
+                val typed = data.typed[row.station]?.sides
+                l.sides.forEachIndexed { k, v ->
                     if (v != null) fitText(p, xLrud + k * SIDE_W + SIDE_W / 2, top + HALF + 4, fmt(v, 1), 10.0, SIDE_W - 4,
-                        Pdf.Font.REGULAR, Pdf.Align.CENTRE)
+                        Pdf.Font.REGULAR, Pdf.Align.CENTRE, if (typed?.get(k) != null) INK else SOFT)
                 }
             }
             notes(p, notesFor(data, row), top)
@@ -200,7 +202,7 @@ object SurveySheet {
             if (info.instrument.isNotBlank()) add("Instrument: " + info.instrument.trim())
             add("Lengths in ${if (Lengths.isFeet(info.lengthUnit)) "feet" else "metres"}, angles in ${if (angle == "deg") "degrees" else "grads"}, as read")
             info.declination?.let { add("declination ${fmt(it, 2)}° not applied") }
-            add("LRUD from splays")
+            add("LRUD as typed; grey where estimated from splays")
             add("Cave Survey $appVersion")
         }.joinToString(" · ")
         fitText(p, L, fy + 18, small, 7.0, R - L, Pdf.Font.REGULAR, Pdf.Align.LEFT, SOFT)

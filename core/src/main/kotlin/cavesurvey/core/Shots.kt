@@ -34,12 +34,19 @@ data class ReplayWarning(val seq: Long, val message: String)
 
 /** Works out the current shot list from the log, oldest first. */
 object ShotReducer {
-    data class Result(val shots: List<Shot>, val warnings: List<ReplayWarning>, val dedupeKeys: Set<String>)
+    data class Result(
+        val shots: List<Shot>,
+        val warnings: List<ReplayWarning>,
+        val dedupeKeys: Set<String>,
+        /** Passage sizes typed in, by station. Sides not typed are null. */
+        val lruds: Map<String, Lrud> = emptyMap(),
+    )
 
     fun reduce(entries: List<LogEntry>, unsavedSeqs: Set<Long> = emptySet()): Result {
         val byId = LinkedHashMap<Long, Shot>()
         val warnings = ArrayList<ReplayWarning>()
         val keys = HashSet<String>()
+        val lruds = LinkedHashMap<String, Lrud>()
         for (e in entries.sortedBy { it.seq }) {
             when (e) {
                 is LogEntry.Reading -> {
@@ -72,9 +79,14 @@ object ShotReducer {
                     if (s == null) warnings += ReplayWarning(e.seq, "restore of unknown shot ${e.target}")
                     else byId[e.target] = s.copy(deleted = false)
                 }
+                is LogEntry.StationLrud -> {
+                    // A station with every side cleared goes back to splays alone.
+                    val st = e.station.trim()
+                    if (e.lrud.isEmpty) lruds.remove(st) else lruds[st] = e.lrud
+                }
             }
         }
-        return Result(byId.values.toList(), warnings, keys)
+        return Result(byId.values.toList(), warnings, keys, lruds)
     }
 
     private fun applyEdit(s: Shot, e: LogEntry.Edit): Shot {

@@ -55,6 +55,21 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.border
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import cavesurvey.core.Lrud
+import cavesurvey.core.export.ExportData
 import cavesurvey.core.plot.ExtendedProfile
 import cavesurvey.core.plot.Layout
 import cavesurvey.core.Lengths
@@ -147,11 +162,14 @@ fun PlotScreen(
     /** For the screen pictures: start at this bearing, and hold the swivel tipped as if being picked. */
     initialFacing: Double? = null,
     holdSwivel: Boolean = false,
+    /** For the screen pictures: start with this station picked. */
+    initialStation: String? = null,
 ) {
     val survey = model.survey ?: return
-    val data = remember(model.revision, method) {
+    // Keyed on the shots themselves, so typing an LRUD doesn't redraw the plot or move the view.
+    val shots = remember(model.revision) { survey.shots }
+    val data = remember(shots, method) {
         runCatching {
-            val shots = survey.shots
             val layout = method.layout(survey.info, shots)
             PlotData(layout, ExtendedProfile.unfold(layout, shots))
         }
@@ -159,10 +177,13 @@ fun PlotScreen(
     var view by remember { mutableStateOf(initialView) }
     var showSplays by remember { mutableStateOf(true) }
     var showLabels by remember { mutableStateOf(true) }
-    var selected by remember { mutableStateOf<String?>(null) }
+    var selected by remember { mutableStateOf(initialStation) }
     val plot = data.getOrNull()
     // Positions are in metres; lengths are shown in the survey's own unit.
     val unit = survey.info.lengthUnit
+    // Passage sizes: as typed, or estimated from the splays.
+    val typedLruds = remember(model.revision) { survey.typedLruds }
+    val sizes = remember(shots, typedLruds) { runCatching { ExportData(survey.info, shots, typedLruds) }.getOrNull() }
     // The projected profile's bearing: the projected sketch's if one is saved, else broadside to
     // the cave. Changing it here is only a look; it is not saved (the sketch has its own Facing).
     val savedFacing = remember(survey.folder) { runCatching { ProjectedFacing.load(survey.folder) }.getOrNull() }
@@ -255,7 +276,13 @@ fun PlotScreen(
                             turnFacing = normalizeBearing((turnFacing ?: shownFacing) + dx)
                             turnTilt = (turnTilt + dy).coerceIn(-90.0, 90.0)
                         },
-                        info = { InfoPanel(plot!!, view, selected, unit) })
+                        info = {
+                            InfoPanel(plot!!, view, selected, unit) { station ->
+                                LrudEditor(station, typedLruds[station], sizes?.estimated?.get(station), unit) {
+                                    model.setLrud(station, it)
+                                }
+                            }
+                        })
                 }
             }
         }
@@ -315,6 +342,8 @@ private fun PlotCanvas(
     var fitScale by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) } // where the world's 0,0 sits on screen
     var infoHeight by remember { mutableIntStateOf(0) }
+    // Once the user pans or zooms, the view stays put when the notes or the keyboard change size.
+    var userMoved by remember { mutableStateOf(false) }
     val density = LocalDensity.current.density
     val measurer = rememberTextMeasurer()
     val labelStyle = TextStyle(color = Field.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -349,13 +378,15 @@ private fun PlotCanvas(
         scale = next
     }
 
-    LaunchedEffect(drawing.fitKey ?: drawing) { fit() }
+    fun autoFit() { if (!userMoved) fit() }
+
+    LaunchedEffect(drawing.fitKey ?: drawing) { userMoved = false; fit() }
 
     Box(Modifier.fillMaxSize()) {
         Canvas(
             Modifier.fillMaxSize()
                 // Fit as soon as the size is known, so the first frame drawn already shows the whole survey.
-                .onSizeChanged { if (it != canvasSize) { canvasSize = it; fit() } }
+                .onSizeChanged { if (it != canvasSize) { val wider = it.width != canvasSize.width; canvasSize = it; if (wider) fit() else autoFit() } }
                 .pointerInput(Unit) {
                     // Two fingers move and zoom. One finger moves the plot, or in the 3D view turns it:
                     // across turns it round, up and down tips it.
@@ -378,6 +409,7 @@ private fun PlotCanvas(
                                     kotlin.math.abs(1 - zoomed) * span > viewConfiguration.touchSlop
                             }
                             if (started) {
+                                userMoved = true
                                 if (down == 1 && turning) {
                                     turnBy(move.x / density * 0.5, move.y / density * 0.5)
                                 } else {
@@ -392,7 +424,7 @@ private fun PlotCanvas(
                 }
                 .pointerInput(Unit) {
                     detectTapGestures(
-                        onDoubleTap = { zoomBy(2f, it) },
+                        onDoubleTap = { userMoved = true; zoomBy(2f, it) },
                         onTap = { tap ->
                             val d = current
                             var best: String? = null
@@ -471,20 +503,21 @@ private fun PlotCanvas(
         }
 
         Box(Modifier.align(Alignment.BottomStart).padding(10.dp).padding(end = 64.dp).onSizeChanged {
-            if (it.height != infoHeight) { infoHeight = it.height; fit() }
+            if (it.height != infoHeight) { infoHeight = it.height; autoFit() }
         }) { info() }
 
         Column(
             Modifier.align(Alignment.BottomEnd).padding(8.dp),
         ) {
             val centre = Offset(canvasSize.width / 2f, canvasSize.height / 2f)
-            ZoomButtons({ zoomBy(1.6f, centre) }, { zoomBy(1 / 1.6f, centre) }, { fit() })
+            ZoomButtons({ userMoved = true; zoomBy(1.6f, centre) }, { userMoved = true; zoomBy(1 / 1.6f, centre) }, { userMoved = false; fit() })
         }
     }
 }
 
 @Composable
-private fun InfoPanel(plot: PlotData, view: PlotView, selected: String?, unit: String) {
+private fun InfoPanel(plot: PlotData, view: PlotView, selected: String?, unit: String,
+                      lrud: @Composable (String) -> Unit) {
     val layout = plot.layout
     val u = Lengths.short(unit)
     fun len(metres: Double, decimals: Int) = fmt(Lengths.fromMetres(metres, unit), decimals)
@@ -504,7 +537,7 @@ private fun InfoPanel(plot: PlotData, view: PlotView, selected: String?, unit: S
         }
         addAll(layout.notes)
         if (s == null) add(when (view) {
-            PlotView.PLAN -> "Tap a station to see where it is."
+            PlotView.PLAN -> "Tap a station to see where it is and its passage size."
             PlotView.PROFILE -> "Extended profile, unrolled left to right."
             // Kept the same at every bearing, so the panel doesn't change size (and refit the plot) while the bearing is picked.
             PlotView.PROJECTED -> "Projected profile: seen from the side, nothing unrolled. Passages running towards you are drawn shorter."
@@ -520,9 +553,76 @@ private fun InfoPanel(plot: PlotData, view: PlotView, selected: String?, unit: S
         lines.forEachIndexed { i, line ->
             Text(line, style = MaterialTheme.typography.bodySmall,
                 color = if (i == 0 && selected != null) Field.text else Field.muted)
+            // The chosen station's passage size, under its position.
+            if (i == 0 && selected != null && layout.stations[selected] != null) {
+                key(selected) { lrud(selected) }
+            }
         }
     }
 }
+
+/**
+ * Left, right, up and down at a station, each in a box to type in. A side typed in shows in
+ * white; a side never typed shows the estimate from the splays in grey, or nothing when there
+ * are no splays that way. Clearing a box goes back to the estimate. Saved when the keyboard's
+ * Done is pressed, when another box is picked, or when the station is left.
+ */
+@Composable
+private fun LrudEditor(station: String, typed: Lrud?, estimate: Lrud?, unit: String, onSave: (Lrud) -> Unit) {
+    val texts = remember(station) {
+        mutableStateListOf(*(typed ?: Lrud.NONE).sides.map { v -> v?.let { lrudText(it) } ?: "" }.toTypedArray())
+    }
+    val saved by rememberUpdatedState(typed ?: Lrud.NONE)
+    val save by rememberUpdatedState(onSave)
+    fun commit() {
+        val now = Lrud.of(texts.map { t -> t.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 } })
+        if (now != saved) save(now)
+    }
+    DisposableEffect(station) { onDispose { commit() } }
+    val focus = LocalFocusManager.current
+    val est = estimate?.sides ?: List(4) { null }
+    Row(Modifier.padding(top = 4.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.Bottom) {
+        listOf("L", "R", "U", "D").forEachIndexed { k, label ->
+            var focused by remember { mutableStateOf(false) }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(label, style = MaterialTheme.typography.labelSmall, color = Field.muted)
+                BasicTextField(
+                    value = texts[k],
+                    onValueChange = { v ->
+                        val c = v.replace(',', '.')
+                        if (c.length <= 6 && c.count { it == '.' } <= 1 && c.all { it.isDigit() || it == '.' }) texts[k] = c
+                    },
+                    singleLine = true,
+                    textStyle = TextStyle(color = Field.text, fontSize = 17.sp, textAlign = TextAlign.Center),
+                    cursorBrush = SolidColor(Field.accent),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal,
+                        imeAction = if (k < 3) ImeAction.Next else ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { commit(); focus.clearFocus() }),
+                    modifier = Modifier.size(width = 58.dp, height = 44.dp)
+                        .border(1.dp, if (focused) Field.accent else Field.line, RoundedCornerShape(6.dp))
+                        .onFocusChanged { f -> if (focused && !f.isFocused) commit(); focused = f.isFocused },
+                    decorationBox = { inner ->
+                        Box(contentAlignment = Alignment.Center) {
+                            if (texts[k].isEmpty()) est[k]?.let {
+                                Text(fmt(it, 1), fontSize = 17.sp, color = Field.muted.copy(alpha = 0.75f))
+                            }
+                            inner()
+                        }
+                    },
+                )
+            }
+        }
+        Text(Lengths.short(unit), style = MaterialTheme.typography.bodySmall, color = Field.muted,
+            modifier = Modifier.padding(bottom = 12.dp))
+    }
+    if (texts.indices.any { texts[it].isEmpty() && est[it] != null }) {
+        Text("Grey: estimated from splays. Type to replace.", style = MaterialTheme.typography.labelSmall, color = Field.muted)
+    }
+}
+
+/** A typed size as it reads back: 1.5, not 1.50. */
+private fun lrudText(v: Double): String = fmt(v, 2).trimEnd('0').trimEnd('.')
 
 /** Remembers where labels went, in buckets of screen, to find overlaps quickly. */
 private class LabelSpace(private val cell: Float) {
