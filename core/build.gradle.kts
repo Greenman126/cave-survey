@@ -19,7 +19,25 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
+// Survex's cavern built for this computer, so the tests can run the real program on real
+// .svx files. If there is no C compiler the build step is skipped and those tests are too.
+val hostCavernDir = layout.buildDirectory.dir("cavern-host")
+val buildHostCavern by tasks.registering(Exec::class) {
+    description = "Builds Survex's cavern for this computer, for the tests"
+    val survex = rootProject.file("survex")
+    inputs.dir(survex.resolve("src"))
+    inputs.dir(survex.resolve("stub"))
+    inputs.file(survex.resolve("config.h"))
+    inputs.file(survex.resolve("build.sh"))
+    outputs.dir(hostCavernDir)
+    isIgnoreExitValue = true
+    commandLine("sh", survex.resolve("build.sh").path, hostCavernDir.get().asFile.path, "host")
+}
+
 tasks.test {
+    dependsOn(buildHostCavern)
+    systemProperty("cavern.exe", hostCavernDir.get().asFile.resolve("cavern").path)
+    systemProperty("survex.lib", rootProject.file("survex/assets/survex").path)
     useJUnitPlatform()
     // The crash tests start and kill child JVMs; give them room.
     maxHeapSize = "1g"

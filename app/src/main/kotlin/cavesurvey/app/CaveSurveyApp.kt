@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.os.Build
 import android.os.Environment
+import cavesurvey.core.survex.Cavern
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -26,6 +27,39 @@ class CaveSurveyApp : Application() {
      */
     val surveyRoot: File
         get() = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "CaveSurvey")
+
+    /**
+     * Survex's cavern. Android installs it beside the app's libraries as libcavern.so, the one
+     * place an app may run a program from. Its message file is copied out of the app on first
+     * use. Runs work in the app's cache, never in Documents/CaveSurvey.
+     */
+    fun makeCavern(): Cavern {
+        val messages = File(noBackupFilesDir, "survex")
+        try {
+            installSurvexMessages(messages)
+        } catch (_: Exception) {
+            // Cavern reports the missing file itself, and the app carries on without it.
+        }
+        return Cavern(
+            executable = File(applicationInfo.nativeLibraryDir, "libcavern.so"),
+            messageDir = messages,
+            workRoot = File(cacheDir, "cavern"),
+            appVersion = BuildConfig.VERSION_NAME,
+        )
+    }
+
+    private fun installSurvexMessages(dir: File) {
+        val bytes = assets.open("survex/en.msg").use { it.readBytes() }
+        val target = File(dir, "en.msg")
+        if (target.isFile && target.readBytes().contentEquals(bytes)) return
+        dir.mkdirs()
+        val tmp = File(dir, "en.msg.tmp")
+        tmp.writeBytes(bytes)
+        if (!tmp.renameTo(target)) {
+            target.delete()
+            tmp.renameTo(target)
+        }
+    }
 
     /** Written when the app crashes, so the next start opens the recovery screen. */
     val crashMarker: File get() = File(filesDir, "last-crash.txt")

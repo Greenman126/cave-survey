@@ -8,6 +8,7 @@ import cavesurvey.core.ShotKind
 import cavesurvey.core.SurveyCheck
 import cavesurvey.core.SurveyFolder
 import cavesurvey.core.SurveyInfo
+import cavesurvey.core.survex.Cavern
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,9 +43,29 @@ class ScreenPictureTest {
         return s
     }
 
+    /**
+     * A model that runs the real cavern, built for this computer by :core:buildHostCavern.
+     * Without it (no C compiler), the pictures show Survex as not available.
+     */
+    private fun survexModel(): AppModel {
+        val app = RuntimeEnvironment.getApplication() as CaveSurveyApp
+        val exe = File(System.getProperty("cavern.exe") ?: "")
+        val lib = File(System.getProperty("survex.lib") ?: "")
+        return AppModel(app) { Cavern(exe, lib, Files.createTempDirectory("cavern").toFile()) }
+    }
+
+    private fun waitForSurvex(model: AppModel) {
+        val deadline = System.currentTimeMillis() + 20_000
+        while ((model.survexBusy || model.survex == null) && System.currentTimeMillis() < deadline) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+    }
+
     private fun shotList(name: String) {
-        val model = AppModel(RuntimeEnvironment.getApplication() as CaveSurveyApp)
+        val model = survexModel()
         model.showSurvey(sampleSurvey())
+        waitForSurvex(model)
         captureRoboImage("build/screenshots/$name.png") {
             FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { ShotListScreen(model) } }
         }
@@ -101,11 +122,43 @@ class ScreenPictureTest {
     }
 
     private fun plot(name: String, view: PlotView) {
-        val model = AppModel(RuntimeEnvironment.getApplication() as CaveSurveyApp)
+        val model = survexModel()
         model.showSurvey(plotSurvey())
+        waitForSurvex(model)
         model.openPlot()
+        val method = cavesurvey.core.survex.CavernLayout(model.survex, BuildConfig.VERSION_NAME)
         captureRoboImage("build/screenshots/$name.png") {
-            FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { PlotScreen(model, initialView = view) } }
+            FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { PlotScreen(model, method, initialView = view) } }
+        }
+    }
+
+    /** What tapping the Survex line shows: the loop and its closure. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun survexDetailsOnAPhone() {
+        val model = survexModel()
+        val s = plotSurvey()
+        model.showSurvey(s)
+        waitForSurvex(model)
+        val r = model.survex!!
+        captureRoboImage("build/screenshots/survex-details-phone-411dp.png") {
+            FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { SurvexDetails(r, s.shots, {}) } }
+        }
+    }
+
+    /** A typing slip Survex rejects: the line on the shot list and the message tied to its shot. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun survexErrorOnAPhone() {
+        val model = survexModel()
+        val s = sampleSurvey()
+        s.record(ShotKind.MANUAL, 4.0, 10.0, 0.0, from = "7", to = "7")
+        model.showSurvey(s)
+        waitForSurvex(model)
+        captureRoboImage("build/screenshots/survex-error-shot-list-phone-411dp.png") {
+            FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { ShotListScreen(model) } }
+        }
+        val r = model.survex!!
+        captureRoboImage("build/screenshots/survex-error-details-phone-411dp.png") {
+            FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { SurvexDetails(r, s.shots, {}) } }
         }
     }
 

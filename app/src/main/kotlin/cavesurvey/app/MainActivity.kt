@@ -25,10 +25,12 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import cavesurvey.core.survex.CavernLayout
 
 class MainActivity : ComponentActivity() {
 
@@ -103,7 +105,10 @@ fun AppRoot(model: AppModel, onAskPermission: () -> Unit, onAllowAccess: () -> U
         }
         Screen.Plot -> {
             BackHandler { model.closePlot() }
-            PlotScreen(model)
+            // Positions from Survex once it has run on these shots; the simple traverse until then.
+            val survex = model.survex
+            val method = remember(survex) { CavernLayout(survex, BuildConfig.VERSION_NAME) }
+            PlotScreen(model, method = method)
         }
     }
 }

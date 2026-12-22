@@ -13,6 +13,8 @@ import cavesurvey.core.SurveyCheck
 import cavesurvey.core.SurveyFolder
 import cavesurvey.core.SurveyInfo
 import cavesurvey.core.SurveyLibrary
+import cavesurvey.core.survex.Cavern
+import cavesurvey.core.survex.SurvexResult
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -42,7 +44,10 @@ data class AccessOffer(val folders: List<String>)
  * Holds what the screens show. Every file write runs on one background thread, in order,
  * so the screen never waits on the storage chip and writes never overlap.
  */
-class AppModel(private val app: CaveSurveyApp) {
+class AppModel(
+    private val app: CaveSurveyApp,
+    private val makeCavern: () -> Cavern = { app.makeCavern() },
+) {
     var screen by mutableStateOf<Screen>(Screen.Loading)
         private set
     var surveys by mutableStateOf<List<SurveyLibrary.Entry>>(emptyList())
@@ -56,7 +61,18 @@ class AppModel(private val app: CaveSurveyApp) {
     var lowStorage by mutableStateOf(false)
         private set
 
+    /** The latest Survex run for the open survey, or null before the first one finishes. */
+    var survex by mutableStateOf<SurvexResult?>(null)
+        private set
+    /** True while Survex is working on the latest shots. */
+    var survexBusy by mutableStateOf(false)
+        private set
+
     private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "survey-io") }
+    /** Survex runs on its own thread, so it never holds up saving. */
+    private val survexWorker = Executors.newSingleThreadExecutor { r -> Thread(r, "survex").apply { isDaemon = true } }
+    private val cavern by lazy { makeCavern() }
+    @Volatile private var survexTicket = 0
     private val main = Handler(Looper.getMainLooper())
     private val library get() = SurveyLibrary(app.surveyRoot, appVersion = BuildConfig.VERSION_NAME)
 
@@ -217,8 +233,42 @@ class AppModel(private val app: CaveSurveyApp) {
 
     private fun openLoaded(s: SurveyFolder) {
         survey = s
+        survex = null
         revision++
         screen = Screen.Shots
+        runSurvex()
+    }
+
+    /**
+     * Runs cavern on the shots as they are now. Cavern works on its own copy, made from the
+     * shots in memory, so nothing it does can reach the survey folder. If the shots change
+     * while it runs, the older run's answer is dropped and a new run follows.
+     */
+    private fun runSurvex() {
+        val s = survey ?: return
+        val ticket = ++survexTicket
+        survexBusy = true
+        survexWorker.execute {
+            if (ticket != survexTicket) return@execute
+            val r = try {
+                cavern.process(s.info, s.shots)
+            } catch (e: Throwable) {
+                SurvexResult.failed("", "Survex could not be run: ${e.message ?: e.javaClass.simpleName}")
+            }
+            onMain {
+                if (survey === s && ticket == survexTicket) {
+                    survex = r
+                    survexBusy = false
+                }
+            }
+        }
+    }
+
+    /** Shows a Survex result directly. Used by the screen picture tests. */
+    fun showSurvex(r: SurvexResult) {
+        survexTicket++
+        survex = r
+        survexBusy = false
     }
 
     fun openPlot() {
@@ -233,6 +283,9 @@ class AppModel(private val app: CaveSurveyApp) {
         val s = survey
         if (s != null) background { SurveyBackup.zip(s.folder) }
         survey = null
+        survex = null
+        survexBusy = false
+        survexTicket++
         refreshList()
         screen = Screen.Surveys
     }
@@ -244,6 +297,7 @@ class AppModel(private val app: CaveSurveyApp) {
             onMain {
                 if (r is RecordResult.Pending) notice = "Not saved yet (${r.error.message}). It is kept on screen and retried."
                 revision++
+                runSurvex()
             }
         }
     }
@@ -259,6 +313,7 @@ class AppModel(private val app: CaveSurveyApp) {
             onMain {
                 notice = if (left == 0) "Everything is saved." else "${plural(left, "change")} still not saved."
                 revision++
+                runSurvex()
             }
         }
     }
@@ -270,6 +325,7 @@ class AppModel(private val app: CaveSurveyApp) {
             onMain {
                 if (err != null) notice = "Not saved yet (${err.message}). It is kept on screen and retried."
                 revision++
+                runSurvex()
             }
         }
     }

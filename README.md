@@ -17,6 +17,7 @@ hand. The BRIC4 link, Survex runs and sketching come in later phases (see the re
 | `docs/TABLET.md` | What the Galaxy Tab Active2 can do and how the app is sized for it. |
 | `docs/FILES.md` | The survey folder and file formats. |
 | `docs/LINEPLOT.md` | The lineplot screen, how it places stations today, and where Survex plugs in. |
+| `survex/` | Survex's cavern, built for Android and run on the device as a separate program. See `docs/SURVEX.md`. |
 
 ## Building
 
@@ -24,7 +25,8 @@ Core and its tests (any computer with JDK 17 or newer):
 
     ./gradlew :core:test
 
-The app needs the Android SDK (Android Studio, or `ANDROID_HOME` set):
+The app needs the Android SDK (Android Studio, or `ANDROID_HOME` set) and the Android NDK,
+which builds Survex's cavern (`ANDROID_NDK_HOME`, or an NDK installed in the SDK):
 
     ./gradlew :app:assembleDebug
 

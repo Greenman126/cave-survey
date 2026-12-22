@@ -6,35 +6,47 @@ package cavesurvey.core
  * BRIC4 phase adds averaging of the three shots that make a leg.
  */
 object SvxWriter {
-    fun write(info: SurveyInfo, shots: List<Shot>, appVersion: String = "dev"): String {
+    fun write(info: SurveyInfo, shots: List<Shot>, appVersion: String = "dev"): String =
+        build(info, shots, appVersion).text
+
+    /**
+     * The .svx text together with what is needed to read Survex's answers back: which shot is
+     * on which line, and which app station each Survex station name stands for.
+     */
+    fun build(info: SurveyInfo, shots: List<Shot>, appVersion: String = "dev"): SvxOutput {
         val sb = StringBuilder()
-        val block = svxName(info.name, "survey")
-        sb.append("; ").append(info.name).append('\n')
-        sb.append("; Written by Cave Survey ").append(appVersion)
-            .append(". The app rewrites this file on every save; edit the survey in the app.\n")
-        sb.append("*begin ").append(block).append('\n')
-        sb.append("*date ").append(info.date.toString().replace('-', '.')).append('\n')
+        val block = svxName(info.name, "survey")!!
+        val names = StationNames()
+        val shotLines = HashMap<Int, Long>()
+        var line = 1
+        fun appendLine(text: String) { sb.append(text).append('\n'); line++ }
+        appendLine("; " + info.name.replace('\n', ' '))
+        appendLine("; Written by Cave Survey $appVersion. The app rewrites this file on every save; edit the survey in the app.")
+        // Survex makes names lower case unless told otherwise; keep them as typed.
+        appendLine("*case preserve")
+        appendLine("*begin $block")
+        appendLine("*date " + info.date.toString().replace('-', '.'))
         for (person in info.team.split(',').map { it.trim() }.filter { it.isNotEmpty() }) {
-            sb.append("*team \"").append(person.replace("\"", "'")).append("\"\n")
+            appendLine("*team \"" + person.replace("\"", "'") + "\"")
         }
         val tape = if (info.lengthUnit == "feet") "feet" else "metres"
         val angle = if (info.angleUnit == "grads") "grads" else "degrees"
-        sb.append("*units tape ").append(tape).append('\n')
-        sb.append("*units compass clino ").append(angle).append('\n')
-        info.declination?.let { sb.append("*declination ").append(LineCodec.num(it)).append(" degrees\n") }
-        sb.append("*alias station - ..\n")
-        sb.append("*data normal from to tape compass clino\n")
+        appendLine("*units tape $tape")
+        appendLine("*units compass clino $angle")
+        info.declination?.let { appendLine("*declination " + LineCodec.num(it) + " degrees") }
+        appendLine("*alias station - ..")
+        appendLine("*data normal from to tape compass clino")
         val live = shots.filter { !it.deleted }
         for (s in live) {
-            val from = s.from?.let { svxName(it, null) }
+            val from = s.from?.let { names.svx(it) }
             if (from == null) {
-                sb.append("; no station yet: ").append(measure(s)).append('\n')
+                appendLine("; no station yet: " + measure(s))
                 continue
             }
-            val to = if (s.isSplay || s.kind == ShotKind.SCAN) "-" else svxName(s.to!!, null) ?: "-"
-            val line = "$from $to ${measure(s)}" + (s.comment?.let { " ; " + it.replace('\n', ' ') } ?: "")
+            val to = if (s.isSplay || s.kind == ShotKind.SCAN) "-" else names.svx(s.to!!) ?: "-"
+            val text = "$from $to ${measure(s)}" + (s.comment?.let { " ; " + it.replace('\n', ' ').replace('\r', ' ') } ?: "")
             if (ShotFlag.EXCLUDED in s.flags) {
-                sb.append("; excluded: ").append(line).append('\n')
+                appendLine("; excluded: $text")
                 continue
             }
             val flags = buildList {
@@ -42,12 +54,35 @@ object SvxWriter {
                 if (ShotFlag.DUPLICATE in s.flags) add("duplicate")
                 if (ShotFlag.SURFACE in s.flags) add("surface")
             }
-            if (flags.isNotEmpty()) sb.append("*flags ").append(flags.joinToString(" ")).append('\n')
-            sb.append(line).append('\n')
-            if (flags.isNotEmpty()) sb.append("*flags ").append(flags.joinToString(" ") { "not $it" }).append('\n')
+            if (flags.isNotEmpty()) appendLine("*flags " + flags.joinToString(" "))
+            shotLines[line] = s.id
+            appendLine(text)
+            if (flags.isNotEmpty()) appendLine("*flags " + flags.joinToString(" ") { "not $it" })
         }
-        sb.append("*end ").append(block).append('\n')
-        return sb.toString()
+        appendLine("*end $block")
+        return SvxOutput(sb.toString(), block, shotLines, names.toApp)
+    }
+
+    /**
+     * Gives each app station a Survex name. Two app names that clean to the same Survex name
+     * (say "1.2" and "1_2") get different ones, so Survex never joins stations by mistake.
+     */
+    private class StationNames {
+        private val toSvx = HashMap<String, String>()
+        val toApp = LinkedHashMap<String, String>()
+
+        fun svx(appName: String): String? {
+            val key = appName.trim()
+            if (key.isEmpty()) return null
+            toSvx[key]?.let { return it }
+            val base = svxName(key, null) ?: return null
+            var candidate = base
+            var n = 2
+            while (candidate in toApp || candidate == "-") candidate = "${base}_${n++}"
+            toSvx[key] = candidate
+            toApp[candidate] = key
+            return candidate
+        }
     }
 
     private fun measure(s: Shot) =
@@ -60,3 +95,14 @@ object SvxWriter {
         return cleaned.ifEmpty { fallback }
     }
 }
+
+/** What [SvxWriter.build] makes. */
+data class SvxOutput(
+    val text: String,
+    /** The `*begin` name: every station label Survex reports starts with this and a dot. */
+    val block: String,
+    /** Line number (from 1) of each shot's data line. */
+    val shotLines: Map<Int, Long>,
+    /** Survex station name (without [block]) to the station name as typed in the app. */
+    val stationNames: Map<String, String>,
+)

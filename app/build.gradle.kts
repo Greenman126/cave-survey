@@ -6,6 +6,36 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Survex's cavern, built from survex/ with the Android NDK for each processor type the app
+// supports: 32-bit ARM (the Galaxy Tab Active2 runs 32-bit Android), 64-bit ARM (newer
+// phones and tablets) and x86_64 (emulators). See survex/README.md.
+val cavernAbis = listOf("armeabi-v7a", "arm64-v8a", "x86_64")
+val cavernLibs = layout.buildDirectory.dir("cavern/jniLibs").get().asFile
+
+fun findNdk(): String? {
+    listOf("ANDROID_NDK_HOME", "ANDROID_NDK_ROOT", "ANDROID_NDK_LATEST_HOME").forEach { name ->
+        System.getenv(name)?.takeIf { File(it).isDirectory }?.let { return it }
+    }
+    val props = rootProject.file("local.properties").takeIf { it.exists() }?.readLines().orEmpty()
+    props.firstOrNull { it.startsWith("ndk.dir=") }?.substringAfter('=')?.trim()?.let { return it }
+    val sdk = props.firstOrNull { it.startsWith("sdk.dir=") }?.substringAfter('=')?.trim()
+        ?: System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT")
+    return sdk?.let { File(it, "ndk").listFiles()?.filter { d -> d.isDirectory }?.maxByOrNull { d -> d.name }?.path }
+}
+
+val buildCavern by tasks.registering(Exec::class) {
+    description = "Builds Survex's cavern for Android with the NDK"
+    val survex = rootProject.file("survex")
+    inputs.dir(survex.resolve("src"))
+    inputs.dir(survex.resolve("stub"))
+    inputs.file(survex.resolve("config.h"))
+    inputs.file(survex.resolve("build.sh"))
+    outputs.dir(cavernLibs)
+    findNdk()?.let { environment("ANDROID_NDK_HOME", it) }
+    commandLine(listOf("sh", survex.resolve("build.sh").path, cavernLibs.path) + cavernAbis)
+}
+tasks.named("preBuild") { dependsOn(buildCavern) }
+
 android {
     namespace = "cavesurvey.app"
     compileSdk = 35
@@ -53,10 +83,27 @@ android {
         buildConfig = true
     }
 
+    sourceSets["main"].jniLibs.srcDir(cavernLibs)
+    // Survex's message file, copied out at first use (see CaveSurveyApp.makeCavern).
+    sourceSets["main"].assets.srcDir(rootProject.file("survex/assets"))
+
+    packaging {
+        jniLibs {
+            // Install libcavern.so as a real file in the app's library folder, so it can be run.
+            useLegacyPackaging = true
+        }
+    }
+
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
-            all { it.systemProperty("roborazzi.test.record", "true") }
+            all {
+                it.systemProperty("roborazzi.test.record", "true")
+                // The screen pictures run the real cavern built for this computer, when there is one.
+                it.dependsOn(":core:buildHostCavern")
+                it.systemProperty("cavern.exe", rootProject.file("core/build/cavern-host/cavern").path)
+                it.systemProperty("survex.lib", rootProject.file("survex/assets/survex").path)
+            }
         }
     }
 }

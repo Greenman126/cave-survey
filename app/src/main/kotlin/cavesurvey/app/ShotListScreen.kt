@@ -75,6 +75,7 @@ fun ShotListScreen(model: AppModel) {
                             .verticalScroll(rememberScrollState()).padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
+                        SurvexStrip(model)
                         Controls(next, onByHand = { adding = true }, onPlot = { model.openPlot() })
                     }
                 }
@@ -82,6 +83,7 @@ fun ShotListScreen(model: AppModel) {
                 ShotTable(shots, Modifier.weight(1f).fillMaxWidth(), wide = false) { editing = it }
                 Column(Modifier.fillMaxWidth().background(Field.panel).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SurvexStrip(model)
                     Controls(next, onByHand = { adding = true }, onPlot = { model.openPlot() }, compact = true)
                 }
             }

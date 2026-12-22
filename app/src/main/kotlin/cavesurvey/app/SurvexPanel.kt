@@ -1,0 +1,170 @@
+package cavesurvey.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import cavesurvey.core.Shot
+import cavesurvey.core.SvxWriter
+import cavesurvey.core.survex.CavernMessage
+import cavesurvey.core.survex.LoopClosure
+import cavesurvey.core.survex.SurvexResult
+import java.util.Locale
+
+/** What the Survex line on the shot list says, and in which colour. */
+data class SurvexLine(val text: String, val colour: Color, val hasDetails: Boolean)
+
+fun survexLine(r: SurvexResult?, busy: Boolean, current: Boolean): SurvexLine {
+    if (r == null) return SurvexLine("Survex: working it out…", Field.muted, false)
+    val updating = if (busy || !current) " (updating…)" else ""
+    val errors = r.errors.size
+    val warnings = r.warnings.size
+    return when {
+        errors > 0 -> SurvexLine("Survex: ${plural(errors, "error")} to fix. Tap to see$updating", Field.danger, true)
+        !r.processed -> SurvexLine("Survex: ${r.problem ?: "no results"}$updating", Field.muted, r.log.isNotEmpty())
+        else -> {
+            val loops = r.loops.size
+            val worst = r.loops.mapNotNull { it.percent }.maxOrNull()
+            val loopText = when {
+                loops == 0 -> "no loops"
+                worst != null -> "${plural(loops, "loop")}, worst ${pct(worst)}"
+                else -> plural(loops, "loop")
+            }
+            val warnText = if (warnings > 0) ", ${plural(warnings, "warning")}" else ""
+            SurvexLine("Survex: $loopText$warnText$updating", if (warnings > 0) Field.accent else Field.good, true)
+        }
+    }
+}
+
+private fun pct(p: Double) = String.format(Locale.ROOT, "%.1f%%", p)
+private fun m(x: Double) = String.format(Locale.ROOT, "%.2f m", x)
+
+/** One glove-sized line with Survex's verdict on the shots. Tap it for loop closures and messages. */
+@Composable
+fun SurvexStrip(model: AppModel, modifier: Modifier = Modifier) {
+    val survey = model.survey ?: return
+    val r = model.survex
+    val current = remember(model.revision, r) {
+        r != null && runCatching { SvxWriter.build(survey.info, survey.shots, BuildConfig.VERSION_NAME).text }.getOrNull() == r.svxText
+    }
+    val line = survexLine(r, model.survexBusy, current)
+    var open by remember { mutableStateOf(false) }
+    Row(
+        modifier.fillMaxWidth().heightIn(min = Field.touch)
+            .background(Field.surface, RoundedCornerShape(14.dp))
+            .clickable(enabled = line.hasDetails) { open = true }
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Dot(line.colour)
+        Spacer(Modifier.size(10.dp))
+        Text(line.text, style = MaterialTheme.typography.bodyMedium, color = Field.text, maxLines = 2,
+            overflow = TextOverflow.Ellipsis)
+    }
+    if (open && r != null) SurvexDialog(r, survey.shots, onDismiss = { open = false })
+}
+
+/** Loop closures, Survex's errors and warnings tied to their shots, and cavern's own output. */
+@Composable
+fun SurvexDialog(r: SurvexResult, shots: List<Shot>, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        SurvexDetails(r, shots, onDismiss, Modifier.padding(16.dp).widthIn(max = 720.dp))
+    }
+}
+
+@Composable
+fun SurvexDetails(r: SurvexResult, shots: List<Shot>, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    var showOutput by remember { mutableStateOf(false) }
+    val byId = remember(shots) { shots.associateBy { it.id } }
+    Column(
+        modifier.background(Field.panel, RoundedCornerShape(18.dp)).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("Survex", style = MaterialTheme.typography.titleLarge, color = Field.text)
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            r.problem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Field.warnText) }
+            val messages = r.messages.filter { it.level != CavernMessage.Level.INFO }
+            if (messages.isNotEmpty()) {
+                Section("Errors and warnings")
+                for (msg in messages) {
+                    val shot = msg.shotId?.let { byId[it] }
+                    val where = when {
+                        shot != null -> "Shot ${shot.from ?: "?"} → ${shot.to?.takeIf { it.isNotEmpty() } ?: "splay"}: "
+                        msg.line != null -> "Line ${msg.line}: "
+                        else -> ""
+                    }
+                    val error = msg.level == CavernMessage.Level.ERROR
+                    Text((if (error) "Error. " else "Warning. ") + where + msg.text,
+                        style = MaterialTheme.typography.bodyMedium, color = if (error) Field.danger else Field.warnText)
+                }
+                if (r.errors.isNotEmpty()) {
+                    Text("Fix the shot and Survex runs again. Until then the lineplot uses the simple traverse.",
+                        style = MaterialTheme.typography.bodySmall, color = Field.muted)
+                }
+            }
+            if (r.processed) {
+                Section(if (r.loops.isEmpty()) "Loops: none yet" else "Loops, worst first")
+                for (loop in r.loops.sortedByDescending { it.e ?: it.percent ?: 0.0 }) LoopRow(loop)
+                if (r.loops.isNotEmpty()) {
+                    Text("Survex spreads each loop's miss over its legs. Moved is how far the end had to shift.",
+                        style = MaterialTheme.typography.bodySmall, color = Field.muted)
+                }
+            }
+            if (r.summary.isNotEmpty()) {
+                Section("Totals")
+                for (line in r.summary) Text(line, style = MaterialTheme.typography.bodySmall, color = Field.muted)
+            }
+            if (showOutput) {
+                HorizontalDivider(color = Field.line)
+                Text(r.log.ifBlank { "No output." }, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    color = Field.muted)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            BigButton(if (showOutput) "Hide output" else "Survex output", { showOutput = !showOutput }, Modifier.weight(1f))
+            BigButton("Close", onDismiss, Modifier.weight(1f), primary = true)
+        }
+    }
+}
+
+@Composable
+private fun Section(title: String) {
+    Text(title, style = MaterialTheme.typography.labelLarge, color = Field.accent)
+}
+
+@Composable
+private fun LoopRow(loop: LoopClosure) {
+    Column(Modifier.fillMaxWidth().background(Field.surface, RoundedCornerShape(12.dp)).padding(12.dp)) {
+        Text(loop.stations.joinToString(" → "), style = MaterialTheme.typography.bodyMedium, color = Field.text)
+        val percent = loop.percent?.let { " (${pct(it)})" } ?: ""
+        Text("${plural(loop.legs, "leg")}, ${m(loop.length)} long, moved ${m(loop.moved)}$percent",
+            style = MaterialTheme.typography.bodySmall, color = Field.muted)
+    }
+}
