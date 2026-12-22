@@ -32,6 +32,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import cavesurvey.core.Lengths
 import cavesurvey.core.Shot
+import cavesurvey.core.stats.StatsFormat
+import cavesurvey.core.stats.SurveyStats
 import cavesurvey.core.survex.CavernMessage
 import cavesurvey.core.survex.LoopClosure
 import cavesurvey.core.survex.SurvexResult
@@ -40,7 +42,11 @@ import java.util.Locale
 /** What the Survex line on the shot list says, and in which colour. */
 data class SurvexLine(val text: String, val colour: Color, val hasDetails: Boolean)
 
-fun survexLine(r: SurvexResult?, busy: Boolean, current: Boolean): SurvexLine {
+/**
+ * [stats], when given and worked out from this Survex run, supplies the loop count and the
+ * worst closure, so a leg shot three times or shot back isn't counted as a loop of its own.
+ */
+fun survexLine(r: SurvexResult?, busy: Boolean, current: Boolean, stats: SurveyStats? = null): SurvexLine {
     if (r == null) return SurvexLine("Survex: working it out…", Field.muted, false)
     val updating = if (busy || !current) " (updating…)" else ""
     val errors = r.errors.size
@@ -49,8 +55,9 @@ fun survexLine(r: SurvexResult?, busy: Boolean, current: Boolean): SurvexLine {
         errors > 0 -> SurvexLine("Survex: ${plural(errors, "error")} to fix. Tap to see$updating", Field.danger, true)
         !r.processed -> SurvexLine("Survex: ${r.problem ?: "no results"}$updating", Field.muted, r.log.isNotEmpty())
         else -> {
-            val loops = r.loops.size
-            val worst = r.loops.mapNotNull { it.percent }.maxOrNull()
+            val fromStats = stats != null && current && stats.positionsFrom == SurveyStats.Source.SURVEX
+            val loops = if (fromStats) stats!!.loops else r.loops.size
+            val worst = if (fromStats) stats!!.worstLoop?.percent else r.loops.mapNotNull { it.percent }.maxOrNull()
             val loopText = when {
                 loops == 0 -> "no loops"
                 worst != null -> "${plural(loops, "loop")}, worst ${pct(worst)}"
@@ -74,25 +81,42 @@ fun inSurveyUnit(line: String, unit: String): String =
     if (!Lengths.isFeet(unit)) line
     else cavernMetres.replace(line) { mr -> len(mr.groupValues[1].toDouble(), unit) }
 
-/** One line, 48 dp tall, with Survex's verdict on the shots. Tap it for loop closures and messages. */
+/** The survey's length and vertical range in one line, counted as on the statistics page. */
+fun totalsLine(st: SurveyStats): String {
+    if (st.legs == 0) return "No legs yet"
+    val length = "${StatsFormat.length(st.length, st.unit)} surveyed"
+    return st.verticalRange?.let { "$length · ${StatsFormat.length(it, st.unit)} vertical" } ?: length
+}
+
+/**
+ * The survey's surveyed length and vertical range (splays, backsights, repeat readings and
+ * duplicate legs left out, as on the statistics page), with Survex's verdict under it.
+ * Tap it for loop closures and messages.
+ */
 @Composable
 fun SurvexStrip(model: AppModel, modifier: Modifier = Modifier) {
     val survey = model.survey ?: return
     val r = model.survex
     val current = remember(model.revision, r) { r != null && r.isFor(survey.info, survey.shots) }
-    val line = survexLine(r, model.survexBusy, current)
+    val stats = remember(model.revision, r) { SurveyStats.of(survey.info, survey.shots, r) }
+    val line = survexLine(r, model.survexBusy, current, stats)
     var open by remember { mutableStateOf(false) }
-    Row(
+    Column(
         modifier.fillMaxWidth().heightIn(min = Field.touch)
             .background(Field.raised, RoundedCornerShape(Field.corner))
             .clickable(enabled = line.hasDetails) { open = true }
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.Center,
     ) {
-        Dot(line.colour)
-        Spacer(Modifier.size(8.dp))
-        Text(line.text, style = MaterialTheme.typography.bodyMedium, color = Field.text, maxLines = 2,
+        Text(totalsLine(stats), style = MaterialTheme.typography.titleMedium, color = Field.text, maxLines = 1,
             overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Dot(line.colour)
+            Spacer(Modifier.size(8.dp))
+            Text(line.text, style = MaterialTheme.typography.bodySmall,
+                color = if (line.colour == Field.danger) Field.danger else Field.muted, maxLines = 2,
+                overflow = TextOverflow.Ellipsis)
+        }
     }
     if (open && r != null) SurvexDialog(r, survey.shots, onDismiss = { open = false }, lengthUnit = survey.info.lengthUnit)
 }

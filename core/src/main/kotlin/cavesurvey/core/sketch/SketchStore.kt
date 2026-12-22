@@ -50,13 +50,22 @@ class SketchStore private constructor(
         private val SCRAP_FILE = Regex("""^(plan|profile|projected)-(\d{1,6})\.(svg|log)$""")
 
         /**
-         * The scraps of [view] that have files, in order (1, 2, 5...). Empty when nothing has
-         * been drawn in the view. Reads only the folder listing; creates nothing.
+         * The scraps of [view] that have files and are not deleted, in order (1, 2, 5...).
+         * Empty when nothing has been drawn in the view. Reads only the folder listing and
+         * the scrap list ([ScrapIndex]); creates nothing.
          */
-        fun scraps(surveyFolder: File, view: SketchView): List<Int> =
+        fun scraps(surveyFolder: File, view: SketchView, index: ScrapIndex = ScrapIndex.load(surveyFolder)): List<Int> =
+            withFiles(surveyFolder, view).filterNot { index.isDeleted(view, it) }
+
+        /** Every scrap of [view] that has files, deleted ones too. */
+        fun withFiles(surveyFolder: File, view: SketchView): List<Int> =
             (File(surveyFolder, DIR).list() ?: emptyArray()).mapNotNull { name ->
                 SCRAP_FILE.matchEntire(name)?.takeIf { it.groupValues[1] == view.word }?.groupValues?.get(2)?.toIntOrNull()
             }.filter { it >= 1 }.distinct().sorted()
+
+        /** The number for a new scrap of [view]: never one that has files or is named or deleted. */
+        fun nextScrap(surveyFolder: File, view: SketchView, alsoTaken: Collection<Int> = emptyList()): Int =
+            Scraps.next(withFiles(surveyFolder, view) + ScrapIndex.load(surveyFolder).numbers(view) + alsoTaken)
 
         /**
          * The sketch's items as saved, for export: reads the SVG and replays the log without
@@ -203,9 +212,10 @@ class SketchStore private constructor(
     /**
      * Makes one change (one undo step). Each op is written to the log and synced before it is
      * applied. If writing fails the change is still applied and kept in memory, the error is
-     * returned, and the lines are retried before the next change.
+     * returned, and the lines are retried before the next change. With [undoable] false the
+     * change is saved the same way but Undo skips it (earlier steps still undo).
      */
-    fun commit(ops: List<SketchOp>): IOException? {
+    fun commit(ops: List<SketchOp>, undoable: Boolean = true): IOException? {
         if (ops.isEmpty()) return null
         val normal = ops.map {
             when (it) {
@@ -216,8 +226,11 @@ class SketchStore private constructor(
         }
         val inv = ArrayList<SketchOp>()
         val err = write(normal) { op -> inverse(op)?.let { inv.add(0, it) } }
-        undo.addLast(inv)
-        while (undo.size > UNDO_LIMIT) undo.removeFirst()
+        // Joining scraps is undone as a whole by the session, not step by step here.
+        if (undoable) {
+            undo.addLast(inv)
+            while (undo.size > UNDO_LIMIT) undo.removeFirst()
+        }
         redo.clear()
         return err
     }
