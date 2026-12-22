@@ -164,6 +164,7 @@ private val listDate = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm").withZone
 fun SurveyListScreen(
     model: AppModel, onAllowAccess: () -> Unit = {},
     sideways: Boolean = false, onSideways: (Boolean) -> Unit = {},
+    onPickCard: () -> Unit = {},
 ) {
     var creating by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -194,6 +195,7 @@ fun SurveyListScreen(
                 if (narrow) Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End) { importButton() }
             }
         }
+        cavesurvey.app.backup.CardBackupRow(model, onPickCard)
         if (model.lowStorage) Notice("Storage is nearly full. Free some space before a long trip.")
         model.notice?.let { Notice(it) }
         if (model.closedFolders.isNotEmpty()) {
