@@ -171,6 +171,8 @@ fun SurveyListScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Surveys", style = MaterialTheme.typography.titleLarge, color = Field.text, modifier = Modifier.weight(1f))
             // The screen stays upright unless this is on; it shows an amber edge when on.
+            ToolButton("Stats", { model.openAllStats() })
+            Spacer(Modifier.size(8.dp))
             ToolButton("Allow sideways", { onSideways(!sideways) }, on = sideways, solid = false)
             Spacer(Modifier.size(8.dp))
             BigButton("New survey", { creating = true }, primary = true)

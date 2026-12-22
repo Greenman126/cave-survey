@@ -32,6 +32,10 @@ sealed class Screen {
     data object Plot : Screen()
     /** The sketch of the open survey, plan or profile. */
     data object Sketch : Screen()
+    /** Statistics for the open survey. */
+    data object SurveyStats : Screen()
+    /** Statistics across every survey. */
+    data object AllStats : Screen()
 }
 
 data class RecoveryReport(
@@ -443,6 +447,67 @@ class AppModel(
                 runSurvex()
             }
         }
+    }
+
+    // Statistics. The all-surveys page only reads the survey folders, never changes them.
+    var allStats by mutableStateOf<List<cavesurvey.core.stats.SurveyStats>>(emptyList())
+        private set
+    var allStatsLoading by mutableStateOf(false)
+        private set
+    var allStatsUnreadable by mutableIntStateOf(0)
+        private set
+    @Volatile private var statsTicket = 0
+
+    fun openSurveyStats() {
+        if (survey != null) screen = Screen.SurveyStats
+    }
+
+    /**
+     * Reads every survey for the totals, then runs Survex on each in turn, on the Survex
+     * thread so runs never overlap, and swaps in its heights as each one finishes.
+     */
+    fun openAllStats() {
+        val ticket = ++statsTicket
+        allStats = emptyList()
+        allStatsUnreadable = 0
+        allStatsLoading = true
+        screen = Screen.AllStats
+        io.execute {
+            val read = ArrayList<Pair<SurveyInfo, List<cavesurvey.core.Shot>>>()
+            var bad = 0
+            for (e in runCatching { library.list() }.getOrDefault(emptyList())) {
+                if (ticket != statsTicket) return@execute
+                val got = if (e.problem == null) runCatching { cavesurvey.core.stats.SurveyStats.readFolder(e.folder) }.getOrNull() else null
+                if (got == null) bad++ else read += got
+            }
+            val first = read.map { (info, shots) -> cavesurvey.core.stats.SurveyStats.of(info, shots) }
+            onMain {
+                if (ticket != statsTicket) return@onMain
+                allStats = first
+                allStatsUnreadable = bad
+                allStatsLoading = read.isNotEmpty()
+            }
+            read.forEachIndexed { i, (info, shots) ->
+                survexWorker.execute {
+                    if (ticket != statsTicket) return@execute
+                    val st = runCatching {
+                        if (shots.none { it.isLeg && !it.deleted }) null
+                        else cavesurvey.core.stats.SurveyStats.of(info, shots, cavern.process(info, shots))
+                    }.getOrNull()
+                    onMain {
+                        if (ticket != statsTicket) return@onMain
+                        if (st != null && i < allStats.size) allStats = allStats.toMutableList().also { it[i] = st }
+                        if (i == read.size - 1) allStatsLoading = false
+                    }
+                }
+            }
+        }
+    }
+
+    fun closeStats() {
+        statsTicket++
+        allStatsLoading = false
+        screen = if (screen == Screen.SurveyStats && survey != null) Screen.Shots else Screen.Surveys
     }
 
     companion object {
