@@ -377,4 +377,95 @@ class SketchPictureTest {
             ui.reach = 1
         }
     }
+
+    /**
+     * Scraps named, deleted and joined: Undo takes back a delete or a join as a whole, a delete
+     * keeps the files, and a deleted scrap can be brought back later. The picture shows the
+     * strip just after a delete, with its Undo and the Deleted list.
+     */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun scrapsNamedDeletedAndJoined() {
+        val model = model()
+        val s = survey(feet = true)
+        model.showSurvey(s)
+        idleUntil { !model.survexBusy && model.survex != null }
+        writeScraps(s, CavernLayout(model.survex).layout(s.info, s.shots))
+        val ui = SketchUi(cavesurvey.core.sketch.Toolbar.DEFAULT).apply { scrapsOpen = true }
+        show("sketch-scrap-deleted-phone-411dp", s, model, waitForPreview = false, ui = ui) { session ->
+            val size1 = session.scrapSizes[1]!!
+            session.newScrap()
+            idleUntil(5_000) { session.scrap == 3 }
+            session.add(LineItem(0, "wall", Ink(2.0), listOf(Node(P2(0.0, 0.0)), Node(P2(2.0, 1.0)))))
+            idleUntil(5_000) { session.items.size == 1 }
+
+            session.rename(2, "  Pit series ")
+            idleUntil(5_000) { session.scrapNames[2] == "Pit series" }
+            assertEquals("Pit series", session.nameOf(2))
+            assertEquals("Pit series", cavesurvey.core.sketch.ScrapIndex.load(s.folder).name(SketchView.PLAN, 2))
+
+            // Delete scrap 3: the one before it shows, its files stay, Undo brings it back.
+            session.deleteScrap(3)
+            idleUntil(5_000) { session.scraps == listOf(1, 2) }
+            assertEquals(2, session.scrap)
+            assertEquals("Scrap 3 deleted", session.scrapUndo)
+            assertEquals(listOf(1, 2), SketchStore.scraps(s.folder, SketchView.PLAN))
+            assertTrue(File(s.folder, "sketches/plan-3.log").exists())
+            session.undo()
+            idleUntil(5_000) { session.scraps == listOf(1, 2, 3) }
+            assertEquals(3, session.scrap)
+            assertEquals(1, session.items.size)
+            assertNull(session.scrapUndo)
+            assertEquals(listOf(1, 2, 3), SketchStore.scraps(s.folder, SketchView.PLAN))
+
+            // Join scrap 3 into scrap 1: its line moves there; Undo puts both back.
+            session.joinScrap(3, 1)
+            idleUntil(5_000) { session.scraps == listOf(1, 2) }
+            assertEquals(1, session.scrap)
+            assertEquals(size1 + 1, session.items.size)
+            assertEquals("Scrap 3 joined into Scrap 1", session.scrapUndo)
+            session.undo()
+            idleUntil(5_000) { session.scraps == listOf(1, 2, 3) }
+            assertEquals(3, session.scrap)
+            assertEquals(1, session.items.size)
+            assertEquals(size1, session.otherScraps[1]?.size)
+
+            // Joined again and drawn over: Undo now takes back the drawing only; the join stays.
+            session.joinScrap(3, 1)
+            idleUntil(5_000) { session.scraps == listOf(1, 2) }
+            session.add(LineItem(0, "pit", Ink(2.0), listOf(Node(P2(1.0, 0.0)), Node(P2(3.0, 1.0)))))
+            idleUntil(5_000) { session.items.size == size1 + 2 }
+            assertNull(session.scrapUndo)
+            session.undo()
+            idleUntil(5_000) { session.items.size == size1 + 1 }
+            assertEquals(listOf(1, 2), session.scraps)
+            assertEquals(listOf(DeletedScrap(3, "Scrap 3", "Scrap 1")), session.deletedScraps)
+
+            // Brought back from Deleted scraps, as it was.
+            session.restoreScrap(3)
+            idleUntil(5_000) { session.scraps == listOf(1, 2, 3) }
+            assertEquals(1, session.items.size)
+
+            // Pit series deleted, for the picture.
+            session.switchScrap(2)
+            idleUntil(5_000) { session.scrap == 2 }
+            session.deleteScrap(2)
+            idleUntil(5_000) { session.scraps == listOf(1, 3) }
+            assertEquals("Pit series deleted", session.scrapUndo)
+            assertEquals(listOf("Pit series"), session.deletedScraps.map { it.name })
+        }
+        model.closeSketch()
+        idleUntil(3_000) { false }
+        assertEquals(listOf(1, 3), SketchStore.scraps(s.folder, SketchView.PLAN))
+        assertNotNull("a deleted scrap's drawing is still in its files", SketchStore.read(s.folder, SketchView.PLAN, 2))
+        // Opened again, it starts on the scraps that are left, and the only scrap can't be deleted.
+        val again = model.sketch(SketchView.PLAN)!!
+        idleUntil { again.loaded }
+        assertEquals(listOf(1, 3), again.scraps)
+        again.deleteScrap(1)
+        idleUntil(5_000) { again.scraps == listOf(3) }
+        again.deleteScrap(3)
+        idleUntil(2_000) { again.notice != null }
+        assertEquals(listOf(3), again.scraps)
+        assertTrue(again.notice!!.contains("only scrap"))
+    }
 }
