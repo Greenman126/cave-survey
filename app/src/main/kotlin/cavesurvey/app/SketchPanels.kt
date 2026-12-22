@@ -26,8 +26,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -244,7 +242,6 @@ fun LabelDialog(session: SketchSession, ui: SketchUi, item: PointItem) {
         }
         ui.askText = null
     }
-    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     AlertDialog(
         onDismissRequest = { done(false) },
         confirmButton = { BigButton(if (isNew) "Place" else "Save", { done(true) }, primary = true, enabled = ok) },
@@ -258,14 +255,13 @@ fun LabelDialog(session: SketchSession, ui: SketchUi, item: PointItem) {
         },
         text = {
             OutlinedTextField(text, { text = it }, singleLine = numeric,
-                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = if (numeric) androidx.compose.foundation.text.KeyboardOptions(
                     keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal) else androidx.compose.foundation.text.KeyboardOptions.Default,
                 placeholder = if (numeric) ({ Text("Number, e.g. 12") }) else null)
         },
         containerColor = Field.surface,
     )
-    if (numeric) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 }
 
 /** [s] as a plain number ("12", "3.5"), or null when it isn't one. */

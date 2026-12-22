@@ -191,25 +191,17 @@ class SketchLineToolsTest {
         val o = open()
         o.ui.slot = Slot(SymbolKind.POINT, Toolbar.CEILING_HEIGHT)
         val at = canvasSize() * 0.5f
-        // The dialog's focused field blinks its cursor for ever, so the clock is moved by hand from here.
-        compose.mainClock.autoAdvance = false
         compose.onNodeWithTag(SKETCH_CANVAS_TAG).performTouchInput { down(at); up() }
-        tick(500)
-        assertTrue("the number dialog", o.ui.askText != null)
-        tick(1_000)
-        val texts = compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Text), useUnmergedTree = true)
-            .fetchSemanticsNodes().flatMap { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text].map { t -> t.text } }
-        assertTrue("the dialog asks for the ceiling height: $texts", "Ceiling height (metres)" in texts)
-        compose.onNode(hasSetTextAction()).performTextInput("12x")
-        tick(500)
+        waitFor("the number dialog") { o.ui.askText != null }
+        compose.onNodeWithText("Ceiling height (metres)").assertExists()
         // Not a number: Place can't be pressed.
+        compose.onNode(hasSetTextAction()).performTextInput("12x")
         compose.onNodeWithText("Place").performClick()
-        tick(500)
+        compose.waitForIdle()
         assertTrue(o.session.items.none { it is PointItem })
-        compose.onNode(hasSetTextAction()).performTextReplacementCompat("12,5")
+        compose.onNode(hasSetTextAction()).performTextClearance()
+        compose.onNode(hasSetTextAction()).performTextInput("12,5")
         compose.onNodeWithText("Place").performClick()
-        tick(500)
-        compose.mainClock.autoAdvance = true
         waitFor("the ceiling height") { o.session.items.any { it is PointItem } }
         val p = o.session.items.single() as PointItem
         assertEquals(Toolbar.CEILING_HEIGHT, p.symbol)
@@ -217,16 +209,4 @@ class SketchLineToolsTest {
         assertFalse(o.ui.askText != null)
     }
 
-    /** Moves the stopped clock on and lets the main thread run, so a dialog's window lays out. */
-    private fun tick(ms: Long) {
-        repeat(5) {
-            compose.mainClock.advanceTimeBy(ms / 5)
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(20)
-        }
-    }
-
-    private fun androidx.compose.ui.test.SemanticsNodeInteraction.performTextReplacementCompat(text: String) {
-        performTextClearance(); performTextInput(text); tick(500)
-    }
 }
