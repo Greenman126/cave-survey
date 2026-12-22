@@ -118,24 +118,25 @@ fun PlotScreen(model: AppModel, method: SurveyLayout = SimpleTraverse, initialVi
         val wide = maxWidth >= 720.dp
         Column(Modifier.fillMaxSize()) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BigButton("‹ Shots", { model.closePlot() })
-                Spacer(Modifier.size(16.dp))
+                BackButton({ model.closePlot() }, "Back to shots")
+                Spacer(Modifier.size(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(survey.info.name, style = MaterialTheme.typography.titleLarge, color = Field.text, maxLines = 1)
-                    Text(summary(plot?.layout, unit), style = MaterialTheme.typography.bodySmall, color = Field.muted, maxLines = 2)
+                    Text(survey.info.name, style = MaterialTheme.typography.titleMedium, color = Field.text, maxLines = 1)
+                    Text(summary(plot?.layout, unit), style = MaterialTheme.typography.bodySmall, color = Field.muted,
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
                 if (wide) {
-                    Spacer(Modifier.size(12.dp))
+                    Spacer(Modifier.size(8.dp))
                     ViewToggles(view, { view = it; selected = null }, showSplays, { showSplays = it },
-                        showLabels, { showLabels = it }, Modifier.widthIn(max = 520.dp))
+                        showLabels, { showLabels = it }, Modifier)
                 }
             }
             if (!wide) {
                 ViewToggles(view, { view = it; selected = null }, showSplays, { showSplays = it },
-                    showLabels, { showLabels = it }, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
+                    showLabels, { showLabels = it }, Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 4.dp))
             }
             HorizontalDivider(color = Field.line)
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -159,31 +160,13 @@ private fun ViewToggles(
     labels: Boolean, onLabels: (Boolean) -> Unit,
     modifier: Modifier,
 ) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Toggle("Plan", view == PlotView.PLAN, solid = true, Modifier.weight(1f)) { onView(PlotView.PLAN) }
-        Toggle("Profile", view == PlotView.PROFILE, solid = true, Modifier.weight(1f)) { onView(PlotView.PROFILE) }
-        Toggle("Splays", splays, solid = false, Modifier.weight(1f)) { onSplays(!splays) }
-        Toggle("Labels", labels, solid = false, Modifier.weight(1f)) { onLabels(!labels) }
-    }
-}
-
-/**
- * A glove-sized toggle. [solid] ones (Plan, Profile) fill amber when chosen; the others
- * show an amber edge and text when on, and go grey when off.
- */
-@Composable
-private fun Toggle(label: String, on: Boolean, solid: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val container = when { solid && on -> Field.accent; else -> Field.surface }
-    val content = when { solid && on -> Field.onAccent; on -> Field.accent; else -> Field.muted }
-    Button(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = Field.touch),
-        shape = RoundedCornerShape(16.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 10.dp),
-        border = if (!solid && on) BorderStroke(2.dp, Field.accent) else null,
-        colors = ButtonDefaults.buttonColors(containerColor = container, contentColor = content),
-    ) {
-        Text(label, style = MaterialTheme.typography.labelLarge.copy(fontSize = 17.sp), maxLines = 1)
+    // Plan and Profile fill amber when chosen; Splays and Labels are switches with an amber edge when on.
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        ToolButton("Plan", { onView(PlotView.PLAN) }, on = view == PlotView.PLAN)
+        ToolButton("Profile", { onView(PlotView.PROFILE) }, on = view == PlotView.PROFILE)
+        Spacer(Modifier.size(6.dp))
+        ToolButton("Splays", { onSplays(!splays) }, on = splays, solid = false)
+        ToolButton("Labels", { onLabels(!labels) }, on = labels, solid = false)
     }
 }
 
@@ -330,16 +313,13 @@ private fun PlotCanvas(
             if (view == PlotView.PLAN) northArrow(px, measurer.measure("N", labelStyle))
         }
 
-        Box(Modifier.align(Alignment.BottomStart).padding(12.dp).padding(end = 96.dp).onSizeChanged { infoHeight = it.height }) { info() }
+        Box(Modifier.align(Alignment.BottomStart).padding(10.dp).padding(end = 64.dp).onSizeChanged { infoHeight = it.height }) { info() }
 
         Column(
-            Modifier.align(Alignment.BottomEnd).padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier.align(Alignment.BottomEnd).padding(8.dp),
         ) {
             val centre = Offset(canvasSize.width / 2f, canvasSize.height / 2f)
-            BigButton("+", { zoomBy(1.6f, centre) }, Modifier.width(76.dp))
-            BigButton("−", { zoomBy(1 / 1.6f, centre) }, Modifier.width(76.dp))
-            BigButton("Fit", { fit() }, Modifier.width(76.dp))
+            ZoomButtons({ zoomBy(1.6f, centre) }, { zoomBy(1 / 1.6f, centre) }, { fit() })
         }
     }
 }
@@ -369,7 +349,7 @@ private fun InfoPanel(plot: PlotData, view: PlotView, selected: String?, unit: S
             else "Positions: ${layout.method}.")
     }
     Column(
-        Modifier.background(Field.panel.copy(alpha = 0.92f), RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+        Modifier.background(Field.panel.copy(alpha = 0.92f), RoundedCornerShape(Field.corner)).padding(horizontal = 10.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         lines.forEachIndexed { i, line ->

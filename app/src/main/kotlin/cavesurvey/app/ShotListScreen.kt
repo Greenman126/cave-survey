@@ -60,39 +60,55 @@ fun ShotListScreen(model: AppModel) {
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 720.dp
+        val tools: @Composable () -> Unit = {
+            ToolButton("By hand", { adding = true })
+            ToolButton("Lineplot", { model.openPlot() })
+            ToolButton("Sketch", { model.openSketch() })
+        }
         Column(Modifier.fillMaxSize()) {
-            Header(survey.info.name, shots, pending, onBack = { model.closeSurvey() })
+            Header(survey.info.name, shots, pending, onBack = { model.closeSurvey() }, tools = if (wide) tools else null)
+            if (!wide) {
+                // Upright the toolbar gets its own row, with the next leg at its end.
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, bottom = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    tools()
+                    Spacer(Modifier.weight(1f))
+                    Text("Next ${next.first} → ${next.second}", style = MaterialTheme.typography.labelLarge,
+                        color = Field.text, maxLines = 1)
+                }
+                HorizontalDivider(color = Field.line)
+            }
             model.notice?.let { msg ->
-                Row(Modifier.padding(horizontal = 16.dp).clickable { model.notice = null }) { Notice(msg) }
+                Row(Modifier.padding(horizontal = 12.dp).clickable { model.notice = null }) { Notice(msg) }
             }
             if (pending > 0) {
-                Row(Modifier.padding(horizontal = 16.dp)) {
+                Row(Modifier.padding(horizontal = 12.dp)) {
                     Notice("${plural(pending, "change")} on screen not saved yet. Free some space, then tap Retry saving.")
                 }
-                BigButton("Retry saving", { model.retry() }, modifier = Modifier.padding(horizontal = 16.dp), primary = true)
+                BigButton("Retry saving", { model.retry() }, modifier = Modifier.padding(horizontal = 12.dp), primary = true)
             }
             if (wide) {
                 Row(Modifier.fillMaxSize()) {
                     ShotTable(shots, Modifier.weight(1f).fillMaxHeight(), wide = true, unit = unit) { editing = it }
                     Column(
-                        Modifier.width(320.dp).fillMaxHeight().background(Field.panel)
-                            .verticalScroll(rememberScrollState()).padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        Modifier.width(280.dp).fillMaxHeight().background(Field.panel)
+                            .verticalScroll(rememberScrollState()).padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        Text("Next leg ${next.first} → ${next.second}", style = MaterialTheme.typography.titleMedium, color = Field.text)
                         InstrumentPanel(model.instrument, compact = false)
-
                         SurvexStrip(model)
-                        Controls(next, onByHand = { adding = true }, onPlot = { model.openPlot() }, onSketch = { model.openSketch() })
                     }
                 }
             } else {
                 ShotTable(shots, Modifier.weight(1f).fillMaxWidth(), wide = false, unit = unit) { editing = it }
-                Column(Modifier.fillMaxWidth().background(Field.panel).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.fillMaxWidth().background(Field.panel).padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     InstrumentPanel(model.instrument, compact = true)
-
                     SurvexStrip(model)
-                    Controls(next, onByHand = { adding = true }, onPlot = { model.openPlot() }, onSketch = { model.openSketch() }, compact = true)
                 }
             }
         }
@@ -114,19 +130,20 @@ fun ShotListScreen(model: AppModel) {
     }
 }
 
+/** The slim bar along the top: back, the survey's name and state, and the toolbar when wide. */
 @Composable
-private fun Header(name: String, shots: List<Shot>, pending: Int, onBack: () -> Unit) {
+private fun Header(name: String, shots: List<Shot>, pending: Int, onBack: () -> Unit, tools: (@Composable () -> Unit)?) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BigButton("‹ Surveys", onBack)
-        Spacer(Modifier.size(16.dp))
+        BackButton(onBack, "Back to surveys")
+        Spacer(Modifier.size(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(name, style = MaterialTheme.typography.titleLarge, color = Field.text)
+            Text(name, style = MaterialTheme.typography.titleMedium, color = Field.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Dot(if (pending == 0) Field.good else Field.accent)
-                Spacer(Modifier.size(8.dp))
+                Spacer(Modifier.size(6.dp))
                 // A BRIC4 leg is three shots between the same stations; count it once.
                 val legs = shots.filter { it.isLeg && !it.deleted }.map { setOf(it.from, it.to) }.distinct().size
                 val splays = shots.count { it.isSplay && !it.deleted }
@@ -136,6 +153,9 @@ private fun Header(name: String, shots: List<Shot>, pending: Int, onBack: () -> 
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+        if (tools != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { tools() }
         }
     }
     HorizontalDivider(color = Field.line)
@@ -150,16 +170,16 @@ private fun ShotTable(shots: List<Shot>, modifier: Modifier, wide: Boolean, unit
     val state = rememberLazyListState()
     LaunchedEffect(shots.size) { if (shots.isNotEmpty()) state.scrollToItem(shots.size - 1) }
     Column(modifier) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
             listOf("FROM", "TO", "DIST ${Lengths.short(unit)}", "AZI °", "INC °").forEachIndexed { i, h ->
                 Text(h, Modifier.weight(columns[i]), style = MaterialTheme.typography.labelMedium, color = Field.muted,
                     textAlign = if (i >= 2) TextAlign.End else TextAlign.Start)
             }
-            if (wide) Text("NOTE", Modifier.weight(NOTE_WEIGHT).padding(start = 24.dp),
+            if (wide) Text("NOTE", Modifier.weight(NOTE_WEIGHT).padding(start = 20.dp),
                 style = MaterialTheme.typography.labelMedium, color = Field.muted)
         }
         if (shots.isEmpty()) {
-            Text("No shots yet. Connect the BRIC4, or tap By hand to type one in.", Modifier.padding(20.dp),
+            Text("No shots yet. Connect the BRIC4, or tap By hand to type one in.", Modifier.padding(16.dp),
                 style = MaterialTheme.typography.bodyLarge, color = Field.muted)
         }
         LazyColumn(Modifier.fillMaxSize(), state = state) {
@@ -185,7 +205,7 @@ private fun ShotRow(s: Shot, wide: Boolean, onTap: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onTap)) {
         HorizontalDivider(color = Field.line)
         Row(
-            Modifier.fillMaxWidth().heightIn(min = if (s.isSplay) Field.splayRow else Field.row).padding(horizontal = 20.dp),
+            Modifier.fillMaxWidth().heightIn(min = if (s.isSplay) Field.splayRow else Field.row).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val values = listOf(s.from ?: "?", if (s.isSplay) "–" else s.to ?: "?",
@@ -197,46 +217,13 @@ private fun ShotRow(s: Shot, wide: Boolean, onTap: () -> Unit) {
                         textDecoration = deco),
                     textAlign = if (i >= 2) TextAlign.End else TextAlign.Start)
             }
-            if (wide) Text(note, Modifier.weight(NOTE_WEIGHT).padding(start = 24.dp), color = noteColor,
+            if (wide) Text(note, Modifier.weight(NOTE_WEIGHT).padding(start = 20.dp), color = noteColor,
                 style = MaterialTheme.typography.bodySmall, maxLines = 2)
         }
         if (!wide && note.isNotEmpty()) {
-            Text(note, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp),
+            Text(note, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
                 style = MaterialTheme.typography.bodySmall, color = noteColor)
         }
-    }
-}
-
-@Composable
-private fun Controls(next: Pair<String, String>, onByHand: () -> Unit, onPlot: () -> Unit, onSketch: () -> Unit = {}, compact: Boolean = false) {
-    val nextLeg: @Composable (Modifier) -> Unit = { m ->
-        Text(
-            "Next leg ${next.first} → ${next.second}", m,
-            style = MaterialTheme.typography.titleMedium, color = Field.text,
-        )
-    }
-    if (compact) {
-        // Upright there is room for the lineplot button beside the next leg's stations.
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            nextLeg(Modifier.weight(1f))
-            BigButton("Lineplot", onPlot)
-            Spacer(Modifier.size(8.dp))
-            BigButton("Sketch", onSketch)
-        }
-    } else {
-        nextLeg(Modifier)
-    }
-    // Shot and Scan are in the instrument box above.
-    val buttons: @Composable (Modifier) -> Unit = { m ->
-        BigButton("By hand", onByHand, m)
-    }
-    if (compact) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) { buttons(Modifier.weight(1f)) }
-    } else {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { buttons(Modifier.fillMaxWidth()) }
-        Spacer(Modifier.size(8.dp))
-        BigButton("Lineplot", onPlot, Modifier.fillMaxWidth())
-        BigButton("Sketch", onSketch, Modifier.fillMaxWidth())
     }
 }
 

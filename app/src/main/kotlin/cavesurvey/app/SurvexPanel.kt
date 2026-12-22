@@ -74,7 +74,7 @@ fun inSurveyUnit(line: String, unit: String): String =
     if (!Lengths.isFeet(unit)) line
     else cavernMetres.replace(line) { mr -> len(mr.groupValues[1].toDouble(), unit) }
 
-/** One glove-sized line with Survex's verdict on the shots. Tap it for loop closures and messages. */
+/** One line, 48 dp tall, with Survex's verdict on the shots. Tap it for loop closures and messages. */
 @Composable
 fun SurvexStrip(model: AppModel, modifier: Modifier = Modifier) {
     val survey = model.survey ?: return
@@ -84,13 +84,13 @@ fun SurvexStrip(model: AppModel, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
     Row(
         modifier.fillMaxWidth().heightIn(min = Field.touch)
-            .background(Field.surface, RoundedCornerShape(14.dp))
+            .background(Field.surface, RoundedCornerShape(Field.corner))
             .clickable(enabled = line.hasDetails) { open = true }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Dot(line.colour)
-        Spacer(Modifier.size(10.dp))
+        Spacer(Modifier.size(8.dp))
         Text(line.text, style = MaterialTheme.typography.bodyMedium, color = Field.text, maxLines = 2,
             overflow = TextOverflow.Ellipsis)
     }

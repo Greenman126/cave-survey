@@ -123,15 +123,15 @@ fun PropertiesPanel(session: SketchSession, ui: SketchUi, item: SketchItem) {
 private fun PanelChip(label: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Button(
         onClick = onClick,
-        modifier = modifier.heightIn(min = Field.touch),
-        shape = RoundedCornerShape(14.dp),
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+        modifier = modifier.heightIn(min = Field.button),
+        shape = RoundedCornerShape(8.dp),
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = if (on) Field.accent else Field.surface,
             contentColor = if (on) Field.onAccent else Field.text,
         ),
     ) {
-        Text(label, style = MaterialTheme.typography.labelLarge.copy(fontSize = 17.sp), maxLines = 1, softWrap = false)
+        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
     }
 }
 
@@ -194,19 +194,19 @@ fun SymbolPicker(session: SketchSession, ui: SketchUi, why: PickerFor) {
                     Text("Nothing here.", color = Field.muted, style = MaterialTheme.typography.bodyLarge)
                 }
             }
-            LazyVerticalGrid(GridCells.Adaptive(120.dp), Modifier.fillMaxWidth().weight(1f),
+            LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.fillMaxWidth().weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(list, key = { "${it.kind.word}/${it.thName}" }) { s ->
                     Button(
                         onClick = { pick(s) },
-                        modifier = Modifier.heightIn(min = 104.dp),
-                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.heightIn(min = 76.dp),
+                        shape = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(6.dp),
-                        border = if (ui.slot == Slot(s.kind, s.thName)) BorderStroke(3.dp, Field.accent) else null,
+                        border = if (ui.slot == Slot(s.kind, s.thName)) BorderStroke(2.dp, Field.accent) else null,
                         colors = ButtonDefaults.buttonColors(containerColor = Field.surface, contentColor = Field.text),
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            SymbolIcon(s, session.renderer, Modifier.size(width = 96.dp, height = 52.dp))
+                            SymbolIcon(s, session.renderer, Modifier.size(width = 76.dp, height = 38.dp))
                             Text(s.label, style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp), maxLines = 2)
                             Text(s.kind.word, style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp), color = Field.muted)
                         }

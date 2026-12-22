@@ -117,9 +117,9 @@ fun ShotForm(
         val inner = if (narrow) 16.dp else 24.dp
         Column(
             Modifier.widthIn(max = 760.dp).padding(outer)
-                .background(Field.surface, RoundedCornerShape(20.dp))
+                .background(Field.surface, RoundedCornerShape(14.dp))
                 .verticalScroll(rememberScrollState()).padding(inner),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(if (initial == null) "Type a shot in" else "Change shot", style = MaterialTheme.typography.titleLarge,
                 color = Field.text)
