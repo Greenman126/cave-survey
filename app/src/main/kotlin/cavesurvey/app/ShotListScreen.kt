@@ -211,14 +211,15 @@ private fun Header(name: String, shots: List<Shot>, pending: Int, onBack: () -> 
 }
 
 /**
- * Shows or hides the splay rows. Shown is the plain icon; hidden strikes it through, outlines
- * it in the accent colour and counts the hidden splays in its corner, so they aren't forgotten.
+ * Shows or hides the splay rows. Shown is lit up in the accent colour, like the other buttons
+ * that are switched on; hidden is plain white, struck through, with the hidden splays counted
+ * in its corner so they aren't forgotten.
  */
 @Composable
 private fun SplayToggle(shown: Boolean, splays: Int, onToggle: () -> Unit) {
-    if (shown) IconTool(ShotListIcons.splays, "Splays shown: tap to hide", onToggle)
+    if (shown) IconTool(ShotListIcons.splays, "Splays shown: tap to hide", onToggle, on = true, solid = false)
     else IconTool(ShotListIcons.splaysHidden, "${plural(splays, "splay")} hidden: tap to show", onToggle,
-        on = true, solid = false, badge = if (splays == 0) null else if (splays > 99) "99+" else "$splays")
+        badge = if (splays == 0) null else if (splays > 99) "99+" else "$splays")
 }
 
 /**
