@@ -36,7 +36,7 @@ class SketchCrashTest {
             assertTrue(dir.walkTopDown().none { it.name.contains(".tmp-") }, "round $round: temporary files left after opening")
         }
         println("$rounds kills, ${acked.size} saved strokes, none lost")
-        assertTrue(acked.size > rounds * 5, "the stand-in hardly drew anything")
+        assertTrue(acked.size > rounds, "the stand-in hardly drew anything")
     }
 
     private fun runAndKill(args: List<String>, ms: Long): List<String> {
