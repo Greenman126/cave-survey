@@ -164,16 +164,20 @@ private val listDate = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm").withZone
 fun SurveyListScreen(
     model: AppModel, onAllowAccess: () -> Unit = {},
     sideways: Boolean = false, onSideways: (Boolean) -> Unit = {},
+    onPickCard: () -> Unit = {},
 ) {
     var creating by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Surveys", style = MaterialTheme.typography.titleLarge, color = Field.text, modifier = Modifier.weight(1f))
             // The screen stays upright unless this is on; it shows an amber edge when on.
+            ToolButton("Stats", { model.openAllStats() })
+            Spacer(Modifier.size(8.dp))
             ToolButton("Allow sideways", { onSideways(!sideways) }, on = sideways, solid = false)
             Spacer(Modifier.size(8.dp))
             BigButton("New survey", { creating = true }, primary = true)
         }
+        cavesurvey.app.backup.CardBackupRow(model, onPickCard)
         if (model.lowStorage) Notice("Storage is nearly full. Free some space before a long trip.")
         model.notice?.let { Notice(it) }
         if (model.closedFolders.isNotEmpty()) {

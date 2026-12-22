@@ -70,10 +70,13 @@ fun ShotListScreen(model: AppModel) {
             ToolButton("Lineplot", { model.openPlot() })
             ToolButton("Sketch", { model.openSketch() })
             ToolButton("Export", { exporting = true })
+            if (wide) ToolButton("Stats", { model.openSurveyStats() })
         }
+        // Upright the toolbar row is full, so Stats sits in the top bar instead.
+        val stats: @Composable () -> Unit = { ToolButton("Stats", { model.openSurveyStats() }) }
         Column(Modifier.fillMaxSize()) {
             Header(survey.info.name, shots, pending, onBack = { model.closeSurvey() }, onDetails = { details = true },
-                tools = if (wide) tools else null)
+                tools = if (wide) tools else stats)
             if (!wide) {
                 // Upright the toolbar gets its own row, with the next leg at its end.
                 Row(
