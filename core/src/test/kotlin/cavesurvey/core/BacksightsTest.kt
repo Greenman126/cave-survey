@@ -35,7 +35,7 @@ class BacksightsTest {
         val shots = listOf(
             shot("1", "2", 5.0, 90.0, 0.0),
             shot("2", "3", 5.0, 95.0, 2.0),           // carries on the same way
-            shot("3", null, 5.0, 280.0, 0.0),         // splay back, but 10° off
+            shot("3", null, 5.0, 285.0, -2.0),        // splay back, but 10° off
             shot("3", null, 2.0, 275.0, -2.0),        // splay back, much shorter
             shot("3", "4", 5.0, 270.0, -5.0, deleted = true),
             shot("5", "6", 5.0, 275.0, -2.0),         // not from the earlier leg's to-station
