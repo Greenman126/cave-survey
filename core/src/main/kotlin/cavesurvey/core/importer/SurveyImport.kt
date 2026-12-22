@@ -36,7 +36,8 @@ data class ImportedSurvey(
     /** Things the person should know: what was left out or changed on the way in. */
     val notes: List<String> = emptyList(),
 ) {
-    val legCount get() = shots.count { it.isLeg }
+    /** Legs between two stations, counting a leg shot several times or both ways once. */
+    val legCount get() = shots.filter { it.isLeg }.map { setOf(it.from, it.to) }.distinct().size
     val splayCount get() = shots.count { !it.isLeg }
 }
 
