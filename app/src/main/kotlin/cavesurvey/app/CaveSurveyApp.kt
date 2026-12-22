@@ -85,6 +85,14 @@ class CaveSurveyApp : Application() {
         get() = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("allow_sideways", false)
         set(v) { getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("allow_sideways", v).apply() }
 
+    /**
+     * Whether the shot list shows splay rows. On by default; one setting for every survey.
+     * Only the list changes: splays are still saved, counted, drawn and exported.
+     */
+    var showSplays: Boolean
+        get() = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("show_splays", true)
+        set(v) { getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("show_splays", v).apply() }
+
     /** Set when the person says Not now to All files access, so start-up asks only once. */
     var accessDeclined: Boolean
         get() = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("access_declined", false)

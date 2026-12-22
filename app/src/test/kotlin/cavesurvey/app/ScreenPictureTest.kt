@@ -80,6 +80,23 @@ class ScreenPictureTest {
     @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
     fun shotListSideways() = shotList("shot-list-sideways-960dp")
 
+    private fun hiddenSplays(name: String) {
+        val model = survexModel()
+        model.showSurvey(sampleSurvey())
+        if (model.showSplays) model.toggleSplays()
+        waitForSurvex(model)
+        captureRoboImage("build/screenshots/$name.png") {
+            FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { ShotListScreen(model) } }
+        }
+    }
+
+    /** The splay button pressed: the splay rows go, the button is struck through and outlined. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun splaysHiddenOnAPhone() = hiddenSplays("shot-list-splays-hidden-phone-411dp")
+
+    @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
+    fun splaysHiddenSideways() = hiddenSplays("shot-list-splays-hidden-sideways-960dp")
+
     /**
      * A backsight named 7 to 6 that agrees with 6 to 7 (quiet blue row), then three BRIC4 readings
      * shot back towards 6 that the app named 7 to 8, about 4° off (red rows).

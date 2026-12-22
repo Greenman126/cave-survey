@@ -73,6 +73,18 @@ class AppModel(
     var lowStorage by mutableStateOf(false)
         private set
 
+    /**
+     * Whether the shot list shows splay rows. Kept for every survey alike; hiding them only
+     * changes the list, so shots keep saving and the plot, sketch, stats and exports still use them.
+     */
+    var showSplays by mutableStateOf(app.showSplays)
+        private set
+
+    fun toggleSplays() {
+        showSplays = !showSplays
+        app.showSplays = showSplays
+    }
+
     /** The latest Survex run for the open survey, or null before the first one finishes. */
     var survex by mutableStateOf<SurvexResult?>(null)
         private set
