@@ -43,5 +43,32 @@ class UnreadableFolderTest {
         assertTrue("permission denied" in reason)
     }
 
+    @Test
+    fun aFileTheAppMayNotReadIsMarkedDenied() {
+        val root = root()
+        val lib = SurveyLibrary(root)
+        val s = lib.create(SurveyInfo("old", LocalDate.parse("2026-12-21")))
+        val info = File(s.folder, SurveyInfoFile.NAME)
+        info.setReadable(false, false)
+        try {
+            org.junit.jupiter.api.Assumptions.assumeFalse(info.canRead(), "running as root: every file is readable")
+            val e = lib.list().single()
+            assertTrue(e.denied)
+            assertNotNull(e.problem)
+        } finally {
+            info.setReadable(true, false)
+        }
+    }
+
+    @Test
+    fun foldersWithNoVisibleSurveyFilesAreFound() {
+        val root = root()
+        val lib = SurveyLibrary(root)
+        lib.create(SurveyInfo("good", LocalDate.parse("2026-12-21")))
+        File(root, "test").mkdirs()
+        File(root, ".hidden").mkdirs()
+        assertEquals(listOf("test"), lib.otherFolders().map { it.name })
+    }
+
     private fun snapshot(dir: File) = dir.walkTopDown().map { it.relativeTo(dir).path + ":" + it.isFile + ":" + it.length() }.toList()
 }

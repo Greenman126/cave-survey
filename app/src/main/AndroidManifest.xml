@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Android 8 to 10 need this to write survey folders in Documents/, which Android keeps
          if the app is removed. Android 11 and later let the app create its own files there. -->
@@ -9,6 +10,12 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <!-- Android 11 and later: lets the app open survey folders an earlier install made, once
+         the person turns on All files access in Android settings. The app asks once and works
+         without it. It only uses Documents/CaveSurvey. -->
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
 
     <application
         android:name=".CaveSurveyApp"

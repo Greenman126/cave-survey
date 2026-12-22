@@ -58,12 +58,17 @@ fun PermissionScreen(onAsk: () -> Unit) {
 
 /** Shown after a crash or when a survey folder needed repair. Says what is intact first. */
 @Composable
-fun RecoveryScreen(report: RecoveryReport, model: AppModel) {
+fun RecoveryScreen(report: RecoveryReport, model: AppModel, onAllowAccess: () -> Unit = {}) {
     var message by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp)) {
         val totalShots = report.checks.sumOf { it.shotsRead }
         Text(
-            if (report.folderError == null) "Your surveys are safe" else "Some surveys need a look",
+            when {
+                report.access != null && report.folderError == null && report.crash == null ->
+                    "Open surveys from an earlier install?"
+                report.folderError == null -> "Your surveys are safe"
+                else -> "Some surveys need a look"
+            },
             style = MaterialTheme.typography.titleLarge, color = Field.text,
         )
         Spacer(Modifier.size(8.dp))
@@ -76,6 +81,7 @@ fun RecoveryScreen(report: RecoveryReport, model: AppModel) {
             Notice("The app closed unexpectedly last time. Every reading it had shown was already saved.")
         }
         report.folderError?.let { Notice(it) }
+        report.access?.let { AccessPanel(it, report.root) }
         for (c in report.checks) {
             Column(
                 Modifier.fillMaxWidth().padding(vertical = 6.dp)
@@ -94,10 +100,41 @@ fun RecoveryScreen(report: RecoveryReport, model: AppModel) {
         }
         message?.let { Spacer(Modifier.size(12.dp)); Text(it, color = Field.good, style = MaterialTheme.typography.bodyMedium) }
         Spacer(Modifier.size(24.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            BigButton("Continue", { model.leaveRecovery() }, primary = true)
-            BigButton("Make backup zips", { model.backupAll { message = it } })
+        val access = report.access
+        if (access != null) {
+            // Asked once: Not now starts fresh and leaves the old folders as they are.
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                BigButton("Allow in settings", onAllowAccess, primary = true)
+                BigButton("Not now", { model.declineAccess(access.folders) })
+            }
+            Spacer(Modifier.size(12.dp))
+            Text("Not now starts with an empty list. The old folders stay where they are, unchanged, " +
+                "and the survey list keeps a button to allow access later.",
+                style = MaterialTheme.typography.bodySmall, color = Field.muted)
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                BigButton("Continue", { model.leaveRecovery() }, primary = true)
+                BigButton("Make backup zips", { model.backupAll { message = it } })
+            }
         }
+    }
+}
+
+@Composable
+private fun AccessPanel(offer: AccessOffer, root: java.io.File) {
+    val names = offer.folders.take(5).joinToString(", ") + if (offer.folders.size > 5) " and ${offer.folders.size - 5} more" else ""
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp).background(Field.panel, RoundedCornerShape(14.dp)).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("${plural(offer.folders.size, "folder")} from an earlier install: $names",
+            style = MaterialTheme.typography.titleMedium, color = Field.text)
+        Text("These were made before Cave Survey was removed and installed again. Android only lets this copy " +
+            "open them if you turn on All files access for Cave Survey in Android settings.",
+            style = MaterialTheme.typography.bodyMedium, color = Field.muted)
+        Text("All files access lets the app read and change any file in the phone's shared storage, not just " +
+            "its own. Cave Survey only uses ${root.path}. You can turn it off again in Android settings.",
+            style = MaterialTheme.typography.bodyMedium, color = Field.muted)
     }
 }
 
@@ -121,7 +158,7 @@ fun Dot(color: androidx.compose.ui.graphics.Color) {
 private val listDate = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm").withZone(ZoneId.systemDefault())
 
 @Composable
-fun SurveyListScreen(model: AppModel) {
+fun SurveyListScreen(model: AppModel, onAllowAccess: () -> Unit = {}) {
     var creating by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(24.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -130,6 +167,18 @@ fun SurveyListScreen(model: AppModel) {
         }
         if (model.lowStorage) Notice("Storage is nearly full. Free some space before a long trip.")
         model.notice?.let { Notice(it) }
+        if (model.closedFolders.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 6.dp).background(Field.panel, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("${plural(model.closedFolders.size, "folder")} from an earlier install can't be opened yet.",
+                    Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Field.muted)
+                Spacer(Modifier.size(12.dp))
+                BigButton("Allow access", onAllowAccess)
+            }
+        }
         Spacer(Modifier.size(12.dp))
         if (model.surveys.isEmpty()) {
             Text("No surveys yet.", style = MaterialTheme.typography.bodyLarge, color = Field.muted)

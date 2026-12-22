@@ -31,7 +31,12 @@ data class RecoveryReport(
     val checks: List<SurveyCheck>,
     val folderError: String?,
     val root: File,
+    /** Folders an earlier install made, offered for All files access; null when not offered. */
+    val access: AccessOffer? = null,
 )
+
+/** Survey folders the app could open with All files access. */
+data class AccessOffer(val folders: List<String>)
 
 /**
  * Holds what the screens show. Every file write runs on one background thread, in order,
@@ -66,6 +71,11 @@ class AppModel(private val app: CaveSurveyApp) {
     private fun onMain(block: () -> Unit) = main.post(block)
 
     fun needPermission() { screen = Screen.NeedPermission }
+
+    /** Folders from an earlier install still closed to the app, after the person said Not now. */
+    var closedFolders by mutableStateOf<List<String>>(emptyList())
+        private set
+    private var awaitingAccess = false
 
     /** What the start-up check is doing, shown under the spinner so a slow step is visible. */
     var loadingDetail by mutableStateOf<String?>(null)
@@ -103,35 +113,63 @@ class AppModel(private val app: CaveSurveyApp) {
         val entries = library.list()
         val checks = ArrayList<SurveyCheck>()
         val failed = ArrayList<String>()
+        val denied = ArrayList<String>()
         for (e in entries) {
             onMain { loadingDetail = "Checking ${e.name}" }
             // Paths in error messages are long on a phone; the folder name says enough.
             fun short(reason: String) = reason.replace(e.folder.path + File.separator, "")
             val problem = e.problem
+            if (e.denied) { denied += e.folder.name; continue }
             if (problem != null) { failed += "${e.folder.name}: ${short(problem)}"; continue }
             try {
                 checks += library.open(e.folder).check
             } catch (ex: Exception) {
-                failed += "${e.folder.name}: ${short(SurveyLibrary.describe(ex))}"
+                if (SurveyLibrary.isDenied(ex)) denied += e.folder.name
+                else failed += "${e.folder.name}: ${short(SurveyLibrary.describe(ex))}"
             }
         }
         val low = root.usableSpace in 0 until LOW_STORAGE_BYTES
+        // On Android 11 and later an earlier install's files are refused or hidden. Folders
+        // with no survey files the app can see may be such surveys, so they count too.
+        val access = app.allFilesAccess()
+        val closed = if (access == FileAccess.NOT_GRANTED) denied + library.otherFolders().map { it.name } else emptyList()
+        if (access != FileAccess.NOT_GRANTED) {
+            failed += denied.map { "$it: ${SurveyLibrary.describe(SecurityException("Permission denied"))}" }
+        }
+        val offer = closed.isNotEmpty() && !app.accessDeclined
         onMain {
             surveys = entries
             lowStorage = low
+            closedFolders = if (offer) emptyList() else closed
         }
         val bad = checks.filter { !it.isClean }
-        if (crash == null && bad.isEmpty() && failed.isEmpty()) return Screen.Surveys
+        if (crash == null && bad.isEmpty() && failed.isEmpty() && !offer) return Screen.Surveys
         val folderError = if (failed.isEmpty()) null else buildString {
             append(plural(failed.size, "survey folder")).append(" could not be opened. ")
             append(failed.joinToString("; ")).append(". ")
-            if (failed.any { "permission denied" in it }) {
-                append("Android lets an app read only the files it made itself, so folders made by an " +
-                    "earlier install of Cave Survey (before it was removed and put back) can't be opened by this one. ")
-            }
             append("Their files are still in ${root.path} and have not been changed.")
         }
-        return Screen.Recovery(RecoveryReport(crash, checks, folderError, root))
+        return Screen.Recovery(RecoveryReport(crash, checks, folderError, root, if (offer) AccessOffer(closed) else null))
+    }
+
+    /** The person is going to Android settings to turn on All files access. */
+    fun awaitAccess() { awaitingAccess = true }
+
+    /** Back from settings: with access now on, check every folder again. */
+    fun onResumed() {
+        if (!awaitingAccess) return
+        awaitingAccess = false
+        if (app.allFilesAccess() == FileAccess.GRANTED) start()
+    }
+
+    /**
+     * Not now: start fresh. The old folders stay exactly as they are; the survey list keeps
+     * a reminder with a way to allow access later, and start-up doesn't ask again.
+     */
+    fun declineAccess(folders: List<String>) {
+        app.accessDeclined = true
+        closedFolders = folders
+        leaveRecovery()
     }
 
     fun leaveRecovery() {

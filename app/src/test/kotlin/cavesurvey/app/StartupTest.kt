@@ -74,4 +74,80 @@ class StartupTest {
         startAndWait(model)
         assertTrue("got ${model.screen}", model.screen == Screen.Surveys)
     }
+
+    /** Android 11+ without All files access: an earlier install's folder looks empty to the app. */
+    private fun oldInstallFolder(app: CaveSurveyApp): File {
+        app.surveyRoot.deleteRecursively()
+        app.crashMarker.delete()
+        app.accessDeclined = false
+        SurveyLibrary(app.surveyRoot).create(SurveyInfo("new one", LocalDate.parse("2026-12-22")))
+        return File(app.surveyRoot, "sidrd").apply { mkdirs() }
+    }
+
+    private fun snapshot(dir: File) = dir.walkTopDown().map { it.relativeTo(dir).path + ":" + it.length() }.toList()
+
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun foldersFromAnEarlierInstallAreOfferedOnce() {
+        val app = RuntimeEnvironment.getApplication() as CaveSurveyApp
+        val old = oldInstallFolder(app)
+        val before = snapshot(old)
+        app.allFilesAccess = { FileAccess.NOT_GRANTED }
+
+        val model = AppModel(app)
+        startAndWait(model)
+        val s = model.screen
+        assertTrue("expected the access offer, got $s", s is Screen.Recovery && s.report.access?.folders == listOf("sidrd"))
+        val report = (s as Screen.Recovery).report
+        captureRoboImage("build/screenshots/access-offer-phone-411dp.png") {
+            FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { RecoveryScreen(report, model) } }
+        }
+
+        // Not now: an empty start, a reminder on the list, and the old folder left alone.
+        model.declineAccess(report.access!!.folders)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(model.screen == Screen.Surveys)
+        assertTrue(model.closedFolders == listOf("sidrd"))
+        assertTrue(app.accessDeclined)
+        captureRoboImage("build/screenshots/survey-list-access-reminder-phone-411dp.png") {
+            FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { SurveyListScreen(model) } }
+        }
+
+        // The next start doesn't ask again.
+        val again = AppModel(app)
+        startAndWait(again)
+        assertTrue("got ${again.screen}", again.screen == Screen.Surveys)
+        assertTrue(again.closedFolders == listOf("sidrd"))
+        assertTrue("the old folder changed", snapshot(old) == before)
+    }
+
+    @Test
+    fun withAccessOnNothingIsOffered() {
+        val app = RuntimeEnvironment.getApplication() as CaveSurveyApp
+        oldInstallFolder(app)
+        app.allFilesAccess = { FileAccess.GRANTED }
+        val model = AppModel(app)
+        startAndWait(model)
+        assertTrue("got ${model.screen}", model.screen == Screen.Surveys)
+        assertTrue(model.closedFolders.isEmpty())
+    }
+
+    @Test
+    fun comingBackFromSettingsWithAccessChecksAgain() {
+        val app = RuntimeEnvironment.getApplication() as CaveSurveyApp
+        oldInstallFolder(app)
+        var access = FileAccess.NOT_GRANTED
+        app.allFilesAccess = { access }
+        val model = AppModel(app)
+        startAndWait(model)
+        assertTrue(model.screen is Screen.Recovery)
+        model.awaitAccess()
+        access = FileAccess.GRANTED
+        model.onResumed()
+        val deadline = System.currentTimeMillis() + 10_000
+        while (model.screen != Screen.Surveys && System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        assertTrue("got ${model.screen}", model.screen == Screen.Surveys)
+    }
 }

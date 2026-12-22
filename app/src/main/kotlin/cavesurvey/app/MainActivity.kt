@@ -1,6 +1,10 @@
 package cavesurvey.app
 
 import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -39,12 +43,33 @@ class MainActivity : ComponentActivity() {
         setContent {
             FieldTheme {
                 Box(Modifier.fillMaxSize().background(Field.background).safeDrawingPadding()) {
-                    AppRoot(model, onAskPermission = { askStorage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) })
+                    AppRoot(model, onAskPermission = { askStorage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) },
+                        onAllowAccess = { openAccessSettings() })
                 }
             }
         }
         if (savedInstanceState == null || model.screen == Screen.Loading) {
             if (needsStoragePermission()) model.needPermission() else model.start()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        model.onResumed()
+    }
+
+    /** Opens Android's All files access page for this app (Android 11 and later). */
+    private fun openAccessSettings() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        model.awaitAccess()
+        try {
+            startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+        } catch (_: ActivityNotFoundException) {
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+            } catch (_: ActivityNotFoundException) {
+                model.notice = "This phone has no All files access page. Look for Special access in Android settings."
+            }
         }
     }
 
@@ -56,7 +81,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun AppRoot(model: AppModel, onAskPermission: () -> Unit) {
+fun AppRoot(model: AppModel, onAskPermission: () -> Unit, onAllowAccess: () -> Unit = {}) {
     when (val s = model.screen) {
         Screen.Loading -> Column(
             Modifier.fillMaxSize().padding(32.dp),
@@ -70,8 +95,8 @@ fun AppRoot(model: AppModel, onAskPermission: () -> Unit) {
             }
         }
         Screen.NeedPermission -> PermissionScreen(onAskPermission)
-        is Screen.Recovery -> RecoveryScreen(s.report, model)
-        Screen.Surveys -> SurveyListScreen(model)
+        is Screen.Recovery -> RecoveryScreen(s.report, model, onAllowAccess)
+        Screen.Surveys -> SurveyListScreen(model, onAllowAccess)
         Screen.Shots -> {
             BackHandler { model.closeSurvey() }
             ShotListScreen(model)

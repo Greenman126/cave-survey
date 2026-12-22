@@ -1,6 +1,8 @@
 package cavesurvey.app
 
 import android.app.Application
+import android.content.Context
+import android.os.Build
 import android.os.Environment
 import java.io.File
 import java.io.PrintWriter
@@ -28,6 +30,24 @@ class CaveSurveyApp : Application() {
     /** Written when the app crashes, so the next start opens the recovery screen. */
     val crashMarker: File get() = File(filesDir, "last-crash.txt")
 
+    /**
+     * Whether the app may open every file in shared storage. On Android 11 and later that
+     * takes All files access, which the person turns on in Android settings; without it the
+     * app can't open survey files an earlier install made. Tests replace this.
+     */
+    var allFilesAccess: () -> FileAccess = {
+        when {
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.R -> FileAccess.NOT_NEEDED
+            Environment.isExternalStorageManager() -> FileAccess.GRANTED
+            else -> FileAccess.NOT_GRANTED
+        }
+    }
+
+    /** Set when the person says Not now to All files access, so start-up asks only once. */
+    var accessDeclined: Boolean
+        get() = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("access_declined", false)
+        set(v) { getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("access_declined", v).apply() }
+
     private fun installCrashMarker() {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
@@ -41,3 +61,7 @@ class CaveSurveyApp : Application() {
         }
     }
 }
+
+enum class FileAccess { NOT_NEEDED, GRANTED, NOT_GRANTED }
+
+private const val PREFS = "cave-survey"
