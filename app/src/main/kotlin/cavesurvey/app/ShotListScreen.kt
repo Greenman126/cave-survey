@@ -56,8 +56,8 @@ fun ShotListScreen(model: AppModel) {
     val shots = remember(model.revision) { survey.shots }
     val pending = remember(model.revision) { survey.pendingCount }
     val next = remember(model.revision) { nextStations(shots) }
-    // Shots that point back along an earlier leg get a red row, so a backsight shows at once.
-    val backsights = remember(model.revision) { Backsights.find(shots, survey.info) }
+    // Backsights get a quiet blue row; one more than 2° off its foresight gets a red row.
+    val backsights = remember(model.revision) { Backsights.checks(shots, survey.info) }
     var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Shot?>(null) }
     var exporting by remember { mutableStateOf(false) }
@@ -187,7 +187,7 @@ private val columns = listOf(0.9f, 0.9f, 1.1f, 1.1f, 1.0f)
 private const val NOTE_WEIGHT = 2.6f
 
 @Composable
-private fun ShotTable(shots: List<Shot>, backsights: Set<Long>, modifier: Modifier, wide: Boolean, unit: String, onTap: (Shot) -> Unit) {
+private fun ShotTable(shots: List<Shot>, backsights: Map<Long, Backsights.Check>, modifier: Modifier, wide: Boolean, unit: String, onTap: (Shot) -> Unit) {
     val state = rememberLazyListState()
     // A leg taken as several shots shows as one row; tap it to see the shots behind it.
     val rows = remember(shots) { ShotRow.of(shots) }
@@ -208,13 +208,13 @@ private fun ShotTable(shots: List<Shot>, backsights: Set<Long>, modifier: Modifi
         }
         LazyColumn(Modifier.fillMaxSize(), state = state) {
             for (r in rows) when (r) {
-                is ShotRow.Single -> item(key = r.key) { ShotLine(r.shot, wide, r.shot.id in backsights) { onTap(r.shot) } }
+                is ShotRow.Single -> item(key = r.key) { ShotLine(r.shot, wide, backsights[r.shot.id]?.agrees) { onTap(r.shot) } }
                 is ShotRow.Leg -> {
                     val expanded = r.key in open
                     item(key = r.key) {
-                        LegLine(r, wide, unit, expanded, r.shots.any { it.id in backsights }) { open = if (expanded) open - r.key else open + r.key }
+                        LegLine(r, wide, unit, expanded, Backsights.agree(r.shots.mapNotNull { backsights[it.id] })) { open = if (expanded) open - r.key else open + r.key }
                     }
-                    if (expanded) items(r.shots, key = { -it.id }) { s -> ShotLine(s, wide, s.id in backsights, inLeg = true) { onTap(s) } }
+                    if (expanded) items(r.shots, key = { -it.id }) { s -> ShotLine(s, wide, backsights[s.id]?.agrees, inLeg = true) { onTap(s) } }
                 }
             }
         }
@@ -223,7 +223,7 @@ private fun ShotTable(shots: List<Shot>, backsights: Set<Long>, modifier: Modifi
 
 /** A leg taken as several shots: their average, with how many shots and a marker to open them. */
 @Composable
-private fun LegLine(leg: ShotRow.Leg, wide: Boolean, unit: String, expanded: Boolean, backsight: Boolean, onTap: () -> Unit) {
+private fun LegLine(leg: ShotRow.Leg, wide: Boolean, unit: String, expanded: Boolean, backsight: Boolean?, onTap: () -> Unit) {
     val (dd, da, dc) = leg.spread
     val note = buildList {
         if (leg.unsaved) add("not saved yet")
@@ -233,8 +233,8 @@ private fun LegLine(leg: ShotRow.Leg, wide: Boolean, unit: String, expanded: Boo
         if (ShotFlag.SURFACE in leg.shots[0].flags) add("surface")
         leg.shots.mapNotNull { it.comment }.distinct().forEach { add(it) }
     }.joinToString(" · ")
-    val noteColor = if (leg.unsaved) Field.accent else if (backsight) Field.backsightNote else Field.muted
-    val rowBg = if (backsight) Modifier.background(Field.backsight) else Modifier
+    val noteColor = if (leg.unsaved) Field.accent else if (backsight == false) Field.backsightNote else Field.muted
+    val rowBg = backsightBackground(backsight)
     Column(Modifier.fillMaxWidth().then(rowBg).clickable(onClick = onTap)) {
         HorizontalDivider(color = Field.line)
         Row(
@@ -267,10 +267,10 @@ private fun LegLine(leg: ShotRow.Leg, wide: Boolean, unit: String, expanded: Boo
 }
 
 @Composable
-private fun ShotLine(s: Shot, wide: Boolean, backsight: Boolean, inLeg: Boolean = false, onTap: () -> Unit) {
+private fun ShotLine(s: Shot, wide: Boolean, backsight: Boolean?, inLeg: Boolean = false, onTap: () -> Unit) {
     val dim = s.deleted || ShotFlag.EXCLUDED in s.flags
-    // On the red row splays keep full brightness, since the grey would be hard to read there.
-    val color = if (dim || ((s.isSplay || inLeg) && !backsight)) Field.muted else Field.text
+    // On a red row grey text would be hard to read, so it keeps full brightness.
+    val color = if (dim || ((s.isSplay || inLeg) && backsight != false)) Field.muted else Field.text
     val deco = if (s.deleted) TextDecoration.LineThrough else TextDecoration.None
     val note = buildList {
         if (s.unsaved) add("not saved yet")
@@ -280,13 +280,14 @@ private fun ShotLine(s: Shot, wide: Boolean, backsight: Boolean, inLeg: Boolean 
         if (ShotFlag.EXCLUDED in s.flags) add("excluded")
         s.comment?.let { add(it) }
     }.joinToString(" · ")
-    val noteColor = if (s.unsaved) Field.accent else if (backsight) Field.backsightNote else Field.muted
-    val rowBg = if (backsight) Modifier.background(Field.backsight) else Modifier
+    // backsight: null for an ordinary shot, true when it agrees with its foresight, false when not.
+    val noteColor = if (s.unsaved) Field.accent else if (backsight == false) Field.backsightNote else Field.muted
+    val rowBg = backsightBackground(backsight)
     Column(Modifier.fillMaxWidth().then(rowBg).clickable(onClick = onTap)) {
         HorizontalDivider(color = Field.line)
         Row(
             Modifier.fillMaxWidth().heightIn(min = if (s.isSplay || inLeg) Field.splayRow else Field.row)
-                .background(if (inLeg) Field.panel else androidx.compose.ui.graphics.Color.Transparent)
+                .background(if (inLeg && backsight == null) Field.panel else androidx.compose.ui.graphics.Color.Transparent)
                 .padding(start = if (inLeg) 28.dp else 16.dp, end = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -307,6 +308,13 @@ private fun ShotLine(s: Shot, wide: Boolean, backsight: Boolean, inLeg: Boolean 
                 style = MaterialTheme.typography.bodySmall, color = noteColor)
         }
     }
+}
+
+/** Backsight rows: null for an ordinary shot, quiet blue when it agrees with its foresight, red when not. */
+private fun backsightBackground(backsight: Boolean?): Modifier = when (backsight) {
+    true -> Modifier.background(Field.backsightGood)
+    false -> Modifier.background(Field.backsight)
+    null -> Modifier
 }
 
 fun fmt(v: Double, decimals: Int): String = String.format(Locale.ROOT, "%.${decimals}f", v)
