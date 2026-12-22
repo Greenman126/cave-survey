@@ -24,6 +24,11 @@ class Cavern(
     val workRoot: File,
     private val timeoutMillis: Long = 60_000,
     private val appVersion: String = "dev",
+    /**
+     * True: cavern gets legs only (see [SvxWriter.build]), so comment and splay edits need no
+     * new run. False gives cavern the same text as survey.svx, as the first version did.
+     */
+    val legsOnly: Boolean = true,
 ) {
     companion object {
         const val SVX = "survey.svx"
@@ -40,9 +45,13 @@ class Cavern(
         else -> null
     }
 
+    /** The .svx text cavern would be given for these shots; equal text means an equal answer. */
+    fun input(info: SurveyInfo, shots: List<Shot>): String? =
+        runCatching { SvxWriter.build(info, shots, appVersion, legsOnly).text }.getOrNull()
+
     fun process(info: SurveyInfo, shots: List<Shot>): SurvexResult {
         val svx = try {
-            SvxWriter.build(info, shots, appVersion)
+            SvxWriter.build(info, shots, appVersion, legsOnly)
         } catch (e: Exception) {
             return SurvexResult.failed("", "The shots could not be written for Survex: ${e.message}")
         }
@@ -97,7 +106,7 @@ class Cavern(
                 CavernReport.errFile(errFile.readText())
             } else emptyList()
             return SurvexResult.from(svx, log, exit, !finished, img, traverses,
-                (System.nanoTime() - started) / 1_000_000)
+                (System.nanoTime() - started) / 1_000_000, legsOnly)
         } catch (e: Exception) {
             return SurvexResult.failed(svx.text, "Survex could not be run: ${e.message ?: e.javaClass.simpleName}")
         } finally {
@@ -152,6 +161,8 @@ data class SurvexResult(
     val exitCode: Int?,
     val timedOut: Boolean,
     val millis: Long,
+    /** Whether cavern was given legs only; see [Cavern.legsOnly]. */
+    val legsOnly: Boolean,
 ) {
     val errors get() = messages.filter { it.level == CavernMessage.Level.ERROR }
     val warnings get() = messages.filter { it.level == CavernMessage.Level.WARNING }
@@ -162,7 +173,7 @@ data class SurvexResult(
      * positions and messages still apply. The app version in the .svx header is ignored.
      */
     fun isFor(info: SurveyInfo, shots: List<Shot>): Boolean {
-        val now = runCatching { SvxWriter.build(info, shots).text }.getOrNull() ?: return false
+        val now = runCatching { SvxWriter.build(info, shots, legsOnly = legsOnly).text }.getOrNull() ?: return false
         return dataOf(now) == dataOf(svxText)
     }
 
@@ -170,7 +181,7 @@ data class SurvexResult(
 
     companion object {
         fun unavailable(svx: String, why: String) =
-            SurvexResult(svx, false, why, emptyMap(), null, emptyList(), emptyList(), emptyList(), "", null, false, 0)
+            SurvexResult(svx, false, why, emptyMap(), null, emptyList(), emptyList(), emptyList(), "", null, false, 0, true)
 
         fun failed(svx: String, why: String) = unavailable(svx, why)
 
@@ -181,7 +192,7 @@ data class SurvexResult(
 
         internal fun from(
             svx: SvxOutput, log: String, exit: Int?, timedOut: Boolean, img: Img3d?,
-            traverses: List<ErrTraverse>, millis: Long,
+            traverses: List<ErrTraverse>, millis: Long, legsOnly: Boolean = false,
         ): SurvexResult {
             val prefix = svx.block + (img?.separator ?: '.')
             fun appName(label: String): String? {
@@ -221,7 +232,7 @@ data class SurvexResult(
                 else -> null
             }
             return SurvexResult(svx.text, img != null, problem, stations, fixed, loops, messages, summary,
-                log, exit, timedOut, millis)
+                log, exit, timedOut, millis, legsOnly)
         }
     }
 }

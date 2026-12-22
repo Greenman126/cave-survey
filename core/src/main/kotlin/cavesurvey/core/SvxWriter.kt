@@ -12,21 +12,27 @@ object SvxWriter {
     /**
      * The .svx text together with what is needed to read Survex's answers back: which shot is
      * on which line, and which app station each Survex station name stands for.
+     *
+     * With [legsOnly], only what changes station positions is written: no splays, comments,
+     * team or app version. Cavern gets this version, so editing a comment or adding a splay
+     * gives the same text and needs no new run. The app draws splays itself.
      */
-    fun build(info: SurveyInfo, shots: List<Shot>, appVersion: String = "dev"): SvxOutput {
+    fun build(info: SurveyInfo, shots: List<Shot>, appVersion: String = "dev", legsOnly: Boolean = false): SvxOutput {
         val sb = StringBuilder()
         val block = svxName(info.name, "survey")!!
         val names = StationNames()
         val shotLines = HashMap<Int, Long>()
         var line = 1
         fun appendLine(text: String) { sb.append(text).append('\n'); line++ }
-        appendLine("; " + info.name.replace('\n', ' '))
-        appendLine("; Written by Cave Survey $appVersion. The app rewrites this file on every save; edit the survey in the app.")
+        if (!legsOnly) {
+            appendLine("; " + info.name.replace('\n', ' '))
+            appendLine("; Written by Cave Survey $appVersion. The app rewrites this file on every save; edit the survey in the app.")
+        }
         // Survex makes names lower case unless told otherwise; keep them as typed.
         appendLine("*case preserve")
         appendLine("*begin $block")
         appendLine("*date " + info.date.toString().replace('-', '.'))
-        for (person in info.team.split(',').map { it.trim() }.filter { it.isNotEmpty() }) {
+        for (person in info.team.split(',').map { it.trim() }.filter { it.isNotEmpty() && !legsOnly }) {
             appendLine("*team \"" + person.replace("\"", "'") + "\"")
         }
         val tape = if (info.lengthUnit == "feet") "feet" else "metres"
@@ -38,13 +44,16 @@ object SvxWriter {
         appendLine("*data normal from to tape compass clino")
         val live = shots.filter { !it.deleted }
         for (s in live) {
+            if (legsOnly && (s.isSplay || s.kind == ShotKind.SCAN || s.from.isNullOrBlank() ||
+                    s.to.isNullOrBlank() || ShotFlag.EXCLUDED in s.flags)) continue
             val from = s.from?.let { names.svx(it) }
             if (from == null) {
                 appendLine("; no station yet: " + measure(s))
                 continue
             }
             val to = if (s.isSplay || s.kind == ShotKind.SCAN) "-" else names.svx(s.to!!) ?: "-"
-            val text = "$from $to ${measure(s)}" + (s.comment?.let { " ; " + it.replace('\n', ' ').replace('\r', ' ') } ?: "")
+            val comment = s.comment?.takeIf { !legsOnly }?.let { " ; " + it.replace('\n', ' ').replace('\r', ' ') } ?: ""
+            val text = "$from $to ${measure(s)}$comment"
             if (ShotFlag.EXCLUDED in s.flags) {
                 appendLine("; excluded: $text")
                 continue

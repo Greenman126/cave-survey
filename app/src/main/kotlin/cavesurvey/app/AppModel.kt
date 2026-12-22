@@ -236,15 +236,37 @@ class AppModel(
         survex = null
         revision++
         screen = Screen.Shots
-        runSurvex()
+        runSurvex(now = true)
+    }
+
+    private val survexTimer = Runnable { startSurvex() }
+
+    /**
+     * Asks for a Survex run on the shots as they are now. It waits [SURVEX_PAUSE_MS] after the
+     * last change, so a burst of instrument shots gives one run, and it is skipped when the
+     * legs Survex is given haven't changed (a comment edit or a new splay).
+     */
+    private fun runSurvex(now: Boolean = false) {
+        val s = survey ?: return
+        main.removeCallbacks(survexTimer)
+        val last = survex
+        if (!now && last != null && last.problem == null && last.isFor(s.info, s.shots)) {
+            // The answer on screen already fits these shots; drop any run for an older state.
+            survexTicket++
+            survexBusy = false
+            return
+        }
+        survexBusy = true
+        survexTicket++
+        if (now || SURVEX_PAUSE_MS <= 0) startSurvex() else main.postDelayed(survexTimer, SURVEX_PAUSE_MS)
     }
 
     /**
-     * Runs cavern on the shots as they are now. Cavern works on its own copy, made from the
-     * shots in memory, so nothing it does can reach the survey folder. If the shots change
-     * while it runs, the older run's answer is dropped and a new run follows.
+     * Runs cavern. Cavern works on its own copy, made from the shots in memory, so nothing it
+     * does can reach the survey folder. If the shots change while it runs, the older run's
+     * answer is dropped and a new run follows.
      */
-    private fun runSurvex() {
+    private fun startSurvex() {
         val s = survey ?: return
         val ticket = ++survexTicket
         survexBusy = true
@@ -286,6 +308,7 @@ class AppModel(
         survex = null
         survexBusy = false
         survexTicket++
+        main.removeCallbacks(survexTimer)
         refreshList()
         screen = Screen.Surveys
     }
@@ -332,5 +355,7 @@ class AppModel(
 
     companion object {
         const val LOW_STORAGE_BYTES = 200L * 1024 * 1024
+        /** Wait this long after the last change before running Survex. 0 runs it after every save. */
+        const val SURVEX_PAUSE_MS = 1500L
     }
 }

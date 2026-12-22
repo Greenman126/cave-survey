@@ -145,9 +145,13 @@ fun SurvexDetails(r: SurvexResult, shots: List<Shot>, onDismiss: () -> Unit, mod
                         style = MaterialTheme.typography.bodySmall, color = Field.muted)
                 }
             }
-            if (r.summary.isNotEmpty()) {
+            if (r.summary.isNotEmpty() || r.exitCode != null) {
                 Section("Totals")
                 for (line in r.summary) Text(line, style = MaterialTheme.typography.bodySmall, color = Field.muted)
+                if (r.exitCode != null || r.timedOut) {
+                    Text("Survex took ${r.millis} ms." + if (r.legsOnly) " It is given the legs only; the app draws splays itself." else "",
+                        style = MaterialTheme.typography.bodySmall, color = Field.muted)
+                }
             }
             if (showOutput) {
                 HorizontalDivider(color = Field.line)

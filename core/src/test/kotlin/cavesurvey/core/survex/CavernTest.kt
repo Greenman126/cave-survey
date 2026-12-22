@@ -194,6 +194,79 @@ class CavernTest {
     }
 
     @Test
+    fun commentsAndSplaysNeedNoNewRun() {
+        needCavern()
+        val c = cavern()
+        val shots = loop()
+        val r = c.process(info, shots)
+        assertTrue(r.processed, r.log)
+        val commented = shots.map { if (it.to == "3") it.copy(comment = "squeeze; wet") else it }
+        val moreSplays = shots + shot("4", null, 2.0, 10.0, 5.0) + shot("1", "", 1.0, 0.0, 0.0)
+        val excluded = shots + shot("4", "1", 50.0, 0.0, 0.0, flags = setOf(ShotFlag.EXCLUDED))
+        assertTrue(r.isFor(info, commented))
+        assertTrue(r.isFor(info, moreSplays))
+        assertTrue(r.isFor(info, excluded))
+        assertEquals(c.input(info, shots), c.input(info, moreSplays))
+        // The plot still draws the new splays, from cavern's station positions.
+        assertEquals(3, CavernLayout(r).layout(info, moreSplays).splays.size)
+        // A leg change, a new leg, a deleted leg or new settings do need a run.
+        assertFalse(r.isFor(info, shots.map { if (it.to == "3") it.copy(distance = 10.5) else it }))
+        assertFalse(r.isFor(info, shots + shot("3a", "3b", 2.0, 0.0, 0.0)))
+        assertFalse(r.isFor(info, shots.map { if (it.to == "3a") it.copy(deleted = true) else it }))
+        assertFalse(r.isFor(info.copy(lengthUnit = "feet"), shots))
+    }
+
+    @Test
+    fun theFullSvxCanStillBeGivenToCavern() {
+        needCavern()
+        val c = Cavern(exe, lib, Files.createTempDirectory("cavern-work").toFile(), legsOnly = false)
+        val r = c.process(info, loop())
+        assertTrue(r.processed, r.log)
+        assertFalse(r.legsOnly)
+        assertEquals(1, r.loops.size)
+        assertTrue(r.isFor(info, loop()))
+        assertFalse(r.isFor(info, loop() + shot("4", null, 2.0, 10.0, 5.0)))
+        assertEquals(CavernLayout.METHOD, CavernLayout(r).layout(info, loop()).method)
+    }
+
+    /**
+     * A large cave: a 2,500-leg main passage and 100 side passages of 25 legs that rejoin it,
+     * 5,000 legs and 100 loops. (A maze where every station is a junction is far slower:
+     * Survex's work grows with the cube of the junctions. A 30 by 30 grid took 5 s on a desktop.)
+     */
+    @Test
+    fun aLargeSurveyIsQuick() {
+        needCavern()
+        val rnd = java.util.Random(1)
+        val shots = ArrayList<Shot>()
+        var k = 0
+        val main = arrayListOf("s0")
+        var prev = "s0"
+        repeat(2500) {
+            val s = "s${++k}"
+            shots += shot(prev, s, 4 + rnd.nextDouble() * 3, rnd.nextDouble() * 360, rnd.nextDouble() * 40 - 20)
+            main += s
+            prev = s
+        }
+        repeat(100) {
+            var p = main[rnd.nextInt(main.size)]
+            val end = main[rnd.nextInt(main.size)]
+            repeat(24) {
+                val s = "s${++k}"
+                shots += shot(p, s, 4 + rnd.nextDouble() * 3, rnd.nextDouble() * 360, rnd.nextDouble() * 40 - 20)
+                p = s
+            }
+            shots += shot(p, end, 5.0, rnd.nextDouble() * 360, 0.0)
+        }
+        val r = cavern().process(info, shots)
+        assertTrue(r.processed, r.log.takeLast(2000))
+        assertEquals(k + 1, r.stations.size)
+        assertTrue(r.loops.isNotEmpty())
+        println("Large survey: ${shots.size} legs, ${r.loops.size} loop traverses, cavern took ${r.millis} ms")
+        assertTrue(r.millis < 30_000, "took ${r.millis} ms")
+    }
+
+    @Test
     fun aMissingProgramIsReportedNotThrown() {
         val r = cavern(executable = File("/nonexistent/cavern")).process(info, loop())
         assertFalse(r.processed)
