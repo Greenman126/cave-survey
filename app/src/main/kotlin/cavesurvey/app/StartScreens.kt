@@ -161,11 +161,17 @@ fun Dot(color: androidx.compose.ui.graphics.Color) {
 private val listDate = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm").withZone(ZoneId.systemDefault())
 
 @Composable
-fun SurveyListScreen(model: AppModel, onAllowAccess: () -> Unit = {}) {
+fun SurveyListScreen(
+    model: AppModel, onAllowAccess: () -> Unit = {},
+    sideways: Boolean = false, onSideways: (Boolean) -> Unit = {},
+) {
     var creating by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Surveys", style = MaterialTheme.typography.titleLarge, color = Field.text, modifier = Modifier.weight(1f))
+            // The screen stays upright unless this is on; it shows an amber edge when on.
+            ToolButton("Allow sideways", { onSideways(!sideways) }, on = sideways, solid = false)
+            Spacer(Modifier.size(8.dp))
             BigButton("New survey", { creating = true }, primary = true)
         }
         if (model.lowStorage) Notice("Storage is nearly full. Free some space before a long trip.")

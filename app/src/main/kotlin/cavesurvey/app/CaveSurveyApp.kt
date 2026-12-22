@@ -77,6 +77,14 @@ class CaveSurveyApp : Application() {
         }
     }
 
+    /**
+     * Whether the screen may turn sideways with the device. Off by default: the app stays
+     * upright (portrait) until the person turns this on from the Surveys screen.
+     */
+    var allowSideways: Boolean
+        get() = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("allow_sideways", false)
+        set(v) { getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("allow_sideways", v).apply() }
+
     /** Set when the person says Not now to All files access, so start-up asks only once. */
     var accessDeclined: Boolean
         get() = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("access_declined", false)
