@@ -232,6 +232,25 @@ class SketchPictureTest {
             kept = session
         }
         val session = kept!!
+        // Survex runs again and gives the same positions: nothing comes back on screen.
+        val line = cavesurvey.core.sketch.SketchSvg.Centreline(emptyList(), emptyList(), emptyList())
+        val same = session.legs
+        session.updateLegs(cavesurvey.core.sketch.LegFrames(same.frames.map { it.copy() }), line)
+        idleUntil(1_000) { false }
+        assertNull("same positions after Keep as drawn: no prompt", session.pending)
+        assertTrue(session.held)
+        // The data changes again and moves a leg: the banner asks afresh.
+        val moved = same.frames.mapIndexed { i, f ->
+            if (i == 0) f.copy(b = cavesurvey.core.sketch.P2(f.b.x + 2.0, f.b.y + 2.0)) else f
+        }
+        session.updateLegs(cavesurvey.core.sketch.LegFrames(moved), line)
+        idleUntil(5_000) { session.pending != null }
+        assertNotNull("a new change that moves the sketch asks again", session.pending)
+        assertTrue(!session.held)
+        session.hold()
+        session.updateLegs(same, line)
+        idleUntil(5_000) { session.pending != null }
+        session.hold()
         session.review()
         idleUntil(5_000) { session.pending != null }
         assertNotNull("Reshape… shows the banner again", session.pending)

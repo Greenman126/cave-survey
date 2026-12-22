@@ -122,11 +122,24 @@ class SketchSession(
     var pending by mutableStateOf<Reshape?>(null)
         private set
     /**
-     * The person chose Keep as drawn: the banner closes and the sketch stays on its old
-     * positions, through later Survex runs too, until they choose Reshape ([review]).
+     * The person chose Keep as drawn: the banner closes, nothing stays on screen, and the
+     * sketch keeps its old positions through later runs that give the same positions. When
+     * the data moves the legs again, the banner comes back. Reshape in the tool panel
+     * ([review]) asks again at any time.
      */
     var held by mutableStateOf(false)
         private set
+    /** The legs as they were when Keep as drawn was chosen. */
+    private var heldFrames: LegFrames? = null
+
+    /**
+     * True when every leg in [before] is still there and within a centimetre of where it was.
+     * New legs don't count: they don't move anything already drawn.
+     */
+    private fun sameLegs(before: LegFrames, now: LegFrames): Boolean = before.frames.all { f ->
+        val g = now.byShot[f.shot] ?: return@all false
+        f.a.distance(g.a) < 0.01 && f.b.distance(g.b) < 0.01
+    }
 
     /** Set by the screen while a finger or the pen is drawing; position changes wait for it. */
     @Volatile var penDown = false
@@ -315,9 +328,13 @@ class SketchSession(
     private fun checkLayout(frames: LegFrames) {
         val r = Reshape.compute(stores.mapValues { it.value.all }, frames)
         onMain {
+            val kept = heldFrames
             when {
-                r.isEmpty -> { pending = null; held = false }
-                held -> pending = null
+                r.isEmpty -> { pending = null; held = false; heldFrames = null }
+                // Kept as drawn: stay quiet while the legs are where they were when they chose it.
+                held && kept != null && sameLegs(kept, frames) -> pending = null
+                // The data moved the legs again since then: ask afresh.
+                held -> { held = false; heldFrames = null; pending = r }
                 r.needsPreview -> pending = r
                 penDown -> waitingForPen = r
                 else -> apply(r)
@@ -335,6 +352,7 @@ class SketchSession(
     fun applyPending() {
         val r = pending ?: return
         held = false
+        heldFrames = null
         pending = null
         apply(r)
     }
@@ -342,6 +360,7 @@ class SketchSession(
     /** Keep as drawn: the banner closes and every scrap stays where it is. */
     fun hold() {
         held = true
+        heldFrames = legs
         pending = null
         waitingForPen = null
     }
@@ -349,6 +368,7 @@ class SketchSession(
     /** After Keep as drawn: look at the current positions again and show the banner. */
     fun review() {
         held = false
+        heldFrames = null
         onIo { if (stores.isNotEmpty()) checkLayout(legs) }
     }
 

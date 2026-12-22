@@ -629,15 +629,7 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
         UnjoinButton(session, ui, scale, pan)
         ScaleBar(scale, lengthUnit, square, SketchScale.ratioLabel(ratio, lengthUnit), Modifier.align(Alignment.BottomStart).padding(10.dp))
         pending?.let { r -> RelayoutBanner(session, r, lengthUnit, loops, Modifier.align(Alignment.TopCenter).padding(10.dp)) }
-        if (session.held && pending == null) {
-            Row(Modifier.align(Alignment.TopCenter).padding(10.dp)
-                .background(Field.warnBg, RoundedCornerShape(12.dp)).padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text("Kept as drawn", color = Field.warnText, style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.size(10.dp))
-                ToolButton("Reshape…", { session.review() })
-            }
-        }
+        // After Keep as drawn nothing stays on screen; Reshape is in the tool panel.
         session.notice?.let { msg ->
             Row(Modifier.align(Alignment.BottomStart).padding(10.dp).padding(end = 64.dp)
                 .background(Field.warnBg, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
@@ -922,6 +914,13 @@ private fun ToolPanel(session: SketchSession, ui: SketchUi) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Chip("Pen only", ui.penOnly, Modifier.weight(1f)) { ui.penOnly = !ui.penOnly }
         if (session.unsaved > 0) BigButton("Save again", { session.retry() }, Modifier.weight(1f), danger = true)
+    }
+    if (session.held) {
+        // Kept as drawn earlier; this asks again with the latest positions.
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Kept as drawn after a loop change", Modifier.weight(1f), color = Field.muted, style = MaterialTheme.typography.bodySmall)
+            ToolButton("Reshape…", { session.review() })
+        }
     }
     if (session.warnings.isNotEmpty()) {
         Text(session.warnings.joinToString("\n"), color = Field.warnText, style = MaterialTheme.typography.bodySmall)
