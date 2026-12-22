@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
+import cavesurvey.core.sketch.LineJoin
 
 /**
  * The Unjoin button: after a new line joined another line's end, a small button shows next
@@ -16,13 +17,15 @@ import androidx.compose.ui.unit.dp
  */
 @Composable
 fun BoxScope.UnjoinButton(session: SketchSession, ui: SketchUi, scale: Float, pan: Offset) {
-    val join = ui.lastJoin ?: return
-    if (ui.mode != SketchMode.DRAW || !join.current(session.items)) return
+    val last = ui.lastJoin ?: return
+    val join = last.join
+    // Only in Draw, on the scrap the join was made in, while the joined line is as joined.
+    if (ui.mode != SketchMode.DRAW || session.scrap != last.scrap || !join.current(session.items)) return
     val sx = pan.x + join.at.x.toFloat() * scale
     val sy = pan.y + join.at.y.toFloat() * scale
     BigButton(
         "Unjoin",
-        { ui.lastJoin = null; session.unjoin(join) },
+        { ui.lastJoin = null; session.unjoin(last) },
         Modifier.align(Alignment.TopStart).layout { m, c ->
             val pl = m.measure(c.copy(minWidth = 0, minHeight = 0))
             val gap = 14.dp.roundToPx()
@@ -37,3 +40,6 @@ fun BoxScope.UnjoinButton(session: SketchSession, ui: SketchUi, scale: Float, pa
         primary = true,
     )
 }
+
+/** The last line continuation and the scrap it was made in, while its Unjoin button can show. */
+data class LastJoin(val join: LineJoin.Join, val scrap: Int)

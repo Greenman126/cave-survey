@@ -5,6 +5,7 @@ import cavesurvey.core.sketch.Affine
 import cavesurvey.core.sketch.Box
 import cavesurvey.core.sketch.ItemCodec
 import cavesurvey.core.sketch.Mark
+import cavesurvey.core.sketch.Scraps
 import cavesurvey.core.sketch.P2
 import cavesurvey.core.sketch.SketchScale
 import cavesurvey.core.sketch.SketchSvg
@@ -21,8 +22,8 @@ import kotlin.math.roundToInt
  * The page is the whole drawing at the survey's drawing scale, in millimetres of paper: one
  * unit is one millimetre, so line weights, lettering and the scale bar are their printed size
  * and the file prints at scale. Everything sits in layers that Inkscape shows as such (grid,
- * splays, centreline, stations, sketch, title), and each drawn item is its own group named
- * after its symbol, so walls or boulders can be picked out together.
+ * splays, centreline, stations, sketch with a layer per scrap, title), and each drawn item is
+ * its own group named after its symbol, so walls or boulders can be picked out together.
  */
 object SketchSvgExport {
     private const val INKSCAPE = "http://www.inkscape.org/namespaces/inkscape"
@@ -82,11 +83,17 @@ object SketchSvgExport {
                 sb.append(SketchSvg.esc(l.name)).append("</text></g>\n")
             }
         }
+        // Each scrap is a layer of its own inside Sketch, so scraps can be shown, hidden or
+        // moved apart in Inkscape. Item numbers are per scrap, so ids carry the scrap's number.
         layer(sb, "sketch", "Sketch") {
-            for (item in d.items) {
-                sb.append("""<g id="item-${item.id}" inkscape:label="${SketchSvg.esc(item.symbol)}">""").append('\n')
-                for (m in d.renderer.render(item)) sb.append(markSvg(m, t, k)).append('\n')
-                sb.append("</g>\n")
+            for (scrap in d.scraps) {
+                layer(sb, "scrap-${scrap.number}", Scraps.name(scrap.number)) {
+                    for (item in scrap.items) {
+                        sb.append("""<g id="s${scrap.number}-item-${item.id}" inkscape:label="${SketchSvg.esc(item.symbol)}">""").append('\n')
+                        for (m in d.renderer.render(item)) sb.append(markSvg(m, t, k)).append('\n')
+                        sb.append("</g>\n")
+                    }
+                }
             }
         }
         layer(sb, "title", "Title and scale") {
@@ -94,7 +101,7 @@ object SketchSvgExport {
             sb.append("""<line x1="0" y1="${n(drawH)}" x2="${n(w)}" y2="${n(drawH)}" stroke="#000000" stroke-width="0.3"/>""").append('\n')
             text(sb, MARGIN_MM / 2, y, "${info.name} — $view", 5.0, bold = true)
             text(sb, MARGIN_MM / 2, y + 7, "${d.scaleLabel} · grid ${SketchScale.length(d.fineSquare, d.lengthUnit)}, bold ${SketchScale.length(d.boldSquare, d.lengthUnit)}", 3.2)
-            text(sb, MARGIN_MM / 2, y + 12.5, "${info.date} · Cave Survey $appVersion", 2.6)
+            text(sb, MARGIN_MM / 2, y + 12.5, (info.caveAndSketcher() + listOf("${info.date}", "Cave Survey $appVersion")).joinToString(" · "), 2.6)
             // Scale bar at the right, its length true on paper.
             val bar = SketchScale.bar(k, d.lengthUnit, 55.0)
             val len = bar.metres * k

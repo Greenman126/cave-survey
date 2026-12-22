@@ -16,7 +16,17 @@ data class SurveyInfo(
     val declination: Double? = null,
     val instrument: String = "",
     val comment: String = "",
+    /** The cave the survey is in, for the survey sheet and exports. Empty in older surveys. */
+    val cave: String = "",
+    /** Who drew the sketches. Empty in older surveys. */
+    val sketcher: String = "",
 ) {
+    /** "Cave: …" and "Sketcher: …" for whichever are filled in, for the title lines of exports. */
+    fun caveAndSketcher(): List<String> = buildList {
+        cave.trim().takeIf { it.isNotEmpty() }?.let { add("Cave: $it") }
+        sketcher.trim().takeIf { it.isNotEmpty() }?.let { add("Sketcher: $it") }
+    }
+
     fun toText(): String {
         val sb = StringBuilder()
         sb.append(SurveyInfoFile.HEADER).append('\n')
@@ -29,6 +39,9 @@ data class SurveyInfo(
         kv("declination", declination?.let { LineCodec.num(it) } ?: "")
         kv("instrument", instrument)
         kv("comment", comment)
+        // Added after v1 shipped; older copies of the app skip keys they don't know.
+        kv("cave", cave)
+        kv("sketcher", sketcher)
         val body = sb.toString()
         return body + "crc=" + LineCodec.crcHex(body.toByteArray(Charsets.UTF_8)) + "\n"
     }
@@ -59,6 +72,8 @@ data class SurveyInfo(
                     declination = f["declination"]?.takeIf { it.isNotEmpty() }?.toDouble(),
                     instrument = f["instrument"] ?: "",
                     comment = f["comment"] ?: "",
+                    cave = f["cave"] ?: "",
+                    sketcher = f["sketcher"] ?: "",
                 )
             } catch (e: Exception) {
                 return null
