@@ -59,6 +59,29 @@ class ScreenPictureTest {
     @Test @Config(qualifiers = "w600dp-h912dp-port-tvdpi")
     fun shotListUpright() = shotList("shot-list-upright-600dp")
 
+    /** A typical phone held upright, like the one the app was first tried on. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun shotListOnAPhone() = shotList("shot-list-phone-411dp")
+
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun surveyListOnAPhone() {
+        val app = RuntimeEnvironment.getApplication() as CaveSurveyApp
+        val lib = cavesurvey.core.SurveyLibrary(app.surveyRoot)
+        lib.create(SurveyInfo("Upper Series lower extension", LocalDate.parse("2026-12-21")))
+        lib.create(SurveyInfo("Upper Series lower extension", LocalDate.parse("2026-12-21")))
+        lib.create(SurveyInfo("test", LocalDate.parse("2026-12-21")))
+        val model = AppModel(app)
+        model.start()
+        val deadline = System.currentTimeMillis() + 10_000
+        while (model.screen == Screen.Loading && System.currentTimeMillis() < deadline) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        captureRoboImage("build/screenshots/survey-list-phone-411dp.png") {
+            FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { SurveyListScreen(model) } }
+        }
+    }
+
     @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
     fun recoveryScreen() {
         val s = sampleSurvey()

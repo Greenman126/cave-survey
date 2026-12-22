@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cavesurvey.core.Shot
 import cavesurvey.core.ShotFlag
@@ -117,8 +118,9 @@ private fun Header(name: String, shots: List<Shot>, pending: Int, onBack: () -> 
                 val legs = shots.count { it.isLeg && !it.deleted }
                 val splays = shots.count { it.isSplay && !it.deleted }
                 Text(
-                    (if (pending == 0) "All saved" else "$pending not saved") + " · $legs legs · $splays splays · no instrument yet",
+                    (if (pending == 0) "All saved" else "$pending not saved") + " · ${plural(legs, "leg")} · ${plural(splays, "splay")}",
                     style = MaterialTheme.typography.bodySmall, color = Field.muted,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
         }

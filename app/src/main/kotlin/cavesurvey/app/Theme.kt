@@ -88,9 +88,9 @@ fun BigButton(
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.heightIn(min = Field.touch).defaultMinSize(minWidth = 120.dp),
+        modifier = modifier.heightIn(min = Field.touch).defaultMinSize(minWidth = 96.dp),
         shape = RoundedCornerShape(16.dp),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = when { primary -> Field.accent; danger -> Field.danger; else -> Field.surface },
             contentColor = when { primary -> Field.onAccent; danger -> Color.White; else -> Field.text },
@@ -98,6 +98,7 @@ fun BigButton(
             disabledContentColor = Field.muted.copy(alpha = 0.6f),
         ),
     ) {
-        Text(label, style = MaterialTheme.typography.labelLarge)
+        // One line always: a label that wraps makes the button hard to read at a glance.
+        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
     }
 }

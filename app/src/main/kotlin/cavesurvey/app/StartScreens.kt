@@ -33,6 +33,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import cavesurvey.core.SurveyInfo
+import cavesurvey.core.SurveyLibrary
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -143,10 +144,13 @@ fun SurveyListScreen(model: AppModel) {
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(e.name, style = MaterialTheme.typography.titleMedium, color = Field.text)
-                        Text("Changed ${listDate.format(e.modified)} · ${e.folder.name}",
+                        // The folder name only helps when it differs from the survey's name.
+                        val folderNote = if (e.folder.name == SurveyLibrary.folderName(e.name)) "" else " · ${e.folder.name}"
+                        Text("Changed ${listDate.format(e.modified)}$folderNote",
                             style = MaterialTheme.typography.bodySmall, color = Field.muted)
                     }
-                    Text("Open", style = MaterialTheme.typography.labelLarge, color = Field.accent)
+                    Text("Open", Modifier.padding(start = 16.dp), style = MaterialTheme.typography.labelLarge,
+                        color = Field.accent, maxLines = 1)
                 }
             }
         }
