@@ -283,7 +283,7 @@ private fun LegLine(leg: ShotRow.Leg, wide: Boolean, unit: String, expanded: Boo
     Column(Modifier.fillMaxWidth().then(rowBg).clickable(onClick = onTap)) {
         HorizontalDivider(color = Field.line)
         ShotRowLayout(wide, note, noteColor, Field.row, Modifier.padding(horizontal = 16.dp),
-            extend = { ExtendCell(leg.shots.first(), extend, onExtend) }) {
+            extend = { h -> ExtendCell(leg.shots.first(), extend, onExtend, h) }) {
             val values = listOf(leg.from, leg.to, fmt(leg.distance, 2), fmt(leg.azimuth, 1), fmt(leg.clino, 1))
             values.forEachIndexed { i, v ->
                 Row(Modifier.weight(columns[i]), verticalAlignment = Alignment.CenterVertically,
@@ -327,7 +327,7 @@ private fun ShotLine(s: Shot, wide: Boolean, backsight: Boolean?, inLeg: Boolean
             Modifier.background(if (inLeg && backsight == null) Field.panel else androidx.compose.ui.graphics.Color.Transparent)
                 .padding(start = if (inLeg) 28.dp else 16.dp, end = 16.dp),
             // The shots under an opened leg share its arrow, so they show none.
-            extend = { ExtendCell(s, if (inLeg) null else extend, onExtend) }) {
+            extend = { h -> ExtendCell(s, if (inLeg) null else extend, onExtend, h) }) {
             val values = listOf(s.from ?: "?", if (s.isSplay) "–" else s.to ?: "?",
                 fmt(s.distance, 2), fmt(s.azimuth, 1), fmt(s.clino, 1))
             values.forEachIndexed { i, v ->
@@ -348,7 +348,7 @@ private fun ShotLine(s: Shot, wide: Boolean, backsight: Boolean?, inLeg: Boolean
  */
 @Composable
 private fun ShotRowLayout(wide: Boolean, note: String, noteColor: androidx.compose.ui.graphics.Color, minHeight: androidx.compose.ui.unit.Dp,
-                          modifier: Modifier, extend: @Composable () -> Unit, numbers: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+                          modifier: Modifier, extend: @Composable (arrowHeight: androidx.compose.ui.unit.Dp) -> Unit, numbers: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     val noteBelow = !wide && note.isNotEmpty()
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).then(modifier), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(columns.sum()), verticalArrangement = Arrangement.Center) {
@@ -358,7 +358,8 @@ private fun ShotRowLayout(wide: Boolean, note: String, noteColor: androidx.compo
             if (noteBelow) Text(note, Modifier.padding(bottom = 5.dp),
                 style = MaterialTheme.typography.bodySmall, color = noteColor)
         }
-        extend()
+        // With a note below, the arrow lines up with the numbers rather than the middle of the row.
+        extend(if (noteBelow) NOTE_ROW else minHeight)
         if (wide) Text(note, Modifier.weight(NOTE_WEIGHT).padding(start = 20.dp), color = noteColor,
             style = MaterialTheme.typography.bodySmall, maxLines = 2)
     }
@@ -377,17 +378,19 @@ private fun backsightBackground(backsight: Boolean?): Modifier = when (backsight
  * Tapping it offers the four choices. Splays and deleted shots have none.
  */
 @Composable
-private fun ExtendCell(s: Shot, extend: ShotExtend?, onExtend: (Extend?) -> Unit) {
+private fun ExtendCell(s: Shot, extend: ShotExtend?, onExtend: (Extend?) -> Unit, arrowHeight: androidx.compose.ui.unit.Dp = Field.row) {
     if (extend == null || s.deleted) {
         Spacer(Modifier.width(EXTEND_WIDTH))
         return
     }
     var open by remember { mutableStateOf(false) }
     Box(Modifier.width(EXTEND_WIDTH).fillMaxHeight().heightIn(min = Field.row).clickable { open = true },
-        contentAlignment = Alignment.Center) {
-        Text(arrow(extend.extend), style = MaterialTheme.typography.titleLarge.copy(
-            fontWeight = if (extend.chosen) FontWeight.Bold else FontWeight.Normal),
-            color = if (extend.chosen) Field.text else Field.muted)
+        contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.heightIn(min = arrowHeight), contentAlignment = Alignment.Center) {
+            Text(arrow(extend.extend), style = MaterialTheme.typography.titleLarge.copy(
+                fontWeight = if (extend.chosen) FontWeight.Bold else FontWeight.Normal),
+                color = if (extend.chosen) Field.text else Field.muted)
+        }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Field.raised) {
             ExtendChoices(s.from ?: "", s.to ?: "", extend) { e -> open = false; onExtend(e) }
         }
