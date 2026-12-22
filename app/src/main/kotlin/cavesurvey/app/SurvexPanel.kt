@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import cavesurvey.core.Shot
-import cavesurvey.core.SvxWriter
 import cavesurvey.core.survex.CavernMessage
 import cavesurvey.core.survex.LoopClosure
 import cavesurvey.core.survex.SurvexResult
@@ -70,9 +69,7 @@ private fun m(x: Double) = String.format(Locale.ROOT, "%.2f m", x)
 fun SurvexStrip(model: AppModel, modifier: Modifier = Modifier) {
     val survey = model.survey ?: return
     val r = model.survex
-    val current = remember(model.revision, r) {
-        r != null && runCatching { SvxWriter.build(survey.info, survey.shots, BuildConfig.VERSION_NAME).text }.getOrNull() == r.svxText
-    }
+    val current = remember(model.revision, r) { r != null && r.isFor(survey.info, survey.shots) }
     val line = survexLine(r, model.survexBusy, current)
     var open by remember { mutableStateOf(false) }
     Row(
@@ -113,15 +110,26 @@ fun SurvexDetails(r: SurvexResult, shots: List<Shot>, onDismiss: () -> Unit, mod
             val messages = r.messages.filter { it.level != CavernMessage.Level.INFO }
             if (messages.isNotEmpty()) {
                 Section("Errors and warnings")
-                for (msg in messages) {
-                    val shot = msg.shotId?.let { byId[it] }
+                // The same message on many shots (say a compass warning on every splay) is shown once.
+                val grouped = messages.groupBy { it.level to it.text }
+                for ((key, group) in grouped.entries.sortedBy { it.key.first.ordinal }) {
+                    val (level, text) = key
+                    val places = group.map { msg ->
+                        val shot = msg.shotId?.let { byId[it] }
+                        when {
+                            shot != null -> "${shot.from ?: "?"} → ${shot.to?.takeIf { it.isNotEmpty() } ?: "splay"}"
+                            msg.line != null -> "line ${msg.line}"
+                            else -> null
+                        }
+                    }.filterNotNull()
                     val where = when {
-                        shot != null -> "Shot ${shot.from ?: "?"} → ${shot.to?.takeIf { it.isNotEmpty() } ?: "splay"}: "
-                        msg.line != null -> "Line ${msg.line}: "
-                        else -> ""
+                        places.isEmpty() -> ""
+                        places.size == 1 -> "Shot ${places[0]}: "
+                        places.size <= 4 -> "Shots ${places.joinToString(", ")}: "
+                        else -> "${places.size} shots (${places.take(3).joinToString(", ")} and more): "
                     }
-                    val error = msg.level == CavernMessage.Level.ERROR
-                    Text((if (error) "Error. " else "Warning. ") + where + msg.text,
+                    val error = level == CavernMessage.Level.ERROR
+                    Text((if (error) "Error. " else "Warning. ") + where + text,
                         style = MaterialTheme.typography.bodyMedium, color = if (error) Field.danger else Field.warnText)
                 }
                 if (r.errors.isNotEmpty()) {

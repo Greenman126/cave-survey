@@ -107,7 +107,7 @@ fun AppRoot(model: AppModel, onAskPermission: () -> Unit, onAllowAccess: () -> U
             BackHandler { model.closePlot() }
             // Positions from Survex once it has run on these shots; the simple traverse until then.
             val survex = model.survex
-            val method = remember(survex) { CavernLayout(survex, BuildConfig.VERSION_NAME) }
+            val method = remember(survex) { CavernLayout(survex) }
             PlotScreen(model, method = method)
         }
     }

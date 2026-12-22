@@ -183,6 +183,16 @@ class CavernTest {
     }
 
     @Test
+    fun aResultMatchesItsShotsWhateverTheAppVersion() {
+        needCavern()
+        val c = Cavern(exe, lib, Files.createTempDirectory("cavern-work").toFile(), appVersion = "0.1.0")
+        val r = c.process(info, loop())
+        assertTrue(r.isFor(info, loop()))
+        assertFalse(r.isFor(info.copy(declination = 3.0), loop()))
+        assertEquals(CavernLayout.METHOD, CavernLayout(r).layout(info, loop()).method)
+    }
+
+    @Test
     fun aMissingProgramIsReportedNotThrown() {
         val r = cavern(executable = File("/nonexistent/cavern")).process(info, loop())
         assertFalse(r.processed)

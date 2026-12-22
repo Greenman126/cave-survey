@@ -157,6 +157,17 @@ data class SurvexResult(
     val warnings get() = messages.filter { it.level == CavernMessage.Level.WARNING }
     val available get() = problem == null || processed
 
+    /**
+     * True if this run was made from exactly these shots and survey settings, so its
+     * positions and messages still apply. The app version in the .svx header is ignored.
+     */
+    fun isFor(info: SurveyInfo, shots: List<Shot>): Boolean {
+        val now = runCatching { SvxWriter.build(info, shots).text }.getOrNull() ?: return false
+        return dataOf(now) == dataOf(svxText)
+    }
+
+    private fun dataOf(svx: String) = svx.lineSequence().filterNot { it.startsWith("; Written by Cave Survey") }.joinToString("\n")
+
     companion object {
         fun unavailable(svx: String, why: String) =
             SurvexResult(svx, false, why, emptyMap(), null, emptyList(), emptyList(), emptyList(), "", null, false, 0)

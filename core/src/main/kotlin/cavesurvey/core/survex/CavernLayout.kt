@@ -3,7 +3,6 @@ package cavesurvey.core.survex
 import cavesurvey.core.Shot
 import cavesurvey.core.ShotFlag
 import cavesurvey.core.SurveyInfo
-import cavesurvey.core.SvxWriter
 import cavesurvey.core.plot.Layout
 import cavesurvey.core.plot.Misclosure
 import cavesurvey.core.plot.PlotLeg
@@ -23,7 +22,7 @@ import kotlin.math.sin
  * Stations cavern couldn't place, such as a piece not joined to the rest, keep the simple
  * traverse's position and are listed in the notes.
  */
-class CavernLayout(private val result: SurvexResult?, private val appVersion: String = "dev") : SurveyLayout {
+class CavernLayout(private val result: SurvexResult?) : SurveyLayout {
     companion object {
         const val METHOD = "Survex cavern (loops adjusted)"
     }
@@ -31,7 +30,7 @@ class CavernLayout(private val result: SurvexResult?, private val appVersion: St
     override fun layout(info: SurveyInfo, shots: List<Shot>): Layout {
         val traverse = SimpleTraverse.layout(info, shots)
         val r = result
-        val current = r != null && r.svxText == runCatching { SvxWriter.build(info, shots, appVersion).text }.getOrNull()
+        val current = r != null && r.isFor(info, shots)
         if (r == null || !current || !r.processed) {
             val why = when {
                 r == null || !current -> "Survex is working it out"

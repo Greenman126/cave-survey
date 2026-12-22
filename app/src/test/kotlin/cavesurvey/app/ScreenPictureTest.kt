@@ -116,7 +116,7 @@ class ScreenPictureTest {
         )
         for ((from, to, m) in legs) {
             s.record(ShotKind.MANUAL, m[0], m[1], m[2], from = from, to = to)
-            for (k in 0 until 4) s.record(ShotKind.SCAN, 1.0 + (k % 2) * 1.4, m[1] + 45.0 + k * 90.0, -5.0 + k * 6, from = to)
+            for (k in 0 until 4) s.record(ShotKind.SCAN, 1.0 + (k % 2) * 1.4, (m[1] + 45.0 + k * 90.0) % 360.0, -5.0 + k * 6, from = to)
         }
         return s
     }
@@ -126,7 +126,7 @@ class ScreenPictureTest {
         model.showSurvey(plotSurvey())
         waitForSurvex(model)
         model.openPlot()
-        val method = cavesurvey.core.survex.CavernLayout(model.survex, BuildConfig.VERSION_NAME)
+        val method = cavesurvey.core.survex.CavernLayout(model.survex)
         captureRoboImage("build/screenshots/$name.png") {
             FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { PlotScreen(model, method, initialView = view) } }
         }
