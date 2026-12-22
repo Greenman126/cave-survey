@@ -52,7 +52,8 @@ object CsvExport {
 /**
  * A Walls survey file (.srv). Each leg is one line with its foresight and, when the leg was
  * also shot back the other way, its backsight after a slash, as read. Splays are Walls wall
- * shots to `-`. LRUD from the splays goes on its own line per station.
+ * shots to `-`. Each station's LRUD (typed, or else estimated from the splays) goes on its own
+ * line with the way the passage faces there, so Walls draws the walls square to it.
  *
  * Walls allows unprefixed station names of up to 8 characters without `: ; , #` or spaces;
  * longer or odd names are shortened and listed at the top.
@@ -70,7 +71,8 @@ object WallsExport {
             if (!wrote.add(station)) return
             val l = data.lrud[station] ?: return
             fun v(x: Double?) = x?.let { fmt(it, 1) } ?: "--"
-            line("${names.name(station)}\t<${v(l.left)},${v(l.right)},${v(l.up)},${v(l.down)}>")
+            val facing = data.facing[station]?.let { "," + fmt(norm(data.degrees(it)), 1) } ?: ""
+            line("${names.name(station)}\t<${v(l.left)},${v(l.right)},${v(l.up)},${v(l.down)}$facing>")
         }
         val splaysDone = HashSet<String>()
         fun splaysAt(station: String) {
@@ -108,7 +110,7 @@ object WallsExport {
         if (info.sketcher.isNotBlank()) head("; Sketcher: " + clean(info.sketcher.trim()))
         if (info.instrument.isNotBlank()) head("; Instrument: " + clean(info.instrument))
         if (info.comment.isNotBlank()) head("; " + clean(info.comment))
-        head("; Legs shot more than once are averaged. LRUD is worked out from the splays.")
+        head("; Legs shot more than once are averaged. LRUD is as typed in, or else estimated from the splays.")
         for ((app, w) in names.renamed) head("; Station \"${clean(app)}\" is written as $w")
         val units = buildString {
             append("#Units ")
@@ -132,8 +134,10 @@ object WallsExport {
  * A Compass survey data file (.dat), as Fountainware's format description gives it: lengths and
  * passage sizes in decimal feet and angles in degrees, whatever the notebook used (the FORMAT
  * string records that). Backsight columns hold the shots taken back the other way, as read, or
- * -999 where there were none. LRUD from the splays goes on the leg leaving each station, -9.90
- * where no splay shows that side. Compass has no splays, so they are left out.
+ * -999 where there were none. Each station's LRUD (typed, or else estimated from the splays)
+ * goes on the leg leaving it, -9.90 for a side not known. A station no leg leaves, such as the
+ * end of a passage, gets a zero-length shot to itself to carry its LRUD, as Compass allows.
+ * Compass has no splays, so they are left out.
  */
 object CompassExport {
     const val NO_LRUD = -9.90
@@ -166,9 +170,11 @@ object CompassExport {
         line("")
         val renamedNote = names.renamed.entries.joinToString("; ") { "${it.key} is ${it.value}" }
         var first = true
+        fun side(x: Double?) = x?.let { fmt(ft(it), 2) } ?: fmt(NO_LRUD, 2)
+        val leaving = data.legs.map { it.from }.toSet()
+        val endsDone = HashSet<String>()
         for (leg in data.legs) {
             val l = data.lrud[leg.from]
-            fun side(x: Double?) = x?.let { fmt(ft(it), 2) } ?: fmt(NO_LRUD, 2)
             val back = leg.back
             val flags = buildString {
                 if (ShotFlag.DUPLICATE in leg.flags) append('L')
@@ -190,6 +196,14 @@ object CompassExport {
                 back?.let { fmt(data.degrees(it.clino), 2) } ?: fmt(NO_BACKSIGHT, 2)) +
                 (if (flags.isNotEmpty()) " #|$flags#" else "") +
                 (if (notes.isNotEmpty()) " " + ascii(notes).take(80) else ""))
+            // The LRUD of a station no leg leaves, on a zero-length shot just after it is reached.
+            val end = data.lrud[leg.to]
+            if (end != null && leg.to !in leaving && endsDone.add(leg.to)) {
+                line(String.format(java.util.Locale.ROOT, "%12s %12s %8s %8s %8s %8s %8s %8s %8s %8s %8s",
+                    names.name(leg.to), names.name(leg.to), fmt(0.0, 2), fmt(0.0, 2), fmt(0.0, 2),
+                    side(end.left), side(end.up), side(end.down), side(end.right),
+                    fmt(NO_BACKSIGHT, 2), fmt(NO_BACKSIGHT, 2)) + " LRUD only")
+            }
         }
         sb.append('\u000c').append("\r\n")
         return sb.toString()

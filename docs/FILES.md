@@ -20,6 +20,7 @@ With SD card backup on, a copy of each survey folder (without `backups/`) is kep
     1 2026-12-21T14:03:12.345Z reading kind=manual from=0 to=1 dist=4.312 az=231.4 inc=-12.6 crc=cb1ce073
     2 2026-12-21T14:05:40.101Z edit shot=1 to=1a comment=pit%20on%20left crc=15ff9cce
     3 2026-12-21T14:06:02.009Z delete shot=1 crc=b5d9202a
+    4 2026-12-21T14:09:15.220Z lrud station=1 l=1.2 r= u=3 d=0.5 crc=…
 
 - Each line starts with its entry number and UTC time, then the kind of entry.
 - `reading` is a measurement: `kind` (shot, scan or manual), stations, `dist` in the
@@ -29,6 +30,10 @@ With SD card backup on, a copy of each survey folder (without `backups/`) is kep
   shot number, used to skip readings sent twice), `roll`, `dip` and `raw` (packet bytes).
 - `edit`, `delete` and `restore` point at a reading by its number with `shot=`. An empty
   value in an edit clears that field.
+- `lrud` is a passage size typed in for a station: `station=A3 l=4.2 r= u=7 d=1.5`, in the
+  survey's unit. The newest one for a station replaces any before it. An empty side was not
+  typed, so the app estimates it from the station's splays; all four empty puts the station
+  back to splays alone. Builds older than this one read an `lrud` line as damaged and skip it.
 - Spaces, `%`, `=` and line breaks inside values are written as `%20`, `%25`, `%3D` and so on.
 - `crc=` is the CRC-32 of everything before ` crc=`. A line that fails it is skipped with
   a warning and the rest of the file is read normally. Nothing is ever deleted from the file.
