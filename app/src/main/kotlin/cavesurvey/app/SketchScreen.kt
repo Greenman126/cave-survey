@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +61,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -117,7 +119,7 @@ class SketchUi(initial: Toolbar) {
     var preset by mutableStateOf(0)
     var weight by mutableStateOf(min(1, initial.weights.size - 1))
     var mode by mutableStateOf(SketchMode.DRAW)
-    /** Only the pen draws; a finger moves the view. */
+    /** Only the pen draws and erases; a finger moves the view, and still picks in Select and Edit. */
     var penOnly by mutableStateOf(false)
     /** Which slot row is showing: 0, 1, … or -1 for the quick row. */
     var row by mutableStateOf(0)
@@ -146,7 +148,18 @@ class SketchUi(initial: Toolbar) {
     var facingOpen by mutableStateOf(false)
     /** Which panel the bottom bar has open over the drawing, or null. */
     var panel by mutableStateOf<BarPanel?>(null)
+    /** Where the drawing last was on the canvas; not state, so drawing it never redraws. For tests. */
+    internal var canvasView: CanvasView? = null
 }
+
+/** The canvas's view of the page: [scale] screen pixels per page metre, page 0,0 at [pan]. */
+internal class CanvasView(val scale: Float, val pan: Offset) {
+    fun toScreen(p: P2) = Offset(pan.x + p.x.toFloat() * scale, pan.y + p.y.toFloat() * scale)
+    fun toPage(o: Offset) = P2(((o.x - pan.x) / scale).toDouble(), ((o.y - pan.y) / scale).toDouble())
+}
+
+/** The drawing's test tag, so a test can tap it as a finger would. */
+internal const val SKETCH_CANVAS_TAG = "sketch-canvas"
 
 /** The panels the sketch screen's bottom bar opens over the drawing. */
 enum class BarPanel { SYMBOLS, SETTINGS }
@@ -459,15 +472,21 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
     }
 
     val state by rememberUpdatedState(Triple(ui.mode, ui.penOnly, items))
+    // The renderer changes with the drawing scale; the touch handler below outlives it.
+    val currentRenderer by rememberUpdatedState(renderer)
+    // The scale bar and Unjoin button read the view here, so this runs whenever it moves.
+    SideEffect { ui.canvasView = CanvasView(scale, pan) }
 
     Box(Modifier.fillMaxSize()) {
         Canvas(
             Modifier.fillMaxSize()
+                .testTag(SKETCH_CANVAS_TAG)
                 .onSizeChanged { size = it; fitOnce() }
                 .pointerInput(session) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val (mode0, penOnly, itemsNow) = state
+                        val renderer = currentRenderer
                         val stylus = down.type == PointerType.Stylus || down.type == PointerType.Eraser
                         var mode = when {
                             down.type == PointerType.Eraser -> SketchMode.ERASE
