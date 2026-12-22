@@ -105,11 +105,13 @@ class AppModel(private val app: CaveSurveyApp) {
         val failed = ArrayList<String>()
         for (e in entries) {
             onMain { loadingDetail = "Checking ${e.name}" }
-            if (e.problem != null) { failed += "${e.folder.name}: ${e.problem}"; continue }
+            // Paths in error messages are long on a phone; the folder name says enough.
+            fun short(reason: String) = reason.replace(e.folder.path + File.separator, "")
+            if (e.problem != null) { failed += "${e.folder.name}: ${short(e.problem)}"; continue }
             try {
                 checks += library.open(e.folder).check
             } catch (ex: Exception) {
-                failed += "${e.folder.name}: ${SurveyLibrary.describe(ex)}"
+                failed += "${e.folder.name}: ${short(SurveyLibrary.describe(ex))}"
             }
         }
         val low = root.usableSpace in 0 until LOW_STORAGE_BYTES
