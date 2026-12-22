@@ -56,6 +56,7 @@ fun ShotListScreen(model: AppModel) {
     val next = remember(model.revision) { nextStations(shots) }
     var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Shot?>(null) }
+    var exporting by remember { mutableStateOf(false) }
     val unit = survey.info.lengthUnit
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -64,6 +65,7 @@ fun ShotListScreen(model: AppModel) {
             ToolButton("By hand", { adding = true })
             ToolButton("Lineplot", { model.openPlot() })
             ToolButton("Sketch", { model.openSketch() })
+            ToolButton("Export", { exporting = true })
         }
         Column(Modifier.fillMaxSize()) {
             Header(survey.info.name, shots, pending, onBack = { model.closeSurvey() }, tools = if (wide) tools else null)
@@ -114,6 +116,7 @@ fun ShotListScreen(model: AppModel) {
         }
     }
 
+    if (exporting) ExportDialog(survey) { exporting = false }
     if (adding) {
         ShotDialog(initial = null, suggestedFrom = next.first, suggestedTo = next.second,
             onDismiss = { adding = false },

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Export files are copied here before they are shared, so only those copies can be shared. -->
+<paths>
+    <cache-path name="share" path="share/" />
+</paths>
