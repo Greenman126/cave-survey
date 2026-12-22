@@ -7,6 +7,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import cavesurvey.core.sketch.LegFrames
+import cavesurvey.core.sketch.LineItem
+import cavesurvey.core.sketch.LineJoin
+import cavesurvey.core.sketch.P2
 import cavesurvey.core.sketch.Relayout
 import cavesurvey.core.sketch.SketchItem
 import cavesurvey.core.sketch.SketchOp
@@ -172,6 +175,27 @@ class SketchSession(
         if (ops.isEmpty()) return@background
         val fixed = ops.map { if (it is SketchOp.Add && it.item.id <= 0) SketchOp.Add(it.item.withId(s.newId())) else it }
         s.commit(fixed)?.let { e -> onMain { notice = "Not saved yet (${e.message}); kept on screen and retried." } }
+        snapshotIfDue(s)
+    }
+
+    /**
+     * Adds a new line, or joins it to the line whose end it starts (or ends) within [tol] page
+     * metres of, as one undo step. Worked out here on the saved sketch, so a change still on
+     * its way to the files is never overwritten. [onJoined] gets the join, for the Unjoin button.
+     */
+    fun addLine(item: LineItem, penDown: P2, penUp: P2, tol: Double, onJoined: (LineJoin.Join) -> Unit) = background { s ->
+        val join = if (tol > 0) LineJoin.plan(s.all, item.symbol, item.ink, item.nodes, penDown, penUp, tol) { legs.anchor(it) } else null
+        val ops = join?.ops ?: listOf(SketchOp.Add(anchorItem(item.withId(s.newId()), legs)))
+        s.commit(ops)?.let { e -> onMain { notice = "Not saved yet (${e.message}); kept on screen and retried." } }
+        snapshotIfDue(s)
+        if (join != null) onMain { onJoined(join) }
+    }
+
+    /** Unjoin: the joined lines go back as they were and the new line as it was drawn, as one undo step. */
+    fun unjoin(join: LineJoin.Join) = background { s ->
+        if (!join.current(s.all)) return@background
+        val ops = join.undo.map { if (it is SketchOp.Add && it.item.id <= 0) SketchOp.Add(it.item.withId(s.newId())) else it }
+        s.commit(ops)?.let { e -> onMain { notice = "Not saved yet (${e.message}); kept on screen and retried." } }
         snapshotIfDue(s)
     }
 

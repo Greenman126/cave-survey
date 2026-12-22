@@ -73,6 +73,7 @@ import cavesurvey.core.sketch.Box as PageBox
 import cavesurvey.core.sketch.Ink
 import cavesurvey.core.sketch.LegFrames
 import cavesurvey.core.sketch.LineItem
+import cavesurvey.core.sketch.LineJoin
 import cavesurvey.core.sketch.LineStyle
 import cavesurvey.core.sketch.LineSymbol
 import cavesurvey.core.sketch.Mark
@@ -123,6 +124,8 @@ class SketchUi(initial: Toolbar) {
     var editingSlots by mutableStateOf(false)
     /** A label point waiting for its text. */
     var askText by mutableStateOf<PointItem?>(null)
+    /** The last line continuation, while its Unjoin button shows. */
+    var lastJoin by mutableStateOf<LineJoin.Join?>(null)
 }
 
 sealed class PickerFor {
@@ -354,6 +357,9 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
                             else -> mode0
                         }
                         val tol = (24.dp.toPx() / scale).toDouble()
+                        val snapTol = (LineJoin.SNAP_DP.dp.toPx() / scale).toDouble()
+                        // A new stroke, erase or pick: the Unjoin button for the last join goes.
+                        if (mode != SketchMode.PAN) ui.lastJoin = null
                         val pts = ArrayList<P2>()
                         val hit = LinkedHashSet<Long>()
                         var last = down.position
@@ -413,7 +419,7 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
                         if (multi) { session.penUp(); return@awaitEachGesture }
                         when (mode) {
                             SketchMode.DRAW -> {
-                                finishStroke(session, ui, pts, moved)
+                                finishStroke(session, ui, pts, moved, snapTol)
                                 stroke = emptyList()
                                 session.penUp()
                             }
@@ -508,6 +514,7 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
             }
         }
 
+        UnjoinButton(session, ui, scale, pan)
         ScaleBar(scale, lengthUnit, square, SketchScale.ratioLabel(ratio, lengthUnit), Modifier.align(Alignment.BottomStart).padding(10.dp))
         pending?.let { r -> RelayoutBanner(session, r, lengthUnit, loops, Modifier.align(Alignment.TopCenter).padding(10.dp)) }
         if (session.held && pending == null) {
@@ -696,7 +703,7 @@ private fun eraseOps(hit: List<SketchItem>, path: List<P2>, r: Double): List<Ske
 }
 
 /** Turns a finished stroke into a new item with the chosen tool, preset and weight. */
-private fun finishStroke(session: SketchSession, ui: SketchUi, pts: List<P2>, moved: Boolean) {
+private fun finishStroke(session: SketchSession, ui: SketchUi, pts: List<P2>, moved: Boolean, snapTol: Double) {
     val lib = session.library
     val slot = ui.slot
     val preset = ui.toolbar.presets.getOrNull(ui.preset) ?: return
@@ -715,7 +722,11 @@ private fun finishStroke(session: SketchSession, ui: SketchUi, pts: List<P2>, mo
             val style = if (sym?.straight == true) LineStyle.STRAIGHT else preset.style
             val closed = sym?.closed == true
             val nodes = StrokeFilter.apply(pts, style, closed) ?: return
-            session.add(LineItem(0, slot.thName, ink, nodes, closed = closed))
+            val line = LineItem(0, slot.thName, ink, nodes, closed = closed)
+            // Line continuation: started (or ended) near another line's end, it joins that line.
+            // Closed and always-straight symbols never join.
+            if (closed || sym?.straight == true) session.add(line)
+            else session.addLine(line, pts.first(), pts.last(), snapTol) { ui.lastJoin = it }
         }
         SymbolKind.AREA -> {
             if (!moved || pts.size < 3) return
