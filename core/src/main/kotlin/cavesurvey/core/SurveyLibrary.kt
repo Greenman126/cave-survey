@@ -27,7 +27,8 @@ class SurveyLibrary(val root: File, private val clock: Clock = Clock.systemUTC()
     /** Every survey folder. Never throws for one bad folder: that folder is listed with its problem. */
     fun list(): List<Entry> {
         val dirs = root.listFiles() ?: return emptyList()
-        return dirs.filter { it.isDirectory && SurveyFolder.isSurvey(it) }
+        // Folders starting with a dot are not surveys yet, such as an import being written.
+        return dirs.filter { it.isDirectory && !it.name.startsWith(".") && SurveyFolder.isSurvey(it) }
             .map { dir ->
                 val log = File(dir, SurveyFolder.LOG)
                 val modified = Instant.ofEpochMilli(maxOf(log.lastModified(), dir.lastModified()))
@@ -57,6 +58,39 @@ class SurveyLibrary(val root: File, private val clock: Clock = Clock.systemUTC()
     }
 
     fun open(folder: File) = SurveyFolder.open(folder, clock, appVersion)
+
+    /**
+     * Makes a new survey from an imported one and returns its folder. Never touches an existing
+     * survey: the survey is written whole into a hidden folder first, then renamed to a folder
+     * name nobody uses, so a crash part-way leaves no half survey in the list.
+     */
+    fun importSurvey(survey: cavesurvey.core.importer.ImportedSurvey, source: String): File {
+        root.mkdirs()
+        val temp = File(root, ".import-${Durable.STAMP.format(clock.instant())}-${System.nanoTime() % 100000}")
+        val s = SurveyFolder.create(temp, survey.info, clock, appVersion)
+        s.appendImported(survey.shots, source)
+        val base = folderName(survey.info.name)
+        var dir = File(root, base)
+        var n = 2
+        while (n < 1000) {
+            if (!dir.exists()) {
+                val moved = try {
+                    // Fails rather than replace a survey folder that appeared meanwhile.
+                    java.nio.file.Files.move(temp.toPath(), dir.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+                    true
+                } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                    !dir.exists() && temp.renameTo(dir)
+                } catch (_: java.nio.file.FileAlreadyExistsException) {
+                    false
+                } catch (_: java.nio.file.DirectoryNotEmptyException) {
+                    false
+                }
+                if (moved) { Durable.syncDir(root); return dir }
+            }
+            dir = File(root, "$base-${n++}")
+        }
+        throw IOException("couldn't find a free folder name for ${survey.info.name}; the import is in ${temp.name}")
+    }
 
     companion object {
         /** A plain reason for a folder that can't be read. */

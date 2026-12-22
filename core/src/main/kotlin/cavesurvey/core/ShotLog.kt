@@ -85,6 +85,15 @@ class ShotLog(val file: File) {
         Durable.append(file, (prefix + line).toByteArray(Charsets.UTF_8))
     }
 
+    /** Appends several entries with one sync, for a survey being imported into a new folder. */
+    fun appendAll(entries: List<LogEntry>) {
+        if (entries.isEmpty()) return
+        val sb = StringBuilder()
+        if (needsLineBreak()) sb.append('\n')
+        for (e in entries) sb.append(LineCodec.seal(e.body())).append('\n')
+        Durable.append(file, sb.toString().toByteArray(Charsets.UTF_8))
+    }
+
     private fun needsLineBreak(): Boolean {
         if (!file.exists() || file.length() == 0L) return false
         java.io.RandomAccessFile(file, "r").use { raf ->
