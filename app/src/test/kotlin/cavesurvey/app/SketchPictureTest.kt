@@ -27,6 +27,10 @@ import cavesurvey.core.survex.Cavern
 import cavesurvey.core.survex.CavernLayout
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -46,16 +50,18 @@ import java.time.LocalDate
 @Config(sdk = [28])
 class SketchPictureTest {
 
-    private fun survey(): SurveyFolder {
+    private fun survey(feet: Boolean = false): SurveyFolder {
         val dir = File(Files.createTempDirectory("sk").toFile(), "Upper-Series")
-        val s = SurveyFolder.create(dir, SurveyInfo("Upper Series", LocalDate.parse("2026-12-21"), team = "Ana, Ben"))
+        val s = SurveyFolder.create(dir, SurveyInfo("Upper Series", LocalDate.parse("2026-12-21"), team = "Ana, Ben",
+            lengthUnit = if (feet) "feet" else "metres"))
+        val k = if (feet) 1 / 0.3048 else 1.0
         val legs = listOf(
             Triple("0", "1", doubleArrayOf(6.2, 95.0, -4.0)), Triple("1", "2", doubleArrayOf(5.4, 120.0, -8.0)),
             Triple("2", "3", doubleArrayOf(7.9, 88.0, 2.0)), Triple("3", "4", doubleArrayOf(4.1, 20.0, -35.0)),
             Triple("4", "5", doubleArrayOf(6.6, 330.0, -5.0)), Triple("5", "1", doubleArrayOf(8.3, 228.0, 14.0)),
             Triple("3", "6", doubleArrayOf(5.0, 140.0, -60.0)), Triple("6", "7", doubleArrayOf(9.0, 150.0, -3.0)),
         )
-        for ((from, to, m) in legs) s.record(ShotKind.MANUAL, m[0], m[1], m[2], from = from, to = to)
+        for ((from, to, m) in legs) s.record(ShotKind.MANUAL, m[0] * k, m[1], m[2], from = from, to = to)
         return s
     }
 
@@ -106,7 +112,7 @@ class SketchPictureTest {
         store.snapshot(SketchRenderer())
     }
 
-    private fun show(name: String, s: SurveyFolder, model: AppModel, waitForPreview: Boolean) {
+    private fun show(name: String, s: SurveyFolder, model: AppModel, waitForPreview: Boolean, then: (SketchSession) -> Unit = {}) {
         model.showSurvey(s)
         idleUntil { !model.survexBusy && model.survex != null }
         model.openSketch()
@@ -117,14 +123,15 @@ class SketchPictureTest {
             layout.legs.map { P2(it.start.x, -it.start.y) to P2(it.end.x, -it.end.y) }, emptyList(),
             layout.stations.values.map { it.name to P2(it.at.x, -it.at.y) }))
         idleUntil(5_000) { if (waitForPreview) session.pending != null else false }
+        then(session)
         captureRoboImage("build/screenshots/$name.png") {
             FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { SketchScreen(model) } }
         }
     }
 
-    private fun drawn(name: String) {
+    private fun drawn(name: String, feet: Boolean = false) {
         val model = model()
-        val s = survey()
+        val s = survey(feet)
         // Draw against Survex's own positions, so nothing moves when the screen opens.
         model.showSurvey(s)
         idleUntil { !model.survexBusy && model.survex != null }
@@ -138,11 +145,48 @@ class SketchPictureTest {
     @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
     fun sketchOnAPhone() = drawn("sketch-phone-411dp")
 
+    /** The same cave surveyed in feet: the grid and scale bar are in feet. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun sketchInFeetOnAPhone() = drawn("sketch-feet-phone-411dp", feet = true)
+
+    @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
+    fun sketchInFeetSideways() = drawn("sketch-feet-sideways-960dp", feet = true)
+
     /** Drawn on the quick traverse; Survex then closes the loop and the preview shows. */
     @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
     fun loopClosurePreview() {
         val s = survey()
         writeSketch(s, SimpleTraverse.layout(s.info, s.shots))
         show("sketch-loop-closure-sideways-960dp", s, model(), waitForPreview = true)
+    }
+
+    /** The same in a feet survey on a phone: distances in feet, zoom buttons out of the way. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun loopClosurePreviewOnAPhone() {
+        val s = survey(feet = true)
+        writeSketch(s, SimpleTraverse.layout(s.info, s.shots))
+        show("sketch-loop-closure-feet-phone-411dp", s, model(), waitForPreview = true)
+    }
+
+    /** Keep as drawn closes the banner and leaves the drawing alone; Reshape… brings it back. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun keepAsDrawnClosesTheBanner() {
+        val s = survey(feet = true)
+        writeSketch(s, SimpleTraverse.layout(s.info, s.shots))
+        var kept: SketchSession? = null
+        show("sketch-kept-as-drawn-phone-411dp", s, model(), waitForPreview = true) { session ->
+            assertNotNull("the banner shows first", session.pending)
+            val before = session.items
+            session.hold()
+            idleUntil(1_000) { false }
+            assertNull("Keep as drawn closes the banner", session.pending)
+            assertTrue(session.held)
+            assertEquals("and leaves the drawing as it was", before, session.items)
+            kept = session
+        }
+        val session = kept!!
+        session.review()
+        idleUntil(5_000) { session.pending != null }
+        assertNotNull("Reshape… shows the banner again", session.pending)
     }
 }

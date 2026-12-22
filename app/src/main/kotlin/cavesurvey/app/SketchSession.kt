@@ -26,7 +26,7 @@ import java.util.concurrent.Executors
  *
  * Station positions arrive through [updateLegs]. When they move the sketch (Survex closed a
  * loop), small moves are applied quietly once the pen is lifted; bigger ones wait in [pending]
- * for the person to look at and choose Update or Keep for now.
+ * for the person to look at and choose Reshape drawing or Keep as drawn.
  */
 class SketchSession(
     val folder: File,
@@ -55,7 +55,10 @@ class SketchSession(
     /** A change of station positions big enough to show first. */
     var pending by mutableStateOf<Relayout.Result?>(null)
         private set
-    /** The person chose Keep for now: the sketch stays on its old positions until Update. */
+    /**
+     * The person chose Keep as drawn: the banner closes and the sketch stays on its old
+     * positions, through later Survex runs too, until they choose Reshape ([review]).
+     */
     var held by mutableStateOf(false)
         private set
 
@@ -165,8 +168,8 @@ class SketchSession(
         val r = Relayout.compute(s.all, frames)
         onMain {
             when {
-                r.isEmpty -> { pending = null }
-                held -> pending = r
+                r.isEmpty -> { pending = null; held = false }
+                held -> pending = null
                 r.needsPreview -> pending = r
                 penDown -> waitingForPen = r
                 else -> apply(r)
@@ -188,8 +191,18 @@ class SketchSession(
         apply(r)
     }
 
-    /** Keep for now: the sketch stays where it is until the person chooses Update. */
-    fun hold() { held = true }
+    /** Keep as drawn: the banner closes and the sketch stays where it is. */
+    fun hold() {
+        held = true
+        pending = null
+        waitingForPen = null
+    }
+
+    /** After Keep as drawn: look at the current positions again and show the banner. */
+    fun review() {
+        held = false
+        onIo { store?.let { checkLayout(it, legs) } }
+    }
 
     private fun apply(r: Relayout.Result) = background { s ->
         // Work it out again on the latest sketch, in case it changed meanwhile.

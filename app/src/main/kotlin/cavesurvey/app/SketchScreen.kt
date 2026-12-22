@@ -85,6 +85,7 @@ import cavesurvey.core.sketch.Seg
 import cavesurvey.core.sketch.SketchItem
 import cavesurvey.core.sketch.SketchOp
 import cavesurvey.core.sketch.SketchRenderer
+import cavesurvey.core.sketch.SketchScale
 import cavesurvey.core.sketch.SketchSvg
 import cavesurvey.core.sketch.SketchSymbol
 import cavesurvey.core.sketch.SketchView
@@ -93,6 +94,7 @@ import cavesurvey.core.sketch.StrokeFilter
 import cavesurvey.core.sketch.SymbolKind
 import cavesurvey.core.sketch.Toolbar
 import cavesurvey.core.survex.CavernLayout
+import cavesurvey.core.survex.LoopClosure
 import kotlin.math.max
 import kotlin.math.min
 
@@ -170,6 +172,9 @@ fun SketchScreen(model: AppModel) {
         }
     }
 
+    // Loop closures for the banner, only once Survex has run on these very shots.
+    val loops = if (placed?.final == true) survex?.loops.orEmpty() else emptyList()
+
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 720.dp
         Column(Modifier.fillMaxSize()) {
@@ -177,14 +182,14 @@ fun SketchScreen(model: AppModel) {
             HorizontalDivider(color = Field.line)
             if (wide) {
                 Row(Modifier.weight(1f).fillMaxWidth()) {
-                    Box(Modifier.weight(1f).fillMaxHeight()) { SketchCanvas(session, ui, placed?.centreline) }
+                    Box(Modifier.weight(1f).fillMaxHeight()) { SketchCanvas(session, ui, placed?.centreline, survey.info.lengthUnit, loops) }
                     Column(
                         Modifier.width(320.dp).fillMaxHeight().background(Field.panel).verticalScroll(rememberScrollState()).padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) { ToolPanel(session, ui) }
                 }
             } else {
-                Box(Modifier.weight(1f).fillMaxWidth()) { SketchCanvas(session, ui, placed?.centreline) }
+                Box(Modifier.weight(1f).fillMaxWidth()) { SketchCanvas(session, ui, placed?.centreline, survey.info.lengthUnit, loops) }
                 Column(
                     Modifier.fillMaxWidth().heightIn(max = 300.dp).background(Field.panel).verticalScroll(rememberScrollState()).padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -293,7 +298,8 @@ private fun DrawScope.drawMarks(list: List<ScreenMark>, alpha: Float = 1f) {
 }
 
 @Composable
-private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: SketchSvg.Centreline?) {
+private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: SketchSvg.Centreline?, lengthUnit: String = "metres",
+    loops: List<LoopClosure> = emptyList()) {
     var size by remember { mutableStateOf(IntSize.Zero) }
     var scale by remember(session) { mutableFloatStateOf(40f) } // screen pixels per page metre
     var pan by remember(session) { mutableStateOf(Offset.Zero) }  // where page 0,0 is on screen
@@ -434,6 +440,8 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
             val px = density
             // Drop cached paths for items that are gone, so the cache stays the size of the sketch.
             if (cache.size > items.size * 2 + 64) { val keep = items.toHashSet(); cache.keys.retainAll(keep) }
+            // The grid goes under everything, in the survey's own unit.
+            drawGrid(SketchScale.grid(scale.toDouble(), SketchScale.unitMetres(lengthUnit), 10.0 * px, 40.0 * px), scale, pan, px)
             withTransform({
                 translate(pan.x, pan.y)
                 scale(scale / CM, scale / CM, pivot = Offset.Zero)
@@ -501,11 +509,16 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
             }
         }
 
-        pending?.let { r -> RelayoutBanner(session, r, Modifier.align(Alignment.TopCenter).padding(10.dp)) }
+        ScaleBar(scale, lengthUnit, Modifier.align(Alignment.BottomStart).padding(10.dp))
+        pending?.let { r -> RelayoutBanner(session, r, lengthUnit, loops, Modifier.align(Alignment.TopCenter).padding(10.dp)) }
         if (session.held && pending == null) {
-            Text("Sketch held on its old positions", Modifier.align(Alignment.TopCenter).padding(10.dp)
-                .background(Field.warnBg, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
-                color = Field.warnText, style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.align(Alignment.TopCenter).padding(10.dp)
+                .background(Field.warnBg, RoundedCornerShape(12.dp)).padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("Kept as drawn", color = Field.warnText, style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.size(10.dp))
+                BigButton("Reshape…", { session.review() })
+            }
         }
         session.notice?.let { msg ->
             Row(Modifier.align(Alignment.BottomStart).padding(10.dp).padding(end = 100.dp)
@@ -516,7 +529,8 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
                 BigButton("OK", { session.notice = null })
             }
         }
-        Column(Modifier.align(Alignment.BottomEnd).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Hidden while the Survex banner is up, so they never cover its buttons; two fingers still zoom.
+        if (pending == null) Column(Modifier.align(Alignment.BottomEnd).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val centre = Offset(size.width / 2f, size.height / 2f)
             BigButton("+", { zoomBy(1.6f, centre) }, Modifier.width(76.dp))
             BigButton("−", { zoomBy(1 / 1.6f, centre) }, Modifier.width(76.dp))
@@ -525,23 +539,84 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
     }
 }
 
+/** Grid lines across the canvas: fine ones faded by [SketchScale.Grid.minorAlpha], every tenth stronger. */
+private fun DrawScope.drawGrid(g: SketchScale.Grid, scale: Float, pan: Offset, px: Float) {
+    val step = g.minor * scale
+    if (step < 4 * px || size.width <= 0f) return
+    val minor = ArrayList<Offset>()
+    val major = ArrayList<Offset>()
+    fun lines(from: Float, to: Float, origin: Float, add: (Float, Boolean) -> Unit) {
+        val first = kotlin.math.ceil((from - origin) / step).toLong()
+        val last = kotlin.math.floor((to - origin) / step).toLong()
+        if (last - first > 2000) return
+        for (i in first..last) add((origin + i * step).toFloat(), Math.floorMod(i, 10L) == 0L)
+    }
+    val w = size.width; val h = size.height
+    lines(0f, w, pan.x) { x, strong -> (if (strong) major else minor).apply { add(Offset(x, 0f)); add(Offset(x, h)) } }
+    lines(0f, h, pan.y) { y, strong -> (if (strong) major else minor).apply { add(Offset(0f, y)); add(Offset(w, y)) } }
+    if (g.minorAlpha > 0f && minor.isNotEmpty()) drawPoints(minor, PointMode.Lines, Field.muted.copy(alpha = 0.13f * g.minorAlpha), strokeWidth = 1f * px)
+    if (major.isNotEmpty()) drawPoints(major, PointMode.Lines, Field.muted.copy(alpha = 0.26f), strokeWidth = 1.2f * px)
+}
+
+/** A round length in the survey's unit, about 120 dp long, and the grid's step under it. */
 @Composable
-private fun RelayoutBanner(session: SketchSession, r: cavesurvey.core.sketch.Relayout.Result, modifier: Modifier) {
-    val cm = (r.maxShift * 100).let { if (it >= 10) "%.0f".format(it) else "%.1f".format(it) }
+private fun ScaleBar(scale: Float, lengthUnit: String, modifier: Modifier) {
+    val density = LocalDensity.current.density
+    val bar = SketchScale.bar(scale.toDouble(), lengthUnit, 120.0 * density)
+    val grid = SketchScale.grid(scale.toDouble(), SketchScale.unitMetres(lengthUnit), 10.0 * density, 40.0 * density)
+    val length = with(LocalDensity.current) { (bar.metres * scale).toFloat().toDp() }
+    Column(modifier.background(Field.background.copy(alpha = 0.78f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp)) {
+        Canvas(Modifier.size(length, 14.dp)) {
+            val y = size.height / 2
+            val sw = 3f * density
+            val c = Field.text
+            drawLine(c, Offset(0f, y), Offset(size.width, y), strokeWidth = sw)
+            drawLine(c, Offset(sw / 2, y - 6 * density), Offset(sw / 2, y + 6 * density), strokeWidth = sw)
+            drawLine(c, Offset(size.width - sw / 2, y - 6 * density), Offset(size.width - sw / 2, y + 6 * density), strokeWidth = sw)
+        }
+        Text(bar.label, color = Field.text, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        Text("Grid ${SketchScale.gridLabel(grid, lengthUnit)}", color = Field.muted, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), maxLines = 1)
+    }
+}
+
+/**
+ * Shown when Survex's positions would move the drawing more than a little: says how far, what
+ * the loops closed by, and asks whether to reshape the drawing or keep it as drawn.
+ */
+@Composable
+private fun RelayoutBanner(session: SketchSession, r: cavesurvey.core.sketch.Relayout.Result, lengthUnit: String,
+    loops: List<LoopClosure>, modifier: Modifier) {
+    fun d(m: Double) = SketchScale.distance(m, lengthUnit)
+    val title = if (loops.isNotEmpty()) "Survex closed ${if (loops.size == 1) "the loop" else "${loops.size} loops"}"
+        else "Survex moved the stations"
     val text = buildString {
-        append("Survex moved stations by up to $cm cm. ")
-        append("${plural(r.changes.size, "drawn item")} would follow; the old shape is shown faintly.")
+        append("Stations moved up to ${d(r.maxShift)}. Reshape your drawing to follow them? ")
+        append("${plural(r.changes.size, "item")} would move; faint lines show it as drawn. Undo puts it back.")
         if (r.retied > 0) append(" ${plural(r.retied, "item")} lost its leg and would be marked for a look.")
     }
     Column(modifier.widthIn(max = 560.dp).background(Field.warnBg, RoundedCornerShape(14.dp)).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(text, color = Field.warnText, style = MaterialTheme.typography.bodyMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            BigButton("Update sketch", { session.applyPending() }, primary = true)
-            BigButton("Keep for now", { session.hold() })
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, color = Field.warnText, style = MaterialTheme.typography.labelLarge)
+        val worst = loops.sortedByDescending { it.e ?: it.percent ?: 0.0 }
+        for (loop in worst.take(2)) {
+            val percent = loop.percent?.let { String.format(java.util.Locale.ROOT, " (%.1f%%)", it) } ?: ""
+            Text("Loop ${loopName(loop.stations)}: ${plural(loop.legs, "leg")}, ${d(loop.length)}, off by ${d(loop.moved)}$percent",
+                color = Field.text, style = MaterialTheme.typography.bodySmall)
+        }
+        if (worst.size > 2) Text("${plural(worst.size - 2, "more loop")} on the Survex panel", color = Field.muted,
+            style = MaterialTheme.typography.bodySmall)
+        Text(text, color = Field.warnText, style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            BigButton("Reshape", { session.applyPending() }, Modifier.weight(1f), primary = true)
+            BigButton("Keep as drawn", { session.hold() }, Modifier.weight(1f))
         }
     }
 }
+
+/** "1 → 2 → 5 → 1", or "1 → … → 1" with the middle left out for a long loop. */
+private fun loopName(stations: List<String>): String =
+    if (stations.size <= 5) stations.joinToString(" → ")
+    else (stations.take(2) + "…" + stations.takeLast(2)).joinToString(" → ")
 
 // ------------------------------------------------------------------------- drawing actions
 

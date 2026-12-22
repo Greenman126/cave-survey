@@ -38,6 +38,10 @@ standard lines are 3 cm wide and pit ticks, stamps and arrows grow with the weig
   or drag the item to move it all.
 - **Move**: one finger moves the view, for gloves.
 - **Pen only**: only the pen draws; a finger moves the view.
+- **Grid and scale**: the grid is in the survey's own unit, every 1, 10 or 100 m (or ft), and
+  every tenth line is stronger. Finer lines fade in as you zoom in, so the grid never jumps.
+  The scale bar at the top left is a round length (1, 2 or 5) and names the grid step under it.
+  The grid is only on the screen; the SVG file does not have it.
 - **Change slots**: tap a slot, then choose a symbol for it. The toolbar is kept in
   `Documents/CaveSurvey/sketch-toolbar.txt`.
 
@@ -72,8 +76,11 @@ When new station positions arrive (Survex, or the quick traverse before Survex h
 
 - Moves under 2 mm are ignored.
 - Moves up to 5 cm are applied once the pen is lifted.
-- Bigger moves show a banner with the old drawing faint behind the new one:
-  **Update sketch** or **Keep for now**.
+- Bigger moves show a banner with the old drawing faint behind the new one. It says how far
+  stations moved and what each loop closed by (worst two), in the survey's unit, and asks:
+  **Reshape** (the drawing follows the stations) or **Keep as drawn** (the banner closes and
+  the drawing stays put, through later Survex runs too). While kept, a small **Reshape…**
+  button at the top brings the banner back. The zoom buttons hide while the banner shows.
 - Applying is one change in the log, so Undo brings the old shape back.
 - An item whose leg was deleted is tied to the nearest remaining leg, kept where it is, and
   marked for a look. Nothing is deleted.
