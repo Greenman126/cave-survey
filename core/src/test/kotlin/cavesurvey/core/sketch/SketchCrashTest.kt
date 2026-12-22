@@ -1,10 +1,8 @@
 package cavesurvey.core.sketch
 
-import java.io.BufferedReader
+import cavesurvey.core.StandIn
 import java.io.File
 import java.nio.file.Files
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -74,27 +72,8 @@ class SketchCrashTest {
         assertTrue(acked.values.all { it.size > rounds / 2 }, "the stand-in hardly drew anything")
     }
 
-    private fun runAndKill(args: List<String>, ms: Long): List<String> {
-        val javaBin = File(System.getProperty("java.home"), "bin/java").path
-        val cmd = listOf(javaBin, "-cp", System.getProperty("java.class.path"), SketchCrashHarness::class.java.name) + args
-        val p = ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.INHERIT).start()
-        val lines = java.util.Collections.synchronizedList(ArrayList<String>())
-        val first = CountDownLatch(1)
-        val reader = Thread {
-            val br: BufferedReader = p.inputStream.bufferedReader()
-            while (true) {
-                val l = br.readLine() ?: break
-                lines += l
-                if (l.startsWith("ACK")) first.countDown()
-            }
-        }.apply { isDaemon = true; start() }
-        assertTrue(first.await(60, TimeUnit.SECONDS), "the stand-in app never saved a stroke")
-        Thread.sleep(ms)
-        p.destroyForcibly()
-        assertTrue(p.waitFor(10, TimeUnit.SECONDS), "the stand-in app did not stop")
-        reader.join(5_000)
-        return lines.toList()
-    }
+    private fun runAndKill(args: List<String>, ms: Long): List<String> =
+        StandIn.run(SketchCrashHarness::class.java, args, killAfter = ms)
 }
 
 /** The stand-in app that [SketchCrashTest] kills. */
