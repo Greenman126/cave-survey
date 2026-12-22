@@ -1,6 +1,8 @@
 package cavesurvey.app
 
 import android.Manifest
+import android.bluetooth.BluetoothAdapter
+import cavesurvey.app.instrument.BluetoothAsker
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -40,8 +42,41 @@ class MainActivity : ComponentActivity() {
         if (granted) model.start() else model.needPermission()
     }
 
+    // Bluetooth: permission prompts and the turn-on dialog, for the instrument link.
+    private var bluetoothPermissionDone: ((Boolean) -> Unit)? = null
+    private val askBluetooth = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+        bluetoothPermissionDone?.invoke(results.isNotEmpty() && results.values.all { it })
+        bluetoothPermissionDone = null
+    }
+    private var bluetoothOnDone: ((Boolean) -> Unit)? = null
+    private val askBluetoothOn = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        bluetoothOnDone?.invoke(result.resultCode == RESULT_OK)
+        bluetoothOnDone = null
+    }
+    private val bluetoothAsker = object : BluetoothAsker {
+        override fun askPermissions(permissions: Array<String>, done: (Boolean) -> Unit) {
+            bluetoothPermissionDone = done
+            askBluetooth.launch(permissions)
+        }
+
+        override fun askToTurnOnBluetooth(done: (Boolean) -> Unit) {
+            bluetoothOnDone = done
+            try {
+                askBluetoothOn.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+            } catch (_: Exception) {
+                bluetoothOnDone = null
+                done(false)
+            }
+        }
+
+        override fun openLocationSettings() {
+            try { startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) } catch (_: ActivityNotFoundException) { }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        model.instrument.asker = bluetoothAsker
         setContent {
             FieldTheme {
                 Box(Modifier.fillMaxSize().background(Field.background).safeDrawingPadding()) {
@@ -53,6 +88,11 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null || model.screen == Screen.Loading) {
             if (needsStoragePermission()) model.needPermission() else model.start()
         }
+    }
+
+    override fun onDestroy() {
+        if (model.instrument.asker === bluetoothAsker) model.instrument.asker = null
+        super.onDestroy()
     }
 
     override fun onResume() {

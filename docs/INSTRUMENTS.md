@@ -1,0 +1,105 @@
+# Instruments
+
+The BRIC4 is the first instrument. Everything instrument-specific sits behind one interface,
+so the DistoX X310 (classic Bluetooth, next), DistoX BLE, Cavway and SAP can be added
+without touching shot entry, storage or Survex.
+
+## How the pieces fit
+
+| Piece | Where | What it does |
+|---|---|---|
+| `InstrumentReading`, `InstrumentDriver`, `InstrumentHost` | `core/.../instrument/Instrument.kt` | The common interface. A driver turns packets into readings; the host saves them. |
+| `GattLink` | `core/.../instrument/GattLink.kt` | A Bluetooth Low Energy link, shared by every BLE instrument. |
+| `AndroidBleLink` | `app/.../instrument/AndroidBleLink.kt` | The Android version: one operation at a time, time limits, notifications or indications as the device offers. |
+| `Bric4`, `Bric4Assembler`, `Bric4Driver` | `core/.../instrument/` | The BRIC4 protocol, packet assembly, connecting, reconnecting and catching up from its memory. |
+| `InstrumentRegistry` | `core/.../instrument/InstrumentRegistry.kt` | Picks the driver from the advertised name (`BRIC4_…`) or service (58d0). |
+| `LiveShots`, `SurveyInstrumentHost` | `core/.../instrument/LiveShots.kt` | Names stations and makes legs; saves into the open survey. |
+| `InstrumentLedger` | `core/.../instrument/InstrumentLedger.kt` | Which survey each instrument last sent readings into. |
+| `SimulatedBric4` | `core/.../instrument/SimulatedBric4.kt` | A pretend BRIC4 for the tests and for trying the screens (debug builds list it as "Practice BRIC4"). |
+| `InstrumentController`, `InstrumentPanel` | `app/.../instrument/` | Finding, permissions, connecting, and the box on the shot list. |
+
+The interface uses callbacks on one driver thread rather than Kotlin coroutines, so the core
+stays free of libraries and every test runs on any computer.
+
+## The BRIC4 protocol
+
+Taken from TopoDroid's `dev/bric` code (GPL-3.0-or-later) and checked against SexyTopo's
+`Bric4Manager` (GPL-3.0). Numbers are little-endian.
+
+| Characteristic | Use |
+|---|---|
+| 58d0 / 58d1 | Primary measurement: time (8 bytes: year, month, day, hour, minute, second, hundredths), distance, azimuth, clino as floats |
+| 58d0 / 58d2 | Metadata: shot number, dip, roll, temperature, samples, type (0 shot, 1 scan) |
+| 58d0 / 58d3 | Errors: two slots of code and values |
+| 58d0 / 58d4 | Write a time here (8 time bytes then four `0` characters) and the BRIC4 sends again every measurement after it |
+| 58e0 / 58e1 | Text commands: `shot`, `scan`, `laser`, `power off`, `clear memory` |
+
+The app never sends `clear memory`: the memory is the backup for missed shots.
+
+Each measurement arrives as primary, metadata and error packets. A repeat of the same primary
+packet is ignored. A laser failure (codes 7 to 13) or a zero distance is not stored; the
+screen says the shot failed. Sensor warnings (codes 1 to 6, 14, 15) are stored with the
+reading, as a comment such as "BRIC4 warning: magnetometers disagree".
+
+## Shots, legs and splays
+
+Every reading is saved first, as a splay from the current station. When three normal shots in
+a row agree (their vectors differ by under 5% of their length, TopoDroid's default), the third
+is saved as the next leg and the two before it get the same to-station, each as an edit line
+in `shots.log`. Scan shots are always splays. Stations follow the shot list's "Next leg"
+(the last leg's to-station, then the next number).
+
+If the app stops between saving the third shot and naming the earlier two, all three readings
+are still in the log; the earlier two just stay splays until renamed.
+
+## No shot lost
+
+The BRIC4 has no acknowledgement the app can hold back: Android's Bluetooth confirms each
+indication before the app sees it. So the BRIC4's own memory is the safety net:
+
+1. A reading counts as received only once it is synced to `shots.log`.
+2. On every connect and every automatic reconnect, the app asks the BRIC4 for all readings
+   after the newest one saved, so shots taken while the link was down come in. If the newest
+   20 saved shot numbers have a gap, it asks from before the gap instead, which brings back a
+   shot lost just before the app stopped.
+3. When the shot numbers jump while connected, it asks from before the gap. If the memory
+   doesn't fill it either, the screen names the missing numbers.
+4. A reading sent twice is stored once, recognised by instrument and shot number (`src` and
+   `idx` in `shots.log`).
+5. The catch-up is skipped when the BRIC4 has been used for another survey since, so
+   reopening an older survey never pulls in another survey's shots.
+
+`core/src/test/.../instrument/Bric4CrashTest.kt` kills a stand-in app at random moments while a
+simulated BRIC4 keeps shooting (and losing about one shot in ten on the way), and checks that
+every shot the instrument took ends up in the survey exactly once.
+
+Known limits:
+
+- A survey's very first shot, if lost on the way, can't be told apart from an earlier survey's
+  shots, so it isn't fetched. It is still in the BRIC4's memory.
+- A measurement whose metadata packet is lost has no shot number, so it can't be matched if
+  it arrives again.
+
+## Permissions and Android versions
+
+| Android | Needs |
+|---|---|
+| 8 to 11 (Tab Active2 is on 9) | Location permission and Location switched on; Android finds no Bluetooth devices otherwise. The app never reads the location. |
+| 12 and later | Nearby devices permission (`BLUETOOTH_SCAN` with `neverForLocation`, `BLUETOOTH_CONNECT`) |
+
+The app asks for these the first time Find BRIC4 is tapped, offers to turn Bluetooth on, and
+points to Location settings when needed.
+
+## To try with a real BRIC4
+
+None of this has met a real BRIC4 yet. Worth checking:
+
+- It is found by name (`BRIC4_` and its number) and connects on the Tab Active2 and a newer phone.
+- Shot and Scan from the app take measurements; the BRIC4's own button works too.
+- Three shots from the same spot make a leg; scans become splays.
+- Writing a time to 58d4 does make it resend memory. Switch the BRIC4 off mid-survey, take
+  shots on it, switch it back on: the shots should arrive. Also walk out of range and back.
+- The clock fields: the app reads months from 1 (as SexyTopo does; TopoDroid reads them
+  differently). A shot's time shows in `shots.log`'s `raw` field.
+- Whether a failed shot uses up a shot number (if it does, a "didn't arrive" message may
+  follow a failed shot).

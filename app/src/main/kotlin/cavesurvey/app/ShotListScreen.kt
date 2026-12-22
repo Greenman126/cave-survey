@@ -36,8 +36,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import cavesurvey.app.instrument.InstrumentPanel
 import cavesurvey.core.Shot
 import cavesurvey.core.ShotFlag
+import cavesurvey.core.instrument.Stations
 import java.util.Locale
 
 /**
@@ -75,6 +77,8 @@ fun ShotListScreen(model: AppModel) {
                             .verticalScroll(rememberScrollState()).padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
+                        InstrumentPanel(model.instrument, compact = false)
+
                         SurvexStrip(model)
                         Controls(next, onByHand = { adding = true }, onPlot = { model.openPlot() }, onSketch = { model.openSketch() })
                     }
@@ -83,6 +87,8 @@ fun ShotListScreen(model: AppModel) {
                 ShotTable(shots, Modifier.weight(1f).fillMaxWidth(), wide = false) { editing = it }
                 Column(Modifier.fillMaxWidth().background(Field.panel).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    InstrumentPanel(model.instrument, compact = true)
+
                     SurvexStrip(model)
                     Controls(next, onByHand = { adding = true }, onPlot = { model.openPlot() }, onSketch = { model.openSketch() }, compact = true)
                 }
@@ -148,7 +154,7 @@ private fun ShotTable(shots: List<Shot>, modifier: Modifier, wide: Boolean, onTa
                 style = MaterialTheme.typography.labelMedium, color = Field.muted)
         }
         if (shots.isEmpty()) {
-            Text("No shots yet. Tap By hand to type one in.", Modifier.padding(20.dp),
+            Text("No shots yet. Connect the BRIC4, or tap By hand to type one in.", Modifier.padding(20.dp),
                 style = MaterialTheme.typography.bodyLarge, color = Field.muted)
         }
         LazyColumn(Modifier.fillMaxSize(), state = state) {
@@ -215,17 +221,9 @@ private fun Controls(next: Pair<String, String>, onByHand: () -> Unit, onPlot: (
     } else {
         nextLeg(Modifier)
     }
-    if (!compact) {
-        Column(Modifier.fillMaxWidth().background(Field.warnBg, RoundedCornerShape(14.dp)).padding(14.dp)) {
-            Text("BRIC4 not connected", style = MaterialTheme.typography.labelLarge, color = Field.warnText)
-            Text("The instrument link comes in the next phase. Type shots in by hand for now.",
-                style = MaterialTheme.typography.bodySmall, color = Field.warnText)
-        }
-    }
+    // Shot and Scan are in the instrument box above.
     val buttons: @Composable (Modifier) -> Unit = { m ->
-        BigButton("Shot", {}, m, enabled = false)
-        BigButton("Scan", {}, m, enabled = false)
-        BigButton("By hand", onByHand, m, primary = true)
+        BigButton("By hand", onByHand, m)
     }
     if (compact) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) { buttons(Modifier.weight(1f)) }
@@ -239,27 +237,8 @@ private fun Controls(next: Pair<String, String>, onByHand: () -> Unit, onPlot: (
 
 fun fmt(v: Double, decimals: Int): String = String.format(Locale.ROOT, "%.${decimals}f", v)
 
-/** The next leg's stations: from the last leg's to-station, to the next number after it. */
-fun nextStations(shots: List<Shot>): Pair<String, String> {
-    val last = shots.lastOrNull { it.isLeg && !it.deleted } ?: return "0" to "1"
-    val from = last.to!!
-    return from to nextName(from, shots)
-}
+/** The next leg's stations. Instrument shots use the same rule (see [Stations]). */
+fun nextStations(shots: List<Shot>): Pair<String, String> = Stations.next(shots)
 
 /** "7" gives "8", "A12" gives "A13"; skips names already used. */
-fun nextName(name: String, shots: List<Shot>): String {
-    val used = shots.flatMap { listOfNotNull(it.from, it.to) }.toSet()
-    val m = Regex("^(.*?)(\\d+)$").find(name)
-    var candidate: String
-    var n = 1L
-    if (m != null) {
-        val prefix = m.groupValues[1]
-        var num = m.groupValues[2].toLong() + 1
-        candidate = prefix + num
-        while (candidate in used) { num++; candidate = prefix + num }
-    } else {
-        candidate = name + n
-        while (candidate in used) { n++; candidate = name + n }
-    }
-    return candidate
-}
+fun nextName(name: String, shots: List<Shot>): String = Stations.nextName(name, shots)

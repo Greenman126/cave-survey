@@ -13,6 +13,9 @@ import cavesurvey.core.SurveyCheck
 import cavesurvey.core.SurveyFolder
 import cavesurvey.core.SurveyInfo
 import cavesurvey.core.SurveyLibrary
+import cavesurvey.app.instrument.InstrumentController
+import cavesurvey.core.instrument.LiveShots
+import cavesurvey.core.instrument.SaveOutcome
 import cavesurvey.core.survex.Cavern
 import cavesurvey.core.survex.SurvexResult
 import java.io.File
@@ -327,6 +330,8 @@ class AppModel(
     val toolbarRoot: File get() = app.surveyRoot
 
     fun closeSurvey() {
+        // Readings go into the open survey only; the instrument keeps any later ones in memory.
+        instrument.disconnect()
         val s = survey
         if (s != null) background { SurveyBackup.zip(s.folder) }
         survey = null
@@ -348,6 +353,27 @@ class AppModel(
                 runSurvex()
             }
         }
+    }
+
+    /**
+     * The instrument link. Its readings are saved on the driver's thread, straight into the
+     * open survey's shots.log, before anything else happens; the screen hears about it after.
+     */
+    val instrument: InstrumentController by lazy {
+        InstrumentController(app,
+            currentSurvey = { survey },
+            onRecorded = { r -> onMain { liveShot(r) } },
+            onNotice = { t -> onMain { notice = t } },
+            offerSimulated = BuildConfig.DEBUG)
+    }
+
+    private fun liveShot(r: LiveShots.Result) {
+        if (r.outcome == SaveOutcome.NOT_SAVED_YET) {
+            notice = "A shot from the instrument isn't saved yet (${r.notSavedReason}). It is kept on screen and " +
+                "retried; the instrument's memory still has it too."
+        }
+        revision++
+        runSurvex()
     }
 
     fun edit(shotId: Long, changes: Map<String, String?>) = change { it.edit(shotId, changes) }
