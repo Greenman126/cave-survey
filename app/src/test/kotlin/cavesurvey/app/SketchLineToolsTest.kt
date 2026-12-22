@@ -145,8 +145,11 @@ class SketchLineToolsTest {
         compose.onNodeWithContentDescription("Line joining off for Detail line: tap to turn on").performClick()
         waitFor("joining on") { o.ui.toolbar.joins(o.session.library.line("u:user")!!) }
         stroke(across(c.y * 0.3f, c.x * 0.81f, c.x * 0.95f))
-        compose.waitForIdle(); Thread.sleep(500); compose.waitForIdle()
-        waitFor("detail line 3 joined") { lines(o).size == 2 && lines(o).any { it.nodes.size > 25 } }
+        // Joined: still two lines, and the second now reaches the third stroke's end.
+        val v = o.ui.canvasView!!
+        waitFor("detail line 3 joined") {
+            lines(o).size == 2 && lines(o).any { l -> l.nodes.maxOf { v.toScreen(it.p).x } > c.x * 0.9f && l.nodes.minOf { v.toScreen(it.p).x } < c.x * 0.5f }
+        }
         // Wall: joins by default.
         o.ui.slot = Slot(SymbolKind.LINE, "wall")
         compose.onNodeWithContentDescription("Line joining on for Wall: tap to turn off").assertExists()
@@ -191,15 +194,20 @@ class SketchLineToolsTest {
         compose.onNodeWithTag(SKETCH_CANVAS_TAG).performTouchInput { down(at); up() }
         compose.waitForIdle()
         waitFor("the number dialog") { o.ui.askText != null }
+        // The focused field's cursor blinks for ever, so the clock is moved by hand from here.
+        compose.mainClock.autoAdvance = false
+        compose.mainClock.advanceTimeBy(1_000)
         compose.onNodeWithText("Ceiling height (metres)").assertExists()
         compose.onNode(hasSetTextAction()).performTextInput("12x")
-        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(500)
         // Not a number: Place can't be pressed.
         compose.onNodeWithText("Place").performClick()
-        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(500)
         assertTrue(o.session.items.none { it is PointItem })
         compose.onNode(hasSetTextAction()).performTextReplacementCompat("12,5")
         compose.onNodeWithText("Place").performClick()
+        compose.mainClock.advanceTimeBy(500)
+        compose.mainClock.autoAdvance = true
         waitFor("the ceiling height") { o.session.items.any { it is PointItem } }
         val p = o.session.items.single() as PointItem
         assertEquals(Toolbar.CEILING_HEIGHT, p.symbol)
@@ -208,6 +216,6 @@ class SketchLineToolsTest {
     }
 
     private fun androidx.compose.ui.test.SemanticsNodeInteraction.performTextReplacementCompat(text: String) {
-        performTextClearance(); performTextInput(text); compose.waitForIdle()
+        performTextClearance(); performTextInput(text); compose.mainClock.advanceTimeBy(500)
     }
 }
