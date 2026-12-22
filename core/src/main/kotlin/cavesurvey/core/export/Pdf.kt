@@ -1,12 +1,17 @@
 package cavesurvey.core.export
 
+import cavesurvey.core.sketch.Path2
+import cavesurvey.core.sketch.Seg
 import java.io.ByteArrayOutputStream
 import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
- * A small PDF writer: lines, rectangles, circles and text in Helvetica, on letter-size pages.
- * It needs no Android graphics, so the same code makes the sheet on the phone and in the
- * tests. Coordinates are points (1/72 inch) measured from the top-left corner.
+ * A small PDF writer: lines, rectangles, circles, curved paths and text in Helvetica, on
+ * letter-size pages (each page can be turned sideways). It needs no Android graphics, so the
+ * same code makes the files on the phone and in the tests. Coordinates are points (1/72 inch)
+ * measured from the top-left corner.
  */
 class Pdf(val width: Double = 612.0, val height: Double = 792.0) {
     enum class Font(val resource: String, val base: String, val widths: IntArray) {
@@ -31,9 +36,71 @@ class Pdf(val width: Double = 612.0, val height: Double = 792.0) {
 
     enum class Align { LEFT, CENTRE, RIGHT }
 
-    inner class Page {
+    inner class Page(val width: Double, val height: Double) {
         internal val ops = StringBuilder()
+        /** Opacities used on this page, by their graphics-state name. */
+        internal val alphas = LinkedHashMap<String, Double>()
         private fun y(v: Double) = height - v
+
+        /** Keeps the drawing state, for [restore]; clips last until then. */
+        fun save() { ops.append("q\n") }
+        fun restore() { ops.append("Q\n") }
+
+        /** Nothing is drawn outside this rectangle until [restore]. */
+        fun clip(x: Double, top: Double, w: Double, h: Double) {
+            ops.append("${n(x)} ${n(y(top + h))} ${n(w)} ${n(h)} re W n\n")
+        }
+
+        fun fillRect(x: Double, top: Double, w: Double, h: Double, colour: Colour) {
+            ops.append("${colour.op(false)} ${n(x)} ${n(y(top + h))} ${n(w)} ${n(h)} re f\n")
+        }
+
+        private fun alpha(a: Double) {
+            if (a >= 0.999) return
+            val key = "A" + Math.round(a.coerceIn(0.0, 1.0) * 100)
+            alphas[key] = Math.round(a.coerceIn(0.0, 1.0) * 100) / 100.0
+            ops.append("/$key gs ")
+        }
+
+        /**
+         * A path already in page points (top-left origin), filled with [fill] and/or stroked
+         * with [stroke], with round ends and joins.
+         */
+        fun path(p: Path2, fill: Colour? = null, stroke: Colour? = null, width: Double = 0.5,
+                 dash: DoubleArray? = null, opacity: Double = 1.0) {
+            if (p.isEmpty || (fill == null && stroke == null)) return
+            ops.append("q ")
+            alpha(opacity)
+            fill?.let { ops.append(it.op(false)).append(' ') }
+            stroke?.let { ops.append(it.op(true)).append(' ').append(n(width)).append(" w 1 J 1 j ") }
+            if (stroke != null && dash != null && dash.isNotEmpty()) {
+                ops.append('[').append(dash.joinToString(" ") { n(it) }).append("] 0 d ")
+            }
+            for (s in p.segs) when (s) {
+                is Seg.MoveTo -> ops.append("${n(s.p.x)} ${n(y(s.p.y))} m ")
+                is Seg.LineTo -> ops.append("${n(s.p.x)} ${n(y(s.p.y))} l ")
+                is Seg.CubicTo -> ops.append("${n(s.c1.x)} ${n(y(s.c1.y))} ${n(s.c2.x)} ${n(y(s.c2.y))} ${n(s.p.x)} ${n(y(s.p.y))} c ")
+                Seg.Close -> ops.append("h ")
+            }
+            ops.append(when { fill != null && stroke != null -> "B"; fill != null -> "f"; else -> "S" }).append(" Q\n")
+        }
+
+        /**
+         * Text centred on ([x], [cy]) both ways, turned [angle] degrees clockwise: for labels
+         * placed by their middle, as the sketch places them.
+         */
+        fun textCentred(x: Double, cy: Double, text: String, size: Double, angle: Double = 0.0,
+                        colour: Colour = BLACK, opacity: Double = 1.0, font: Font = Font.REGULAR) {
+            if (text.isEmpty()) return
+            val r = Math.toRadians(angle)
+            val c = cos(r); val s = sin(r)
+            ops.append("q ")
+            alpha(opacity)
+            ops.append("BT /${font.resource} ${n(size)} Tf ${colour.op(false)} ")
+            ops.append("${n4(c)} ${n4(-s)} ${n4(s)} ${n4(c)} ${n(x)} ${n(y(cy))} Tm ")
+            ops.append("${n(-font.width(text, size) / 2)} ${n(-0.36 * size)} Td (")
+            ops.append(escape(text)).append(") Tj ET Q\n")
+        }
 
         fun line(x1: Double, y1: Double, x2: Double, y2: Double, width: Double, colour: Colour) {
             ops.append("${n(width)} w ${colour.op(true)} ${n(x1)} ${n(y(y1))} m ${n(x2)} ${n(y(y2))} l S\n")
@@ -74,7 +141,7 @@ class Pdf(val width: Double = 612.0, val height: Double = 792.0) {
 
     private val pages = ArrayList<Page>()
 
-    fun page(): Page = Page().also { pages += it }
+    fun page(width: Double = this.width, height: Double = this.height): Page = Page(width, height).also { pages += it }
 
     fun bytes(title: String, producer: String): ByteArray {
         val out = ByteArrayOutputStream()
@@ -90,8 +157,10 @@ class Pdf(val width: Double = 612.0, val height: Double = 792.0) {
         obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
         obj("<< /Title (${escape(title)}) /Producer (${escape(producer)}) >>")
         for ((i, p) in pages.withIndex()) {
-            obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(width)} ${n(height)}] " +
-                "/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${firstPage + i * 2 + 1} 0 R >>")
+            val states = if (p.alphas.isEmpty()) "" else " /ExtGState << " +
+                p.alphas.entries.joinToString(" ") { (k, a) -> "/$k << /Type /ExtGState /CA ${n(a)} /ca ${n(a)} >>" } + " >>"
+            obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(p.width)} ${n(p.height)}] " +
+                "/Resources << /Font << /F1 3 0 R /F2 4 0 R >>$states >> /Contents ${firstPage + i * 2 + 1} 0 R >>")
             val content = latin1(p.ops.toString())
             obj("<< /Length ${content.size} >>\nstream\n${String(content, Charsets.ISO_8859_1)}\nendstream")
         }
@@ -106,6 +175,7 @@ class Pdf(val width: Double = 612.0, val height: Double = 792.0) {
         val BLACK = Colour(0.0, 0.0, 0.0)
 
         fun n(v: Double): String = LineCodecFree.num(v)
+        private fun n4(v: Double): String = LineCodecFree.num(v, 4)
 
         /** WinAnsi's few characters outside Latin-1, by the byte that stands for them. */
         private val WIN_ANSI = mapOf('€' to 0x80, '…' to 0x85, '‘' to 0x91, '’' to 0x92, '“' to 0x93, '”' to 0x94,
@@ -141,8 +211,8 @@ class Pdf(val width: Double = 612.0, val height: Double = 792.0) {
 }
 
 private object LineCodecFree {
-    fun num(v: Double): String {
-        var s = String.format(Locale.ROOT, "%.2f", v)
+    fun num(v: Double, decimals: Int = 2): String {
+        var s = String.format(Locale.ROOT, "%.${decimals}f", if (v.isFinite()) v else 0.0)
         if ('.' in s) s = s.trimEnd('0').trimEnd('.')
         return if (s == "-0") "0" else s
     }

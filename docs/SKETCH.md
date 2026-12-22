@@ -96,9 +96,34 @@ When new station positions arrive (Survex, or the quick traverse before Survex h
 `RelayoutTest` checks a synthetic loop: no error moves nothing, strokes follow their legs,
 and applying then undoing gives back the exact original.
 
+## Export
+
+**Export** on the shot list offers two sketch formats beside the survey data. Both draw
+the plan and profile at the survey's drawing scale (20 or 40 ft to the inch, 1:200 or
+1:500), with the centreline, splays and stations, on the survey's current station positions.
+A small position change since the sketch was last open is applied, as the screen would; a
+bigger one is exported as drawn, and the dialog says to open the sketch and choose Reshape.
+
+- **Sketches (PDF)**, `<survey> <date> sketches.pdf`: 8.5 x 11 inch pages on graph paper
+  (ten squares to the inch, bold every inch; millimetre squares for metres surveys), with a
+  title strip, scale bar and, on the plan, a north arrow. Print at actual size.
+  A drawing bigger than one page is cut into sheets along bold grid lines, so sheets trimmed
+  at their border and laid edge to edge line up square for square. Each sheet is a whole
+  number of inches (or centimetres): 7 x 9 in upright, 10 x 6 in sideways (19 x 24 cm,
+  25 x 17 cm). Each view takes upright or sideways pages, whichever needs fewer sheets.
+  Sheets with nothing on them are left out; the rest are named like a map grid (A1, B1, A2),
+  each edge says which sheet carries on there, and an index page comes first.
+- **Sketches (SVG)**, `<survey> <date> plan.svg` and `profile.svg`: the whole drawing on
+  one page at the drawing scale, one unit to a millimetre of paper, for finishing a map in
+  Inkscape or Illustrator. Layers: Grid, Splays, Centreline, Stations, Sketch, Title and
+  scale. Each drawn item is its own group named after its symbol.
+
+`SketchExportTest` checks the scale (20 ft is 72 points; the SVG scale bar is its true
+length in millimetres), that sheets start and end on bold grid lines and cover every station.
+
 ## Not done yet
 
 - Cross-sections, reference images, layers (scraps), photos and audio points.
-- PNG, Therion and PDF export, and a PNG written on close.
+- PNG and Therion export, and a PNG written on close.
 - Editing presets and weights on the device (the file can be edited).
 - Joining a new stroke onto the end of an existing line.

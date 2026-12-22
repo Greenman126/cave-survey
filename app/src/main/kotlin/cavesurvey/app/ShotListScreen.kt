@@ -116,7 +116,7 @@ fun ShotListScreen(model: AppModel) {
         }
     }
 
-    if (exporting) ExportDialog(survey) { exporting = false }
+    if (exporting) ExportDialog(survey, model.survex) { exporting = false }
     if (adding) {
         ShotDialog(initial = null, suggestedFrom = next.first, suggestedTo = next.second,
             onDismiss = { adding = false },

@@ -106,13 +106,13 @@ object SketchSvg {
     }
 
     /** White and near-white ink is drawn black on paper. */
-    private fun hex(argb: Int): String {
+    internal fun hex(argb: Int): String {
         val rgb = argb and 0xffffff
         val r = (rgb shr 16) and 0xff; val g = (rgb shr 8) and 0xff; val b = rgb and 0xff
         return if (r > 0xe8 && g > 0xe8 && b > 0xe8) "#000000" else "#%06x".format(rgb)
     }
 
-    private fun opacity(what: String, argb: Int): String {
+    internal fun opacity(what: String, argb: Int): String {
         val a = (argb ushr 24) and 0xff
         return if (a >= 0xff) "" else """ $what-opacity="${n(a / 255.0)}""""
     }

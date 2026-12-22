@@ -43,7 +43,19 @@ class SketchStore private constructor(
         private const val UNDO_LIMIT = 200
 
         fun open(surveyFolder: File, view: SketchView, clock: Clock = Clock.systemUTC()): SketchStore =
-            SketchStore(surveyFolder, view, clock).also { it.load() }
+            SketchStore(surveyFolder, view, clock).also { it.load(readOnly = false) }
+
+        /**
+         * The sketch's items as saved, for export: reads the SVG and replays the log without
+         * changing, creating or tidying any file, so it is safe while the sketch screen is
+         * still writing its last snapshot. Null when the view has never been drawn on.
+         */
+        fun read(surveyFolder: File, view: SketchView): List<SketchItem>? {
+            val s = SketchStore(surveyFolder, view, Clock.systemUTC())
+            if (!s.svgFile.exists() && !s.logFile.exists()) return null
+            s.load(readOnly = true)
+            return s.all
+        }
     }
 
     val dir = File(surveyFolder, DIR)
@@ -71,9 +83,11 @@ class SketchStore private constructor(
     val unsaved get() = pending.size
     fun newId(): Long = nextId++
 
-    private fun load() {
-        dir.mkdirs()
-        for (f in dir.listFiles() ?: emptyArray()) if (Durable.TMP_MARK in f.name) f.delete()
+    private fun load(readOnly: Boolean) {
+        if (!readOnly) {
+            dir.mkdirs()
+            for (f in dir.listFiles() ?: emptyArray()) if (Durable.TMP_MARK in f.name) f.delete()
+        }
         var read: SketchSvg.Read? = null
         if (svgFile.exists()) {
             read = try {

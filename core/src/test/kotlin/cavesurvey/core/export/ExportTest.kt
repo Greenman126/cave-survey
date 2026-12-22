@@ -102,8 +102,9 @@ class ExportTest {
         for (unit in listOf("feet", "metres")) {
             val s = sample(unit)
             val dir = File(out, unit).apply { deleteRecursively(); mkdirs() }
-            val files = SurveyExport.writeAll(dir, ExportFormat.entries, s.info, s.shots, "test")
-            val byFormat = ExportFormat.entries.zip(files).toMap()
+            val data = ExportFormat.entries.filter { !it.sketch }
+            val files = SurveyExport.writeAll(dir, data, s.info, s.shots, "test")
+            val byFormat = data.zip(files).toMap()
             val svx = positions(byFormat.getValue(ExportFormat.SURVEX))
             val srv = positions(byFormat.getValue(ExportFormat.WALLS))
             val dat = positions(byFormat.getValue(ExportFormat.COMPASS))

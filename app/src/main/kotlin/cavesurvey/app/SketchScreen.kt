@@ -67,7 +67,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import cavesurvey.core.plot.ExtendedProfile
 import cavesurvey.core.sketch.AreaItem
 import cavesurvey.core.sketch.AreaSymbol
 import cavesurvey.core.sketch.Box as PageBox
@@ -87,6 +86,7 @@ import cavesurvey.core.sketch.SketchItem
 import cavesurvey.core.sketch.SketchOp
 import cavesurvey.core.sketch.SketchRenderer
 import cavesurvey.core.sketch.DrawingScale
+import cavesurvey.core.sketch.SketchPlacement
 import cavesurvey.core.sketch.SketchScale
 import cavesurvey.core.sketch.SketchSvg
 import cavesurvey.core.sketch.SketchSymbol
@@ -95,7 +95,6 @@ import cavesurvey.core.sketch.Slot
 import cavesurvey.core.sketch.StrokeFilter
 import cavesurvey.core.sketch.SymbolKind
 import cavesurvey.core.sketch.Toolbar
-import cavesurvey.core.survex.CavernLayout
 import cavesurvey.core.survex.LoopClosure
 import kotlin.math.max
 import kotlin.math.min
@@ -149,20 +148,9 @@ fun SketchScreen(model: AppModel) {
     val placed = remember(model.revision, survex, view) {
         runCatching {
             val shots = survey.shots
-            val layout = CavernLayout(survex).layout(survey.info, shots)
             val current = survex != null && survex.isFor(survey.info, shots)
-            if (view == SketchView.PLAN) {
-                val legs = layout.legs.map { P2(it.start.x, -it.start.y) to P2(it.end.x, -it.end.y) }
-                val splays = layout.splays.map { P2(it.start.x, -it.start.y) to P2(it.end.x, -it.end.y) }
-                val stations = layout.stations.values.map { it.name to P2(it.at.x, -it.at.y) }
-                Placed(LegFrames.plan(layout), SketchSvg.Centreline(legs, splays, stations), current)
-            } else {
-                val p = ExtendedProfile.unfold(layout, shots)
-                val legs = p.legs.map { P2(it.start.s, -it.start.z) to P2(it.end.s, -it.end.z) }
-                val splays = p.splays.map { P2(it.start.s, -it.start.z) to P2(it.end.s, -it.end.z) }
-                val stations = p.stations.map { (n, sz) -> n to P2(sz.s, -sz.z) }
-                Placed(LegFrames.profile(p), SketchSvg.Centreline(legs, splays, stations), current)
-            }
+            val p = SketchPlacement.place(view, survey.info, shots, survex)
+            Placed(p.frames, p.centreline, current)
         }.getOrNull()
     }
     var sentOnce by remember(session) { mutableStateOf(false) }

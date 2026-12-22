@@ -37,7 +37,10 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import cavesurvey.core.SurveyFolder
 import cavesurvey.core.export.ExportFormat
+import cavesurvey.core.export.SketchDrawing
 import cavesurvey.core.export.SurveyExport
+import cavesurvey.core.sketch.SketchView
+import cavesurvey.core.survex.SurvexResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -46,10 +49,11 @@ import java.io.File
 /**
  * Export: pick formats, and the files are written to the survey's own `export` folder
  * (Documents/CaveSurvey/<survey>/export), then offered to Android's share sheet for email,
- * Drive, a printer and so on. Everything is made from the shots as they stand now.
+ * Drive, a printer and so on. Everything is made from the shots as they stand now; the
+ * sketches are placed on [survex]'s station positions, as the sketch screen places them.
  */
 @Composable
-fun ExportDialog(survey: SurveyFolder, onDismiss: () -> Unit) {
+fun ExportDialog(survey: SurveyFolder, survex: SurvexResult?, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf<String?>(null) }
@@ -59,16 +63,27 @@ fun ExportDialog(survey: SurveyFolder, onDismiss: () -> Unit) {
         busy = true
         status = null
         scope.launch {
+            val notes = ArrayList<String>()
             val result = withContext(Dispatchers.IO) {
                 runCatching {
+                    val shots = survey.shots
+                    val sketches = if (formats.none { it.sketch }) emptyList() else SketchView.entries.mapNotNull {
+                        SketchDrawing.load(survey.folder, it, survey.info, shots, survex)
+                    }
+                    if (formats.any { it.sketch }) {
+                        if (sketches.isEmpty()) notes += "Nothing is drawn in the plan or profile yet, so there are no sketch files."
+                        sketches.mapNotNullTo(notes) { it.note }
+                    }
                     SurveyExport.writeAll(survey.folder, ExportFormat.entries.filter { it in formats },
-                        survey.info, survey.shots, BuildConfig.VERSION_NAME)
+                        survey.info, shots, BuildConfig.VERSION_NAME, sketches)
                 }
             }
             busy = false
             result.onSuccess { files ->
-                status = "Saved ${plural(files.size, "file")} in Documents/CaveSurvey/${survey.folder.name}/${SurveyExport.FOLDER}."
-                if (share) status = shareFiles(context, files) ?: status
+                val saved = if (files.isEmpty()) "No files were made." else
+                    "Saved ${plural(files.size, "file")} in Documents/CaveSurvey/${survey.folder.name}/${SurveyExport.FOLDER}."
+                status = (listOf(saved) + notes).joinToString(" ")
+                if (share && files.isNotEmpty()) status = shareFiles(context, files) ?: status
             }.onFailure { e ->
                 status = "Could not save the export files: ${e.message ?: e.javaClass.simpleName}"
             }
@@ -138,7 +153,11 @@ private fun shareFiles(context: Context, files: List<File>): String? {
         uris += FileProvider.getUriForFile(context, context.packageName + ".files", copy)
     }
     val types = files.map { f -> ExportFormat.entries.first { it.extension == f.extension }.mimeType }.distinct()
-    val type = types.singleOrNull() ?: if (types.all { it.startsWith("text/") }) "text/*" else "*/*"
+    val type = types.singleOrNull() ?: when {
+        types.all { it.startsWith("text/") } -> "text/*"
+        types.all { it.startsWith("image/") } -> "image/*"
+        else -> "*/*"
+    }
     val send = if (uris.size == 1) {
         Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
     } else {
