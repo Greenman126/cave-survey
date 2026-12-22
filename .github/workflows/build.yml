@@ -35,6 +35,10 @@ jobs:
           name: screen-pictures
           path: app/build/screenshots
 
+      - name: Print the screen pictures into the log (manual runs only)
+        if: github.event_name == 'workflow_dispatch'
+        run: for f in app/build/screenshots/*.png; do echo "PNG $(basename $f) $(base64 -w0 $f)"; done
+
       - name: Keep the APK
         uses: actions/upload-artifact@v4
         with:
