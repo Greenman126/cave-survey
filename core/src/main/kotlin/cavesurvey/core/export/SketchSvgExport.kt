@@ -42,7 +42,7 @@ object SketchSvgExport {
         val t = Affine.translate(-b.left * k, -b.top * k).after(Affine.scale(k))
         fun pt(p: P2) = t.map(p)
 
-        val view = if (d.view == SketchView.PLAN) "Plan" else "Extended profile"
+        val view = d.title
         val sb = StringBuilder()
         sb.append("""<?xml version="1.0" encoding="UTF-8"?>""").append('\n')
         sb.append("<!-- ${SketchSvg.esc(info.name)}, ${view.lowercase()}, ${d.scaleLabel}. One unit is one millimetre on paper. Made by Cave Survey $appVersion. -->\n")

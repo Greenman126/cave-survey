@@ -42,7 +42,18 @@ class SketchDrawing(
     library: SymbolLibrary = SymbolLibrary.default,
     /** The same items by scrap, for formats that keep scraps apart (each is its own SVG layer). */
     val scraps: List<SketchScrap> = listOf(SketchScrap(1, items)),
+    /** The bearing a projected profile looks along, degrees; null for the other views. */
+    val facing: Double? = null,
 ) {
+    /** The view's name for titles: "Plan", "Extended profile", "Projected profile facing 045° (NE)". */
+    val title: String get() = when (view) {
+        SketchView.PLAN -> "Plan"
+        SketchView.PROFILE -> "Extended profile"
+        SketchView.PROJECTED -> "Projected profile" + (facing?.let {
+            " facing ${cavesurvey.core.plot.bearingLabel(it)} (${cavesurvey.core.plot.compassPoint(it)})"
+        } ?: "")
+    }
+
     companion object {
         /** Centreline sizes on paper, in millimetres. */
         const val LEG_MM = 0.25
@@ -67,7 +78,10 @@ class SketchDrawing(
                 SketchStore.read(folder, view, n)?.takeIf { it.isNotEmpty() }?.let { n to it }
             }.toMap()
             if (saved.isEmpty()) return null
-            val placed = SketchPlacement.place(view, info, shots, survex)
+            // A projected sketch faces the bearing it was drawn for; one with none saved faces the best broadside.
+            val facing = if (view != SketchView.PROJECTED) null else cavesurvey.core.sketch.ProjectedFacing.load(folder)
+                ?: cavesurvey.core.plot.ProjectedProfile.bestFacing(cavesurvey.core.survex.CavernLayout(survex).layout(info, shots))
+            val placed = SketchPlacement.place(view, info, shots, survex, facing)
             val change = Reshape.compute(saved, placed.frames)
             var note: String? = null
             val scraps = saved.map { (n, items) ->
@@ -82,11 +96,12 @@ class SketchDrawing(
                 })
             }
             if (change.needsPreview) {
-                note = "The ${view.label.lowercase()} was exported as drawn, though the stations have moved since. " +
+                note = "The ${view.label.lowercase()}${if (view == SketchView.PROJECTED) " profile" else ""} was exported as drawn, though the stations have moved since. " +
                     "Open the sketch and choose Reshape drawing to fit it to them."
             }
             return SketchDrawing(view, scraps.flatMap { it.items }, placed.centreline, DrawingScale.load(folder, info.lengthUnit),
-                info.lengthUnit, note, scraps = scraps)
+                info.lengthUnit, note, scraps = scraps,
+                facing = facing)
         }
     }
 

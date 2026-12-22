@@ -161,6 +161,37 @@ class SketchPictureTest {
     @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
     fun sketchSideways() = drawn("sketch-sideways-960dp")
 
+    /**
+     * The projected profile sketch: it opens facing broadside to the cave and saves that
+     * bearing, and its Facing button opens the swivelling bearing picker.
+     */
+    private fun projected(name: String, picker: Boolean) {
+        val model = model()
+        val s = survey()
+        model.showSurvey(s)
+        idleUntil { !model.survexBusy && model.survex != null }
+        model.sketchView = SketchView.PROJECTED
+        model.openSketch()
+        val session = model.sketch(SketchView.PROJECTED)!!
+        idleUntil { session.loaded }
+        val ui = SketchUi(cavesurvey.core.sketch.Toolbar.DEFAULT).also { it.facingOpen = picker }
+        captureRoboImage("build/screenshots/$name.png") {
+            FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { SketchScreen(model, ui) } }
+        }
+        idleUntil(5_000) { cavesurvey.core.sketch.ProjectedFacing.load(s.folder) != null }
+        assertEquals(cavesurvey.core.plot.ProjectedProfile.bestFacing(CavernLayout(model.survex).layout(s.info, s.shots)),
+            cavesurvey.core.sketch.ProjectedFacing.load(s.folder)!!, 0.01)
+    }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun projectedSketchOnAPhone() = projected("sketch-projected-phone-411dp", picker = false)
+
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun projectedFacingPickerOnAPhone() = projected("sketch-projected-facing-phone-411dp", picker = true)
+
+    @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
+    fun projectedSketchSideways() = projected("sketch-projected-sideways-960dp", picker = false)
+
     @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
     fun sketchOnAPhone() = drawn("sketch-phone-411dp")
 
