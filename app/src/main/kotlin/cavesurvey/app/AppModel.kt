@@ -13,6 +13,9 @@ import cavesurvey.core.SurveyCheck
 import cavesurvey.core.SurveyFolder
 import cavesurvey.core.SurveyInfo
 import cavesurvey.core.SurveyLibrary
+import cavesurvey.app.instrument.InstrumentController
+import cavesurvey.core.instrument.LiveShots
+import cavesurvey.core.instrument.SaveOutcome
 import cavesurvey.core.survex.Cavern
 import cavesurvey.core.survex.SurvexResult
 import java.io.File
@@ -26,6 +29,8 @@ sealed class Screen {
     data object Shots : Screen()
     /** The lineplot of the open survey. Read only. */
     data object Plot : Screen()
+    /** The sketch of the open survey, plan or profile. */
+    data object Sketch : Screen()
 }
 
 data class RecoveryReport(
@@ -301,7 +306,32 @@ class AppModel(
         screen = if (survey != null) Screen.Shots else Screen.Surveys
     }
 
+    /** The open survey's sketches, one per view, opened when first shown. */
+    private val sketches = HashMap<cavesurvey.core.sketch.SketchView, SketchSession>()
+    var sketchView by mutableStateOf(cavesurvey.core.sketch.SketchView.PLAN)
+
+    fun sketch(view: cavesurvey.core.sketch.SketchView): SketchSession? {
+        val s = survey ?: return null
+        return sketches.getOrPut(view) { SketchSession(s.folder, s.info.name, view).also { it.open() } }
+    }
+
+    fun openSketch() {
+        if (survey != null) screen = Screen.Sketch
+    }
+
+    /** Leaves the sketch screen; each open sketch writes its SVG file on its own thread. */
+    fun closeSketch() {
+        for (s in sketches.values) s.close()
+        sketches.clear()
+        screen = if (survey != null) Screen.Shots else Screen.Surveys
+    }
+
+    /** Where the sketch toolbar file lives: next to the survey folders. */
+    val toolbarRoot: File get() = app.surveyRoot
+
     fun closeSurvey() {
+        // Readings go into the open survey only; the instrument keeps any later ones in memory.
+        instrument.disconnect()
         val s = survey
         if (s != null) background { SurveyBackup.zip(s.folder) }
         survey = null
@@ -323,6 +353,27 @@ class AppModel(
                 runSurvex()
             }
         }
+    }
+
+    /**
+     * The instrument link. Its readings are saved on the driver's thread, straight into the
+     * open survey's shots.log, before anything else happens; the screen hears about it after.
+     */
+    val instrument: InstrumentController by lazy {
+        InstrumentController(app,
+            currentSurvey = { survey },
+            onRecorded = { r -> onMain { liveShot(r) } },
+            onNotice = { t -> onMain { notice = t } },
+            offerSimulated = BuildConfig.DEBUG)
+    }
+
+    private fun liveShot(r: LiveShots.Result) {
+        if (r.outcome == SaveOutcome.NOT_SAVED_YET) {
+            notice = "A shot from the instrument isn't saved yet (${r.notSavedReason}). It is kept on screen and " +
+                "retried; the instrument's memory still has it too."
+        }
+        revision++
+        runSurvex()
     }
 
     fun edit(shotId: Long, changes: Map<String, String?>) = change { it.edit(shotId, changes) }

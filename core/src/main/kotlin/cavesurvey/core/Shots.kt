@@ -22,6 +22,8 @@ data class Shot(
     val deleted: Boolean,
     /** True while the reading is held in memory because it could not be saved yet. */
     val unsaved: Boolean = false,
+    /** The instrument's packets as hex, as stored in shots.log; null for shots typed by hand. */
+    val raw: String? = null,
 ) {
     /** A splay has a from-station and no to-station. Scan shots are always splays. */
     val isSplay: Boolean get() = from != null && to.isNullOrEmpty()
@@ -52,7 +54,7 @@ object ShotReducer {
                         distance = e.distance, azimuth = e.azimuth, clino = e.clino, roll = e.roll,
                         source = e.source, index = e.index, comment = e.comment,
                         flags = emptySet(), extend = null, deleted = false,
-                        unsaved = e.seq in unsavedSeqs,
+                        unsaved = e.seq in unsavedSeqs, raw = e.raw,
                     )
                 }
                 is LogEntry.Edit -> {

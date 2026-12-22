@@ -7,7 +7,9 @@ Every survey is a folder in `Documents/CaveSurvey/`:
 | `survey.txt` | Name, date, team, units, declination, instrument, comment | Replaced whole on change; older copies in `backups/` |
 | `shots.log` | Every reading, edit, delete and restore, one line each | Appended and synced line by line; never rewritten |
 | `survey.svx` | The current shots as Survex data | Replaced whole after every change |
-| `backups/` | The last 20 copies of `survey.txt` and dated zips of the folder | Automatically, and a zip each time a survey is closed |
+| `sketches/plan-1.log`, `profile-1.log` | Every sketch stroke and edit, one line each | Appended and synced line by line; trimmed after each SVG snapshot |
+| `sketches/plan-1.svg`, `profile-1.svg` | The whole sketch, viewable in any browser | Replaced whole every 50 changes and on close (see `docs/SKETCH.md`) |
+| `backups/` | The last 20 copies of `survey.txt` and of each sketch SVG, and dated zips of the folder | Automatically, and a zip each time a survey is closed |
 
 ## shots.log
 

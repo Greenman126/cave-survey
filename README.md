@@ -4,8 +4,9 @@ A cave survey app for Android tablets, built for the Samsung Galaxy Tab Active l
 gloved hands underground. It follows the TopoDroid workflow, saves everything as readable
 files, runs survey data through Survex, and is built so that no crash can lose a reading.
 
-Status: **phase 0, data safety foundations.** Surveys can be made and shots typed in by
-hand. The BRIC4 link, Survex runs and sketching come in later phases (see the rebuild plan).
+Status: **early.** Surveys can be made, shots typed in or taken with a BRIC4 over Bluetooth,
+Survex runs on the device, and sketches can be drawn. The BRIC4 link has not been tried with a real instrument yet
+(see `docs/INSTRUMENTS.md`).
 
 ## What is here
 
@@ -18,6 +19,8 @@ hand. The BRIC4 link, Survex runs and sketching come in later phases (see the re
 | `docs/FILES.md` | The survey folder and file formats. |
 | `docs/LINEPLOT.md` | The lineplot screen, how it places stations today, and where Survex plugs in. |
 | `survex/` | Survex's cavern, built for Android and run on the device as a separate program. See `docs/SURVEX.md`. |
+| `docs/SKETCH.md` | The sketch screen: topodroid-sketch's symbols and line styles, SVG files with a stroke log, and strokes that follow loop closure. |
+| `docs/INSTRUMENTS.md` | The instrument layer, the BRIC4 protocol, how no shot is lost, and what to try with a real BRIC4. |
 
 ## Building
 
@@ -48,5 +51,6 @@ GitHub Actions builds both on every push. The debug APK is attached to each run 
 
 ## Licence
 
-GPL-3.0. Later phases copy code from TopoDroid (GPL-3.0-or-later) and SexyTopo
+GPL-3.0. The sketch symbols are TopoDroid's own files and parts of the sketch code are ported from
+topodroid-sketch (both GPL-3.0-or-later). Later phases copy code from TopoDroid (GPL-3.0-or-later) and SexyTopo
 (GPL-3.0-only) and run Survex (GPL-2.0-or-later).

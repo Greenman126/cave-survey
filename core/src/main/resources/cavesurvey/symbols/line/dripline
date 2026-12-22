@@ -1,0 +1,34 @@
+encoding utf-8
+symbol line
+name dripline
+th_name dripline
+group wall
+sketch_picker_category passages
+color 0xffffff 0xff
+width 2
+dash 4.2 3.4
+effect
+  moveTo 0 0
+  lineTo 4.2 0
+  lineTo 4.2 1
+  lineTo 2.7 1
+  lineTo 2.7 2.7
+  lineTo 1.7 2.7
+  lineTo 1.7 1
+  lineTo 0 1
+  addCircle 5.9 0.5 0.5
+endeffect
+sketch_effect 1
+  carrier 0 1
+  stamp
+    moveTo 1.7 1
+    lineTo 2.7 1
+    lineTo 2.7 2.7
+    lineTo 1.7 2.7
+    lineTo 1.7 1
+  endstamp
+  gap_stamp
+    addCircle 5.9 0.5 0.5
+  endgap_stamp
+endsketch_effect
+endsymbol
