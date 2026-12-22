@@ -73,6 +73,7 @@ import cavesurvey.core.sketch.Box as PageBox
 import cavesurvey.core.sketch.Ink
 import cavesurvey.core.sketch.LegFrames
 import cavesurvey.core.sketch.LineItem
+import cavesurvey.core.sketch.LineJoin
 import cavesurvey.core.sketch.LineStyle
 import cavesurvey.core.sketch.LineSymbol
 import cavesurvey.core.sketch.Mark
@@ -95,6 +96,7 @@ import cavesurvey.core.sketch.SketchSymbol
 import cavesurvey.core.sketch.SketchView
 import cavesurvey.core.sketch.Slot
 import cavesurvey.core.sketch.StrokeFilter
+import cavesurvey.core.sketch.LineEdit
 import cavesurvey.core.sketch.SymbolKind
 import cavesurvey.core.sketch.Toolbar
 import cavesurvey.core.survex.LoopClosure
@@ -102,7 +104,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** What a one-finger (or pen) gesture does on the sketch. */
-enum class SketchMode(val label: String) { DRAW("Draw"), ERASE("Erase"), SELECT("Select"), PAN("Move") }
+enum class SketchMode(val label: String) { DRAW("Draw"), ERASE("Erase"), EDIT("Edit"), SELECT("Select"), PAN("Move") }
 
 /**
  * The sketch screen's own choices: tool, preset, weight, mode. Kept while the screen is open;
@@ -125,6 +127,12 @@ class SketchUi(initial: Toolbar) {
     var editingSlots by mutableStateOf(false)
     /** A label point waiting for its text. */
     var askText by mutableStateOf<PointItem?>(null)
+    /** The last line continuation, while its Unjoin button shows. */
+    var lastJoin by mutableStateOf<LastJoin?>(null)
+    /** Edit mode: which point of the chosen item is current. */
+    var editPoint by mutableStateOf(0)
+    /** Edit mode: how far a drag pulls the neighbouring points (index into SketchEditTool.REACH_DP). */
+    var reach by mutableStateOf(0)
     /** The strip of scraps under the top bar is showing. */
     var scrapsOpen by mutableStateOf(false)
     /** What the other scraps show faintly behind the one being drawn. */
@@ -427,6 +435,9 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
                             else -> mode0
                         }
                         val tol = (24.dp.toPx() / scale).toDouble()
+                        val snapTol = (LineJoin.SNAP_DP.dp.toPx() / scale).toDouble()
+                        // A new stroke, erase or pick: the Unjoin button for the last join goes.
+                        if (mode != SketchMode.PAN) ui.lastJoin = null
                         val pts = ArrayList<P2>()
                         val hit = LinkedHashSet<Long>()
                         var last = down.position
@@ -435,6 +446,11 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
                         // Select mode: a press on the chosen item drags it, or one of its points.
                         val chosen = ui.selected?.let { id -> itemsNow.firstOrNull { it.id == id } }
                         val grab = if (mode == SketchMode.SELECT && chosen != null) grabOf(chosen, toPage(down.position), tol, renderer) else null
+                        // Edit mode: a press near a point of the chosen item picks the point up; on the line between points, adds one.
+                        val editGrab = if (mode == SketchMode.EDIT && chosen != null)
+                            editGrab(chosen, toPage(down.position), (SketchEditTool.POINT_DP.dp.toPx() / scale).toDouble(),
+                                (SketchEditTool.LINE_DP.dp.toPx() / scale).toDouble()) else null
+                        val reachPage = (SketchEditTool.REACH_DP[ui.reach.coerceIn(0, 2)].dp.toPx() / scale).toDouble()
                         if (mode == SketchMode.DRAW) { session.penDown = true; pts += toPage(down.position); stroke = pts.toList() }
                         if (mode == SketchMode.ERASE) { pts += toPage(down.position); eraseHits(itemsNow, toPage(down.position), tol * 0.6, renderer, hit); erasing = hit.toSet() }
                         // The preset's "line segment": how far apart, on screen, the pen's points are kept.
@@ -474,6 +490,13 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
                                     eraseHits(itemsNow, toPage(ch.position), tol * 0.6, renderer, hit)
                                     erasing = hit.toSet()
                                 }
+                                SketchMode.EDIT -> {
+                                    if (editGrab != null) {
+                                        val d = toPage(ch.position) - toPage(down.position)
+                                        dragged = LineEdit.move(editGrab.base, editGrab.index, d, reachPage)
+                                        ui.editPoint = editGrab.index
+                                    } else pan += ch.position - ch.previousPosition
+                                }
                                 SketchMode.SELECT -> {
                                     if (grab != null && chosen != null) {
                                         val d = toPage(ch.position) - toPage(down.position)
@@ -486,13 +509,30 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
                         if (multi) { session.penUp(); return@awaitEachGesture }
                         when (mode) {
                             SketchMode.DRAW -> {
-                                finishStroke(session, ui, pts, moved)
+                                finishStroke(session, ui, pts, moved, snapTol)
                                 stroke = emptyList()
                                 session.penUp()
                             }
                             SketchMode.ERASE -> {
                                 session.edit(eraseOps(itemsNow.filter { it.id in hit }, pts, tol * 0.6))
                                 erasing = emptySet()
+                            }
+                            SketchMode.EDIT -> {
+                                val d = dragged
+                                if (d != null && moved && editGrab != null) {
+                                    commitEdit(session, d)
+                                    ui.editPoint = editGrab.index
+                                } else if (!moved) {
+                                    val p = toPage(down.position)
+                                    if (editGrab != null && !editGrab.added) ui.editPoint = editGrab.index
+                                    else {
+                                        val pick = (SketchEditTool.PICK_DP.dp.toPx() / scale).toDouble()
+                                        val hitItem = itemsNow.asReversed().minByOrNull { renderer.distance(it, p) }?.takeIf { renderer.distance(it, p) <= pick }
+                                        ui.selected = hitItem?.id
+                                        ui.editPoint = hitItem?.let { h -> LineEdit.nearestNode(h, p)?.first } ?: 0
+                                    }
+                                }
+                                dragged = null
                             }
                             SketchMode.SELECT -> {
                                 val d = dragged
@@ -549,7 +589,9 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
                 }
                 // The chosen item: its points, for moving them.
                 val sel = ui.selected?.let { id -> (dragged?.takeIf { it.id == id }) ?: items.firstOrNull { it.id == id } }
-                if (sel != null) {
+                if (sel != null && ui.mode == SketchMode.EDIT) {
+                    drawEditHandles(sel, ui.editPoint, k, hair)
+                } else if (sel != null) {
                     val dots = nodesOf(sel).map { Offset(it.p.x.toFloat() * k, it.p.y.toFloat() * k) }
                     drawPoints(dots, PointMode.Points, Field.info, strokeWidth = 12f * hair, cap = StrokeCap.Round)
                     renderer.bounds(sel)?.let { b ->
@@ -584,6 +626,7 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
             }
         }
 
+        UnjoinButton(session, ui, scale, pan)
         ScaleBar(scale, lengthUnit, square, SketchScale.ratioLabel(ratio, lengthUnit), Modifier.align(Alignment.BottomStart).padding(10.dp))
         pending?.let { r -> RelayoutBanner(session, r, lengthUnit, loops, Modifier.align(Alignment.TopCenter).padding(10.dp)) }
         if (session.held && pending == null) {
@@ -774,7 +817,7 @@ private fun eraseOps(hit: List<SketchItem>, path: List<P2>, r: Double): List<Ske
 }
 
 /** Turns a finished stroke into a new item with the chosen tool, preset and weight. */
-private fun finishStroke(session: SketchSession, ui: SketchUi, pts: List<P2>, moved: Boolean) {
+private fun finishStroke(session: SketchSession, ui: SketchUi, pts: List<P2>, moved: Boolean, snapTol: Double) {
     val lib = session.library
     val slot = ui.slot
     val preset = ui.toolbar.presets.getOrNull(ui.preset) ?: return
@@ -793,7 +836,11 @@ private fun finishStroke(session: SketchSession, ui: SketchUi, pts: List<P2>, mo
             val style = if (sym?.straight == true) LineStyle.STRAIGHT else preset.style
             val closed = sym?.closed == true
             val nodes = StrokeFilter.apply(pts, style, closed) ?: return
-            session.add(LineItem(0, slot.thName, ink, nodes, closed = closed))
+            val line = LineItem(0, slot.thName, ink, nodes, closed = closed)
+            // Line continuation: started (or ended) near another line's end, it joins that line.
+            // Closed and always-straight symbols never join.
+            if (closed || sym?.straight == true) session.add(line)
+            else session.addLine(line, pts.first(), pts.last(), snapTol) { ui.lastJoin = it }
         }
         SymbolKind.AREA -> {
             if (!moved || pts.size < 3) return
@@ -819,9 +866,20 @@ private fun ToolPanel(session: SketchSession, ui: SketchUi) {
         PropertiesPanel(session, ui, sel)
         return
     }
+    if (sel != null && ui.mode == SketchMode.EDIT) {
+        EditPanel(session, ui, sel)
+        return
+    }
     Label("Mode")
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (m in SketchMode.entries) Chip(m.label, ui.mode == m, Modifier.weight(1f)) { ui.mode = m; if (m != SketchMode.SELECT) ui.selected = null }
+    // Three to a row, so every name fits on the narrow panel.
+    for (row in SketchMode.entries.chunked(3)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (m in row) Chip(m.label, ui.mode == m, Modifier.weight(1f)) {
+                ui.mode = m
+                if (m != SketchMode.SELECT && m != SketchMode.EDIT) ui.selected = null
+            }
+            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+        }
     }
     Label(if (ui.editingSlots) "Tap a slot to change it" else "Tool: ${session.library.get(ui.slot.kind, ui.slot.thName)?.label ?: ui.slot.thName}")
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -871,6 +929,7 @@ private fun ToolPanel(session: SketchSession, ui: SketchUi) {
     val tip = when (ui.mode) {
         SketchMode.DRAW -> "Draw with one finger or the pen. Two fingers move and zoom. The pen's side button erases."
         SketchMode.ERASE -> "Drag over a line to cut it; symbols under the eraser are removed. Undo puts them back."
+        SketchMode.EDIT -> "Tap a line to reshape it: drag near any of its points, or the line between them, to move it there."
         SketchMode.SELECT -> "Tap an item to change it. Drag one of its points, or the item, to move it."
         SketchMode.PAN -> "Drag to move the view. Two fingers zoom."
     }
