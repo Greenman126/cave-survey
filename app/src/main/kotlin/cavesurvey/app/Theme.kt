@@ -29,7 +29,9 @@ import androidx.compose.ui.unit.sp
  * Buttons are drawn [Field.button] tall, but every tap target is still at least [Field.touch]
  * (48 dp, Material's minimum): Material pads each button's tap area out to 48 dp even where
  * it looks smaller. That keeps them usable with thin gloves or the Tab Active2's Glove Touch
- * mode. Nothing needs a long press, since long presses are unreliable through gloves.
+ * mode. Long presses are unreliable through gloves, so nothing everyday needs one: the only
+ * long press is on the instrument button, for the remote buttons the user asked to keep out of
+ * the way (the BRIC4's own button does the same job).
  */
 object Field {
     val background = Color(0xFF101418)
@@ -47,6 +49,9 @@ object Field {
     val warnBg = Color(0xFF2A2116)
     val warnText = Color(0xFFFFD9A3)
     val danger = Color(0xFFE5675C)
+    /** Row behind a shot that looks like a backsight: plainly red, still easy to read white text on in the dark. */
+    val backsight = Color(0xFF7A1F1F)
+    val backsightNote = Color(0xFFF3C4BF)
 
     /** Smallest tap target for anything tapped: Material's minimum. */
     val touch = 48.dp

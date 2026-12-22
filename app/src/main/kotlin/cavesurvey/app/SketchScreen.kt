@@ -137,6 +137,8 @@ class SketchUi(initial: Toolbar) {
     var scrapsOpen by mutableStateOf(false)
     /** What the other scraps show faintly behind the one being drawn. */
     var behind by mutableStateOf(Scraps.Behind.WALLS)
+    /** The projected profile's bearing picker is open. */
+    var facingOpen by mutableStateOf(false)
 }
 
 sealed class PickerFor {
@@ -161,13 +163,20 @@ fun SketchScreen(model: AppModel, ui: SketchUi = remember { SketchUi(Toolbar.loa
 
     // Station positions: Survex's once it has run on these shots, the quick traverse until then.
     val survex = model.survex
-    val placed = remember(model.revision, survex, view) {
+    val placed = remember(model.revision, survex, view, session.facing) {
         runCatching {
             val shots = survey.shots
             val current = survex != null && survex.isFor(survey.info, shots)
-            val p = SketchPlacement.place(view, survey.info, shots, survex)
-            Placed(p.frames, p.centreline, current)
+            val p = SketchPlacement.place(view, survey.info, shots, survex, session.facing)
+            Placed(p.frames, p.centreline, current, p.layout)
         }.getOrNull()
+    }
+    // The projected profile keeps the bearing it was first drawn at: choose broadside once, and save it.
+    LaunchedEffect(session, placed) {
+        val p = placed ?: return@LaunchedEffect
+        if (view == SketchView.PROJECTED && session.facing == null && p.layout.stations.size >= 2) {
+            session.setFacing(cavesurvey.core.plot.ProjectedProfile.bestFacing(p.layout))
+        }
     }
     var sentOnce by remember(session) { mutableStateOf(false) }
     LaunchedEffect(placed, session) {
@@ -206,10 +215,16 @@ fun SketchScreen(model: AppModel, ui: SketchUi = remember { SketchUi(Toolbar.loa
         }
         ui.picker?.let { SymbolPicker(session, ui, it) }
         ui.askText?.let { LabelDialog(session, ui, it) }
+        if (ui.facingOpen && placed != null) {
+            FacingDialog(placed.layout, session.facing ?: cavesurvey.core.plot.ProjectedProfile.bestFacing(placed.layout),
+                drawn = session.scrapSizes.values.any { it > 0 } || session.items.isNotEmpty(),
+                onUse = { session.setFacing(it); ui.facingOpen = false }, onDismiss = { ui.facingOpen = false })
+        }
     }
 }
 
-private class Placed(val frames: LegFrames, val centreline: SketchSvg.Centreline, val final: Boolean)
+private class Placed(val frames: LegFrames, val centreline: SketchSvg.Centreline, val final: Boolean,
+    val layout: cavesurvey.core.plot.Layout)
 
 @Composable
 private fun TopBar(model: AppModel, session: SketchSession, ui: SketchUi, wide: Boolean) {
@@ -260,17 +275,41 @@ private fun ScrapStrip(session: SketchSession, ui: SketchUi) {
 @Composable
 private fun ViewAndUndo(model: AppModel, session: SketchSession, ui: SketchUi, modifier: Modifier, fill: Boolean) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        for (v in SketchView.entries) {
-            ToolButton(v.label, {
-                if (model.sketchView != v) { ui.selected = null; model.sketchView = v }
-            }, on = model.sketchView == v)
+        fun choose(v: SketchView) { if (model.sketchView != v) { ui.selected = null; model.sketchView = v } }
+        if (fill) {
+            // On a phone the three views share one button with a menu, so Undo and Redo still fit.
+            Box {
+                var open by remember { mutableStateOf(false) }
+                ToolButton("${model.sketchView.label} ▾", { open = true }, on = true)
+                androidx.compose.material3.DropdownMenu(open, { open = false }, containerColor = Field.surface) {
+                    for (v in SketchView.entries) {
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(viewMenuLabel(v), color = if (v == model.sketchView) Field.accent else Field.text) },
+                            onClick = { open = false; choose(v) },
+                        )
+                    }
+                }
+            }
+        } else {
+            for (v in SketchView.entries) ToolButton(v.label, { choose(v) }, on = model.sketchView == v)
         }
         // Which scrap is on the screen; opens the strip with the others and New scrap.
         ToolButton(Scraps.name(session.scrap), { ui.scrapsOpen = !ui.scrapsOpen }, on = ui.scrapsOpen, solid = false)
+        // The projected profile's bearing; opens the swivelling picker.
+        if (session.view == SketchView.PROJECTED) {
+            ToolButton(session.facing?.let { cavesurvey.core.plot.bearingLabel(it) } ?: "Facing", { ui.facingOpen = true },
+                on = ui.facingOpen, solid = false)
+        }
         Spacer(if (fill) Modifier.weight(1f) else Modifier.size(6.dp))
         ToolButton("Undo", { ui.selected = null; session.undo() }, enabled = session.canUndo)
         ToolButton("Redo", { ui.selected = null; session.redo() }, enabled = session.canRedo)
     }
+}
+
+private fun viewMenuLabel(v: SketchView) = when (v) {
+    SketchView.PLAN -> "Plan"
+    SketchView.PROFILE -> "Extended profile"
+    SketchView.PROJECTED -> "Projected profile"
 }
 
 /** A choice button in the tool panel: amber when chosen. */
@@ -808,7 +847,7 @@ private fun finishStroke(session: SketchSession, ui: SketchUi, pts: List<P2>, mo
             val sym = lib.area(slot.thName)
             var raw = pts
             // In the profile, water closes level: the last point at the first point's height.
-            if (sym?.closeHorizontal == true && session.view == SketchView.PROFILE && kotlin.math.abs(raw.last().y - raw.first().y) < 0.5) {
+            if (sym?.closeHorizontal == true && session.view.isProfile && kotlin.math.abs(raw.last().y - raw.first().y) < 0.5) {
                 raw = raw.dropLast(1) + P2(raw.last().x, raw.first().y)
             }
             val nodes = StrokeFilter.applyArea(raw, preset.style) ?: return

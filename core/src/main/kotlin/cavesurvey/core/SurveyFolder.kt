@@ -219,6 +219,32 @@ class SurveyFolder private constructor(
     @Synchronized
     fun restore(shotId: Long): IOException? = appendOrHold(LogEntry.Restore(nextSeq++, now(), shotId))
 
+    /**
+     * Adds a whole imported survey's shots at once: a reading for each, and an edit after it
+     * for flags or extend, with one sync at the end. Only for a new folder that nobody else is
+     * using yet, which [SurveyLibrary.importSurvey] makes and renames into place afterwards.
+     */
+    @Synchronized
+    fun appendImported(shots: List<cavesurvey.core.importer.ImportedShot>, source: String) {
+        check(pending.isEmpty() && reduced.shots.isEmpty()) { "imports go into a new, empty survey" }
+        val made = ArrayList<LogEntry>()
+        val time = now()
+        for (s in shots) {
+            val r = LogEntry.Reading(nextSeq++, time, ShotKind.MANUAL, s.distance, s.azimuth, s.clino,
+                from = s.from?.trim()?.ifEmpty { null }, to = s.to?.trim()?.ifEmpty { null },
+                source = source, comment = s.comment?.ifBlank { null })
+            made += r
+            val changes = LinkedHashMap<String, String?>()
+            if (s.flags.isNotEmpty()) changes["flags"] = ShotFlag.format(s.flags)
+            s.extend?.let { changes["extend"] = it }
+            if (changes.isNotEmpty()) made += LogEntry.Edit(nextSeq++, time, r.seq, changes)
+        }
+        log.appendAll(made)
+        entries += made
+        recompute()
+        writeSvx()
+    }
+
     /** Tries again to save entries that could not be saved. Returns how many are still waiting. */
     @Synchronized
     fun retryPending(): Int {

@@ -36,8 +36,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import cavesurvey.core.Backsights
 import cavesurvey.core.Lengths
-import cavesurvey.app.instrument.InstrumentPanel
+import cavesurvey.app.instrument.InstrumentButton
 import cavesurvey.core.Shot
 import cavesurvey.core.ShotFlag
 import cavesurvey.core.instrument.Stations
@@ -54,6 +55,8 @@ fun ShotListScreen(model: AppModel) {
     val shots = remember(model.revision) { survey.shots }
     val pending = remember(model.revision) { survey.pendingCount }
     val next = remember(model.revision) { nextStations(shots) }
+    // Shots that point back along an earlier leg get a red row, so a backsight shows at once.
+    val backsights = remember(model.revision) { Backsights.find(shots, survey.info) }
     var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Shot?>(null) }
     var exporting by remember { mutableStateOf(false) }
@@ -73,7 +76,7 @@ fun ShotListScreen(model: AppModel) {
         val stats: @Composable () -> Unit = { ToolButton("Stats", { model.openSurveyStats() }) }
         Column(Modifier.fillMaxSize()) {
             Header(survey.info.name, shots, pending, onBack = { model.closeSurvey() }, onDetails = { details = true },
-                tools = if (wide) tools else stats)
+                tools = if (wide) tools else stats, instrument = { InstrumentButton(model.instrument) })
             if (!wide) {
                 // Upright the toolbar gets its own row, with the next leg at its end.
                 Row(
@@ -99,22 +102,20 @@ fun ShotListScreen(model: AppModel) {
             }
             if (wide) {
                 Row(Modifier.fillMaxSize()) {
-                    ShotTable(shots, Modifier.weight(1f).fillMaxHeight(), wide = true, unit = unit) { editing = it }
+                    ShotTable(shots, backsights, Modifier.weight(1f).fillMaxHeight(), wide = true, unit = unit) { editing = it }
                     Column(
                         Modifier.width(280.dp).fillMaxHeight().background(Field.panel)
                             .verticalScroll(rememberScrollState()).padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text("Next leg ${next.first} → ${next.second}", style = MaterialTheme.typography.titleMedium, color = Field.text)
-                        InstrumentPanel(model.instrument, compact = false)
                         SurvexStrip(model)
                     }
                 }
             } else {
-                ShotTable(shots, Modifier.weight(1f).fillMaxWidth(), wide = false, unit = unit) { editing = it }
+                ShotTable(shots, backsights, Modifier.weight(1f).fillMaxWidth(), wide = false, unit = unit) { editing = it }
                 Column(Modifier.fillMaxWidth().background(Field.panel).padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    InstrumentPanel(model.instrument, compact = true)
                     SurvexStrip(model)
                 }
             }
@@ -142,10 +143,13 @@ fun ShotListScreen(model: AppModel) {
     }
 }
 
-/** The slim bar along the top: back, the survey's name and state, and the toolbar when wide. */
+/**
+ * The slim bar along the top: back, the survey's name and state, the toolbar when wide, and
+ * the instrument button with its connected dot at the end.
+ */
 @Composable
 private fun Header(name: String, shots: List<Shot>, pending: Int, onBack: () -> Unit, onDetails: () -> Unit,
-                   tools: (@Composable () -> Unit)?) {
+                   tools: (@Composable () -> Unit)?, instrument: @Composable () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -171,6 +175,7 @@ private fun Header(name: String, shots: List<Shot>, pending: Int, onBack: () -> 
             // Cave, team and sketcher, for the survey sheet and exports.
             ToolButton("Details", onDetails, solid = false)
             tools?.invoke()
+            instrument()
         }
     }
     HorizontalDivider(color = Field.line)
@@ -181,7 +186,7 @@ private val columns = listOf(0.9f, 0.9f, 1.1f, 1.1f, 1.0f)
 private const val NOTE_WEIGHT = 2.6f
 
 @Composable
-private fun ShotTable(shots: List<Shot>, modifier: Modifier, wide: Boolean, unit: String, onTap: (Shot) -> Unit) {
+private fun ShotTable(shots: List<Shot>, backsights: Set<Long>, modifier: Modifier, wide: Boolean, unit: String, onTap: (Shot) -> Unit) {
     val state = rememberLazyListState()
     LaunchedEffect(shots.size) { if (shots.isNotEmpty()) state.scrollToItem(shots.size - 1) }
     Column(modifier) {
@@ -194,19 +199,20 @@ private fun ShotTable(shots: List<Shot>, modifier: Modifier, wide: Boolean, unit
                 style = MaterialTheme.typography.labelMedium, color = Field.muted)
         }
         if (shots.isEmpty()) {
-            Text("No shots yet. Connect the BRIC4, or tap By hand to type one in.", Modifier.padding(16.dp),
+            Text("No shots yet. Tap the BRIC4 button at the top right to connect, or tap By hand to type one in.", Modifier.padding(16.dp),
                 style = MaterialTheme.typography.bodyLarge, color = Field.muted)
         }
         LazyColumn(Modifier.fillMaxSize(), state = state) {
-            items(shots, key = { it.id }) { s -> ShotRow(s, wide) { onTap(s) } }
+            items(shots, key = { it.id }) { s -> ShotRow(s, wide, s.id in backsights) { onTap(s) } }
         }
     }
 }
 
 @Composable
-private fun ShotRow(s: Shot, wide: Boolean, onTap: () -> Unit) {
+private fun ShotRow(s: Shot, wide: Boolean, backsight: Boolean, onTap: () -> Unit) {
     val dim = s.deleted || ShotFlag.EXCLUDED in s.flags
-    val color = if (dim || s.isSplay) Field.muted else Field.text
+    // On the red row splays keep full brightness, since the grey would be hard to read there.
+    val color = if (dim || (s.isSplay && !backsight)) Field.muted else Field.text
     val deco = if (s.deleted) TextDecoration.LineThrough else TextDecoration.None
     val note = buildList {
         if (s.unsaved) add("not saved yet")
@@ -216,8 +222,9 @@ private fun ShotRow(s: Shot, wide: Boolean, onTap: () -> Unit) {
         if (ShotFlag.EXCLUDED in s.flags) add("excluded")
         s.comment?.let { add(it) }
     }.joinToString(" · ")
-    val noteColor = if (s.unsaved) Field.accent else Field.muted
-    Column(Modifier.fillMaxWidth().clickable(onClick = onTap)) {
+    val noteColor = if (s.unsaved) Field.accent else if (backsight) Field.backsightNote else Field.muted
+    val rowBg = if (backsight) Modifier.background(Field.backsight) else Modifier
+    Column(Modifier.fillMaxWidth().then(rowBg).clickable(onClick = onTap)) {
         HorizontalDivider(color = Field.line)
         Row(
             Modifier.fillMaxWidth().heightIn(min = if (s.isSplay) Field.splayRow else Field.row).padding(horizontal = 16.dp),
@@ -247,5 +254,5 @@ fun fmt(v: Double, decimals: Int): String = String.format(Locale.ROOT, "%.${deci
 /** The next leg's stations. Instrument shots use the same rule (see [Stations]). */
 fun nextStations(shots: List<Shot>): Pair<String, String> = Stations.next(shots)
 
-/** "7" gives "8", "A12" gives "A13"; skips names already used. */
+/** "7" gives "8", "A12" gives "A13", "A15a" gives "A15b"; skips names already used (see [Stations.nextName]). */
 fun nextName(name: String, shots: List<Shot>): String = Stations.nextName(name, shots)

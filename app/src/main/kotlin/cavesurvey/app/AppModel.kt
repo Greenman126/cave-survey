@@ -244,6 +244,66 @@ class AppModel(
         onMain { openLoaded(s) }
     }
 
+    /** A file read for import, waiting for the person to look it over; null when none is. */
+    var importing by mutableStateOf<cavesurvey.core.importer.ImportResult?>(null)
+        private set
+    var importBusy by mutableStateOf(false)
+        private set
+
+    /** Reads a picked file for import. Nothing is saved until [importSurveys]. */
+    fun readImport(read: () -> Pair<String, ByteArray>) {
+        importBusy = true
+        io.execute {
+            val outcome = try {
+                val (name, bytes) = read()
+                Result.success(cavesurvey.core.importer.SurveyImport.read(name, bytes))
+            } catch (e: cavesurvey.core.importer.ImportException) {
+                Result.failure(e)
+            } catch (e: Exception) {
+                Result.failure(Exception("Could not read that file: ${SurveyLibrary.describe(e)}"))
+            }
+            onMain {
+                importBusy = false
+                outcome.onSuccess { importing = it }.onFailure { notice = it.message }
+            }
+        }
+    }
+
+    fun cancelImport() { importing = null }
+
+    /**
+     * Saves each survey in the file as a new survey. Existing surveys are never changed: each
+     * import gets a folder of its own. One survey opens straight away; several are listed.
+     */
+    fun importSurveys() {
+        val r = importing ?: return
+        importBusy = true
+        io.execute {
+            val source = cavesurvey.core.importer.SurveyImport.source(r.format)
+            val made = ArrayList<File>()
+            var error: String? = null
+            for (s in r.surveys) {
+                try {
+                    made += library.importSurvey(s, source)
+                } catch (e: Exception) {
+                    error = "Could not save ${s.info.name}: ${SurveyLibrary.describe(e)}. Nothing already saved was changed."
+                    break
+                }
+            }
+            // Imported surveys go to the SD card backup straight away, like any other change.
+            for (f in made) card.syncNow(f)
+            val opened = if (made.size == 1 && error == null) runCatching { library.open(made[0]) }.getOrNull() else null
+            val entries = library.list()
+            onMain {
+                importBusy = false
+                importing = null
+                surveys = entries
+                notice = error ?: if (opened == null) "Imported ${plural(made.size, "survey")} from ${r.fileName}." else null
+                if (opened != null) openLoaded(opened)
+            }
+        }
+    }
+
     /** Saves the open survey's cave, team and sketcher. Shots and Survex are not touched. */
     fun updateDetails(info: SurveyInfo) {
         val s = survey ?: return
