@@ -109,6 +109,10 @@ class SketchStore private constructor(
         if (!readOnly) {
             dir.mkdirs()
             for (f in dir.listFiles() ?: emptyArray()) if (Durable.TMP_MARK in f.name) f.delete()
+            // A backup copy cut short by a kill leaves its half-written file in the backups folder.
+            for (f in backups.listFiles() ?: emptyArray()) {
+                if (f.name.startsWith("${svgFile.name}.") && Durable.TMP_MARK in f.name) f.delete()
+            }
         }
         var read: SketchSvg.Read? = null
         if (svgFile.exists()) {
