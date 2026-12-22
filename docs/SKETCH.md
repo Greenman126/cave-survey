@@ -30,6 +30,25 @@ standard lines are 3 cm wide and pit ticks, stamps and arrows grow with the weig
 
 ## Using it
 
+The screen keeps its controls to two thin rows of icons, in the style of TopoDroid, so the
+drawing gets the room. Holding any icon shows its name; a tap always does the job, so nothing
+needs a long press with gloves.
+
+- **Top bar**: back, the survey name with Saved or what is not saved yet, then the view (plan,
+  extended profile, projected profile; on a phone one icon with a menu), the scrap (a stack of
+  sheets with the scrap number), the projected profile's facing (a compass), Undo and Redo.
+  A red warning icon appears when changes could not be saved; tapping it saves again.
+- **Bottom bar**: the five modes (pencil Draw, eraser Erase, curve with points Edit, pointer
+  Select, four arrows Move), then the symbol to draw with, then the drawing settings
+  (sliders). The symbol button opens a panel over the drawing with rows A and B, the quick
+  row, **All symbols** and **Change slots**; picking a symbol there switches to Draw. Where the
+  screen is 560 dp wide or more (a tablet, or a phone on its side) the current row's symbols
+  sit in the bar too, one tap each. The settings panel holds **Preset**, **Weight**, **Drawing
+  scale** and **Pen only**. A tap anywhere on the drawing closes a panel.
+- The chosen item's panel (Select or Edit with an item tapped) shows above the bar on a phone
+  and at the side on a tablet, only while an item is chosen.
+- Zoom in, zoom out, **Fit** (four corners) and **Paper** (a page) sit at the bottom right.
+
 - **Draw**: one finger or the pen draws with the chosen tool. Two fingers move and zoom.
   Holding the S Pen's side button, or using its eraser end, erases.
 - **Erase**: drag over a line to take out the points under the eraser; the line is
@@ -60,7 +79,7 @@ standard lines are 3 cm wide and pit ticks, stamps and arrows grow with the weig
   end on has no length on the page, so strokes near it tie to the legs around it. Water closes
   level here too.
 - **Scraps**: each view can be drawn in several scraps, one passage or one trip each. The
-  **Scrap** button in the top bar names the scrap on the screen and opens a strip with every
+  **Scrap** button in the top bar (a stack of sheets) shows which scrap is on the screen and opens a strip with every
   scrap (and how many items it has), **+ New scrap**, and **Behind**. A new scrap is a clean
   page with the centreline and stations; the walls of the other scraps show faintly behind it
   so the new passage lines up with them. **Behind** steps through Walls (the default), All and
