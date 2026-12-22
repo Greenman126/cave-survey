@@ -59,6 +59,13 @@ in `shots.log`. Scan shots are always splays. Stations follow the shot list's "N
 If the app stops between saving the third shot and naming the earlier two, all three readings
 are still in the log; the earlier two just stay splays until renamed.
 
+A shot that points back along an earlier leg gets a red row on the shot list, since a BRIC4
+backsight is named as the next leg forward (3 to 4 rather than 3 to 2). It counts as a
+backsight when it is taken from that leg's to-station, its length is within 5% (or 10 cm on a
+short leg), its azimuth is within 5° of the leg's turned round, and its inclination is within
+5° of the leg's with the sign flipped. Azimuth is not compared when both shots are steeper
+than 75°. The first reading is caught while it is still a splay. See `core/.../Backsights.kt`.
+
 ## Dropped links
 
 After a drop the app tries again quickly three times (after 1, 2 and 4 seconds). If the

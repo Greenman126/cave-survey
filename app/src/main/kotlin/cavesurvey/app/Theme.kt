@@ -47,6 +47,9 @@ object Field {
     val warnBg = Color(0xFF2A2116)
     val warnText = Color(0xFFFFD9A3)
     val danger = Color(0xFFE5675C)
+    /** Row behind a shot that looks like a backsight: plainly red, still easy to read white text on in the dark. */
+    val backsight = Color(0xFF7A1F1F)
+    val backsightNote = Color(0xFFF3C4BF)
 
     /** Smallest tap target for anything tapped: Material's minimum. */
     val touch = 48.dp
