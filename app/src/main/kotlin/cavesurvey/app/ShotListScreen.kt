@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import cavesurvey.core.Backsights
 import cavesurvey.core.Lengths
 import cavesurvey.app.instrument.InstrumentButton
 import cavesurvey.core.Shot
@@ -70,6 +71,8 @@ fun ShotListScreen(model: AppModel) {
         }.getOrDefault(emptyMap())
     }
     val onExtend: (Shot, Extend?) -> Unit = { shot, e -> model.setExtend(shot, e) }
+    // Shots that point back along an earlier leg get a red row, so a backsight shows at once.
+    val backsights = remember(model.revision) { Backsights.find(shots, survey.info) }
     var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Shot?>(null) }
     var exporting by remember { mutableStateOf(false) }
@@ -115,7 +118,7 @@ fun ShotListScreen(model: AppModel) {
             }
             if (wide) {
                 Row(Modifier.fillMaxSize()) {
-                    ShotTable(shots, extends, onExtend, Modifier.weight(1f).fillMaxHeight(), wide = true, unit = unit) { editing = it }
+                    ShotTable(shots, backsights, extends, onExtend, Modifier.weight(1f).fillMaxHeight(), wide = true, unit = unit) { editing = it }
                     Column(
                         Modifier.width(280.dp).fillMaxHeight().background(Field.panel)
                             .verticalScroll(rememberScrollState()).padding(12.dp),
@@ -126,7 +129,7 @@ fun ShotListScreen(model: AppModel) {
                     }
                 }
             } else {
-                ShotTable(shots, extends, onExtend, Modifier.weight(1f).fillMaxWidth(), wide = false, unit = unit) { editing = it }
+                ShotTable(shots, backsights, extends, onExtend, Modifier.weight(1f).fillMaxWidth(), wide = false, unit = unit) { editing = it }
                 Column(Modifier.fillMaxWidth().background(Field.panel).padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     SurvexStrip(model)
@@ -201,7 +204,7 @@ private const val NOTE_WEIGHT = 2.6f
 private val EXTEND_WIDTH = 44.dp
 
 @Composable
-private fun ShotTable(shots: List<Shot>, extends: Map<Long, ShotExtend>, onExtend: (Shot, Extend?) -> Unit,
+private fun ShotTable(shots: List<Shot>, backsights: Set<Long>, extends: Map<Long, ShotExtend>, onExtend: (Shot, Extend?) -> Unit,
                       modifier: Modifier, wide: Boolean, unit: String, onTap: (Shot) -> Unit) {
     val state = rememberLazyListState()
     LaunchedEffect(shots.size) { if (shots.isNotEmpty()) state.scrollToItem(shots.size - 1) }
@@ -221,15 +224,16 @@ private fun ShotTable(shots: List<Shot>, extends: Map<Long, ShotExtend>, onExten
                 style = MaterialTheme.typography.bodyLarge, color = Field.muted)
         }
         LazyColumn(Modifier.fillMaxSize(), state = state) {
-            items(shots, key = { it.id }) { s -> ShotRow(s, wide, extends[s.id], { e -> onExtend(s, e) }) { onTap(s) } }
+            items(shots, key = { it.id }) { s -> ShotRow(s, wide, s.id in backsights, extends[s.id], { e -> onExtend(s, e) }) { onTap(s) } }
         }
     }
 }
 
 @Composable
-private fun ShotRow(s: Shot, wide: Boolean, extend: ShotExtend?, onExtend: (Extend?) -> Unit, onTap: () -> Unit) {
+private fun ShotRow(s: Shot, wide: Boolean, backsight: Boolean, extend: ShotExtend?, onExtend: (Extend?) -> Unit, onTap: () -> Unit) {
     val dim = s.deleted || ShotFlag.EXCLUDED in s.flags
-    val color = if (dim || s.isSplay) Field.muted else Field.text
+    // On the red row splays keep full brightness, since the grey would be hard to read there.
+    val color = if (dim || (s.isSplay && !backsight)) Field.muted else Field.text
     val deco = if (s.deleted) TextDecoration.LineThrough else TextDecoration.None
     val note = buildList {
         if (s.unsaved) add("not saved yet")
@@ -239,8 +243,9 @@ private fun ShotRow(s: Shot, wide: Boolean, extend: ShotExtend?, onExtend: (Exte
         if (ShotFlag.EXCLUDED in s.flags) add("excluded")
         s.comment?.let { add(it) }
     }.joinToString(" · ")
-    val noteColor = if (s.unsaved) Field.accent else Field.muted
-    Column(Modifier.fillMaxWidth().clickable(onClick = onTap)) {
+    val noteColor = if (s.unsaved) Field.accent else if (backsight) Field.backsightNote else Field.muted
+    val rowBg = if (backsight) Modifier.background(Field.backsight) else Modifier
+    Column(Modifier.fillMaxWidth().then(rowBg).clickable(onClick = onTap)) {
         HorizontalDivider(color = Field.line)
         Row(
             Modifier.fillMaxWidth().heightIn(min = if (s.isSplay) Field.splayRow else Field.row).padding(horizontal = 16.dp),
@@ -323,5 +328,5 @@ fun fmt(v: Double, decimals: Int): String = String.format(Locale.ROOT, "%.${deci
 /** The next leg's stations. Instrument shots use the same rule (see [Stations]). */
 fun nextStations(shots: List<Shot>): Pair<String, String> = Stations.next(shots)
 
-/** "7" gives "8", "A12" gives "A13"; skips names already used. */
+/** "7" gives "8", "A12" gives "A13", "A15a" gives "A15b"; skips names already used (see [Stations.nextName]). */
 fun nextName(name: String, shots: List<Shot>): String = Stations.nextName(name, shots)

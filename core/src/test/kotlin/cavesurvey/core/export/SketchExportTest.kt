@@ -16,6 +16,7 @@ import cavesurvey.core.sketch.SketchItem
 import cavesurvey.core.sketch.SketchOp
 import cavesurvey.core.sketch.SketchPlacement
 import cavesurvey.core.sketch.SketchRenderer
+import cavesurvey.core.sketch.ScrapIndex
 import cavesurvey.core.sketch.SketchStore
 import cavesurvey.core.sketch.SketchView
 import cavesurvey.core.sketch.anchorItem
@@ -205,6 +206,13 @@ class SketchExportTest {
         // Scrap 2 sits inside the Sketch layer, before the title.
         assertTrue(svg.indexOf("inkscape:label=\"Sketch\"") < svg.indexOf("inkscape:label=\"Scrap 2\""))
         assertTrue(svg.indexOf("inkscape:label=\"Scrap 2\"") < svg.indexOf("inkscape:label=\"Title and scale\""))
+        // A named scrap is a layer of that name; a deleted one is left out.
+        ScrapIndex.EMPTY.withName(SketchView.PLAN, 2, "Crawl <east>").save(s.folder)
+        val named = SketchSvgExport.write(assertNotNull(SketchDrawing.load(s.folder, SketchView.PLAN, s.info, s.shots, null)), s.info, "test")
+        assertTrue(named.contains("id=\"scrap-2\" inkscape:groupmode=\"layer\" inkscape:label=\"Crawl &lt;east&gt;\""))
+        ScrapIndex.load(s.folder).withDeleted(SketchView.PLAN, 2, true).save(s.folder)
+        assertEquals(listOf(1), assertNotNull(SketchDrawing.load(s.folder, SketchView.PLAN, s.info, s.shots, null)).scraps.map { it.number })
+        ScrapIndex.EMPTY.save(s.folder)
         // Ids stay unique though both scraps have an item 1.
         val ids = Regex("<g id=\"([^\"]+)\"").findAll(svg).map { it.groupValues[1] }.toList()
         assertEquals(ids.size, ids.toSet().size, "ids repeat")
