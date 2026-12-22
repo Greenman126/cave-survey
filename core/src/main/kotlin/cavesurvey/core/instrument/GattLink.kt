@@ -13,8 +13,15 @@ import java.util.concurrent.TimeUnit
  * Calls return at once; results arrive on [GattCallback], from any thread.
  */
 interface GattLink {
-    /** Connects and finds the device's services. [GattCallback.onReady] follows. */
-    fun open(callback: GattCallback)
+    /**
+     * Connects and finds the device's services. [GattCallback.onReady] follows.
+     *
+     * With [waitForDevice] false it tries once, now, and reports [GattCallback.onLost] if the
+     * device can't be reached. With it true it waits in the background, at low power, for the
+     * device to come into range and connects as soon as it does (Android's "auto connect"),
+     * with no time limit: the caller decides how long to wait.
+     */
+    fun open(callback: GattCallback, waitForDevice: Boolean = false)
     /** Turns on notifications (or indications, if that is what the device offers). */
     fun subscribe(service: UUID, characteristic: UUID)
     fun write(service: UUID, characteristic: UUID, value: ByteArray)

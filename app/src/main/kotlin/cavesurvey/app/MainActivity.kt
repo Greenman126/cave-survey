@@ -100,6 +100,11 @@ class MainActivity : ComponentActivity() {
         model.onResumed()
     }
 
+    override fun onStop() {
+        model.onStopped()
+        super.onStop()
+    }
+
     /** Opens Android's All files access page for this app (Android 11 and later). */
     private fun openAccessSettings() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return

@@ -173,6 +173,12 @@ class AppModel(
         return Screen.Recovery(RecoveryReport(crash, checks, folderError, root, if (offer) AccessOffer(closed) else null))
     }
 
+    /** The app is leaving the screen: bring survey.svx up to date now rather than after the pause. */
+    fun onStopped() {
+        val s = survey ?: return
+        background { s.flushSvx() }
+    }
+
     /** The person is going to Android settings to turn on All files access. */
     fun awaitAccess() { awaitingAccess = true }
 
@@ -237,6 +243,9 @@ class AppModel(
     fun showSurvey(s: SurveyFolder) = openLoaded(s)
 
     private fun openLoaded(s: SurveyFolder) {
+        // survey.svx is rewritten once after a burst of changes; shots.log still gets each at once.
+        s.svxDelayMs = SVX_SAVE_PAUSE_MS
+        background { s.refreshSvxIfStale() }
         survey = s
         survex = null
         revision++
@@ -333,7 +342,7 @@ class AppModel(
         // Readings go into the open survey only; the instrument keeps any later ones in memory.
         instrument.disconnect()
         val s = survey
-        if (s != null) background { SurveyBackup.zip(s.folder) }
+        if (s != null) background { s.flushSvx(); SurveyBackup.zip(s.folder) }
         survey = null
         survex = null
         survexBusy = false
@@ -408,5 +417,7 @@ class AppModel(
         const val LOW_STORAGE_BYTES = 200L * 1024 * 1024
         /** Wait this long after the last change before running Survex. 0 runs it after every save. */
         const val SURVEX_PAUSE_MS = 1500L
+        /** Wait this long after the last change before rewriting survey.svx. */
+        const val SVX_SAVE_PAUSE_MS = 2000L
     }
 }

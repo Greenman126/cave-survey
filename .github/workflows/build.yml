@@ -25,6 +25,14 @@ jobs:
       - name: Build the app
         run: ./gradlew :app:assembleDebug
 
+      # Android only installs an update signed with the same key as the copy already installed,
+      # so every build is signed with app/debug.keystore. This stops any build that isn't.
+      - name: Check the APK is signed with the fixed key, so it installs over the last one
+        run: |
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)apksigner"
+          "$apksigner" verify --print-certs app/build/outputs/apk/debug/*.apk | tee certs.txt
+          grep -qi "SHA-256 digest: e82b4e21b353c7bdba51ae8f391fb6c74ecffbbbaf2fa7e9e506ee2a52321e34" certs.txt
+
       - name: Draw the screens at the Tab Active2's size
         run: ./gradlew :app:testDebugUnitTest
 
