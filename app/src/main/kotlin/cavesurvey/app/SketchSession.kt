@@ -12,6 +12,7 @@ import cavesurvey.core.sketch.LineJoin
 import cavesurvey.core.sketch.P2
 import cavesurvey.core.sketch.Relayout
 import cavesurvey.core.sketch.Reshape
+import cavesurvey.core.sketch.ScrapIndex
 import cavesurvey.core.sketch.Scraps
 import cavesurvey.core.sketch.SketchItem
 import cavesurvey.core.sketch.SketchOp
@@ -101,6 +102,19 @@ class SketchSession(
     /** How many items each scrap has. */
     var scrapSizes by mutableStateOf<Map<Int, Int>>(emptyMap())
         private set
+    /** The names the person gave scraps, by scrap; a scrap without one is "Scrap 2". */
+    var scrapNames by mutableStateOf<Map<Int, String>>(emptyMap())
+        private set
+    /** Deleted scraps that can be brought back, with how each went ("joined into Scrap 1"), in order. */
+    var deletedScraps by mutableStateOf<List<DeletedScrap>>(emptyList())
+        private set
+    /** The delete or join that Undo would take back now, in words ("Scrap 2 deleted"), or null. */
+    var scrapUndo by mutableStateOf<String?>(null)
+        private set
+
+    /** "Upper passage", or "Scrap 2" if it has no name. */
+    fun nameOf(n: Int): String = scrapNames[n] ?: Scraps.name(n)
+
     /** The items of the other scraps, by scrap, for drawing faintly behind this one. */
     var otherScraps by mutableStateOf<Map<Int, List<SketchItem>>>(emptyMap())
         private set
@@ -141,6 +155,19 @@ class SketchSession(
         private set
     @Volatile private var centreline: SketchSvg.Centreline? = null
     private var waitingForPen: Reshape? = null
+    /** Scrap names and deletions, as saved in sketches/scraps.txt. Storage thread only. */
+    private var index = ScrapIndex.EMPTY
+    /**
+     * The last delete or join, which the next Undo takes back as a whole. Cleared by any other
+     * change, so Undo never takes back a join after the joined lines were drawn over. Storage thread only.
+     */
+    private var action: ScrapAction? = null
+
+    private sealed class ScrapAction {
+        abstract val words: String
+        class Deleted(val n: Int, val store: SketchStore, override val words: String) : ScrapAction()
+        class Joined(val from: Int, val store: SketchStore, val into: Int, val added: List<Long>, override val words: String) : ScrapAction()
+    }
 
     private fun onMain(block: () -> Unit) = main.post(block)
 
@@ -155,6 +182,7 @@ class SketchSession(
      */
     private fun background(target: Int, work: (SketchStore) -> Unit) = onIo {
         val s = stores[target] ?: return@onIo
+        action = null
         try {
             work(s)
         } catch (e: Exception) {
@@ -166,7 +194,12 @@ class SketchSession(
     private fun publish() {
         val s = stores[active] ?: return
         val list = s.all
-        val u = s.canUndo
+        val u = s.canUndo || action != null
+        val undoWords = action?.words
+        val names = stores.keys.mapNotNull { n -> index.customName(view, n)?.let { n to it } }.toMap()
+        val gone = index.deleted(view).filter { it !in stores }.map { n ->
+            DeletedScrap(n, index.name(view, n), index.joinedInto(view, n)?.let { index.name(view, it) })
+        }
         val r = s.canRedo
         val n = stores.values.sumOf { it.unsaved }
         val a = active
@@ -179,6 +212,9 @@ class SketchSession(
             scraps = numbers
             scrapSizes = sizes
             otherScraps = others
+            scrapNames = names
+            deletedScraps = gone
+            scrapUndo = undoWords
             canUndo = u
             canRedo = r
             unsaved = n
@@ -188,18 +224,20 @@ class SketchSession(
 
     /** Opens every scrap of the view, and shows [startScrap] if it is there, or else the last one. */
     fun open(startScrap: Int? = null) = onIo {
-        val numbers = SketchStore.scraps(folder, view).ifEmpty { listOf(1) }
+        index = ScrapIndex.load(folder)
+        // Scrap 1 for a view never drawn in; a fresh number if every scrap was deleted.
+        val numbers = SketchStore.scraps(folder, view, index).ifEmpty { listOf(SketchStore.nextScrap(folder, view)) }
         val w = ArrayList<String>()
         for (n in numbers) {
             val s = try {
                 SketchStore.open(folder, view, scrap = n)
             } catch (e: Exception) {
-                val which = if (numbers.size > 1) "${Scraps.name(n).lowercase()} of the " else ""
+                val which = if (numbers.size > 1) "${index.name(view, n)} of the " else ""
                 onMain { notice = "The $which${view.label.lowercase()} sketch could not be opened: ${e.message}. Its files were not changed." }
                 continue
             }
             stores[n] = s
-            for (x in s.warnings) w += if (numbers.size > 1) "${Scraps.name(n)}: $x" else x
+            for (x in s.warnings) w += if (numbers.size > 1) "${index.name(view, n)}: $x" else x
         }
         if (stores.isEmpty()) return@onIo
         active = startScrap?.takeIf { it in stores } ?: stores.keys.max()
@@ -214,7 +252,9 @@ class SketchSession(
      */
     fun newScrap() = onIo {
         if (stores.isEmpty()) return@onIo
-        val n = Scraps.next(stores.keys + SketchStore.scraps(folder, view))
+        val taken = stores.keys + listOfNotNull((action as? ScrapAction.Deleted)?.n, (action as? ScrapAction.Joined)?.from)
+        val n = SketchStore.nextScrap(folder, view, taken)
+        action = null
         val s = try {
             SketchStore.open(folder, view, scrap = n)
         } catch (e: Exception) {
@@ -229,6 +269,7 @@ class SketchSession(
     /** Shows scrap [n]; drawing, Undo and Redo then work on it. */
     fun switchScrap(n: Int) = onIo {
         if (n == active || n !in stores) return@onIo
+        action = null
         active = n
         publish()
     }
@@ -289,8 +330,22 @@ class SketchSession(
         snapshotIfDue(s)
     }
 
-    /** Undo and Redo work on the scrap on the screen only; each scrap has its own list. */
-    fun undo() = background(scrap) { s -> s.undo(); snapshotIfDue(s) }
+    /**
+     * Undo and Redo work on the scrap on the screen only; each scrap has its own list. Straight
+     * after a delete or join, Undo takes that back instead.
+     */
+    fun undo() {
+        val target = scrap
+        onIo {
+            if (action != null) { undoScrapAction(); return@onIo }
+            val s = stores[target] ?: return@onIo
+            try { s.undo(); snapshotIfDue(s) } catch (e: Exception) {
+                onMain { notice = "Sketch not saved: ${e.message}. Nothing already saved was changed." }
+            }
+            publish()
+        }
+    }
+
     fun redo() = background(scrap) { s -> s.redo(); snapshotIfDue(s) }
     fun retry() = onIo {
         val left = stores.values.sumOf { it.retryPending() }
@@ -298,7 +353,153 @@ class SketchSession(
         publish()
     }
 
-    private fun titleOf(s: SketchStore) = if (s.scrap == 1) title else "$title, ${Scraps.name(s.scrap).lowercase()}"
+    private fun titleOf(s: SketchStore): String {
+        val name = index.customName(view, s.scrap)
+        return when {
+            name != null -> "$title, $name"
+            s.scrap == 1 -> title
+            else -> "$title, ${Scraps.name(s.scrap).lowercase()}"
+        }
+    }
+
+    // ------------------------------------------------------------------ naming, deleting, joining
+
+    /** Names scrap [n]; a blank name gives it back its number ("Scrap 2"). */
+    fun rename(n: Int, name: String) = onIo {
+        if (n !in stores) return@onIo
+        val next = index.withName(view, n, name)
+        if (next == index) return@onIo
+        try {
+            next.save(folder)
+            index = next
+        } catch (e: Exception) {
+            onMain { notice = "The name could not be saved (${e.message}). Nothing else changed." }
+        }
+        publish()
+    }
+
+    /** Writes anything still waiting for scrap [s]; false (with a notice) if some is still not on disk. */
+    private fun allSaved(s: SketchStore, what: String): Boolean {
+        if (s.retryPending() == 0) return true
+        onMain { notice = "${index.name(view, s.scrap)} has changes not saved yet, so it can't be $what. Press Retry first." }
+        return false
+    }
+
+    /**
+     * Deletes scrap [n]: it leaves the screen and the exports, and the next Undo brings it back.
+     * Only a mark in scraps.txt changes; its files stay, so it can also be brought back later
+     * from Deleted scraps. The only scrap left can't be deleted (erase it instead).
+     */
+    fun deleteScrap(n: Int) = onIo {
+        val s = stores[n] ?: return@onIo
+        if (stores.size < 2) { onMain { notice = "The only scrap can't be deleted. Erase its lines instead." }; return@onIo }
+        if (!allSaved(s, "deleted")) return@onIo
+        val name = index.name(view, n)
+        try {
+            // Its SVG made whole first, so it reads back as it is if brought back; the log keeps every stroke either way.
+            if (s.hasFiles && s.changedSinceSnapshot) runCatching { s.snapshot(renderer, centreline, titleOf(s)) }
+            if (s.hasFiles) index.withDeleted(view, n, true).also { it.save(folder); index = it }
+        } catch (e: Exception) {
+            onMain { notice = "$name could not be deleted (${e.message}). Nothing changed." }
+            return@onIo
+        }
+        val order = stores.keys.sorted()
+        val at = order.indexOf(n)
+        stores.remove(n)
+        if (active == n) active = order.getOrNull(at - 1) ?: order[at + 1]
+        action = ScrapAction.Deleted(n, s, "$name deleted")
+        publish()
+    }
+
+    /**
+     * Joins scrap [from] into scrap [into]: every item of [from] is copied into [into] (one
+     * change in its log), then [from] is marked deleted, joined into [into], and [into] shows.
+     * A crash between the two leaves both whole, never neither. The next Undo takes it all back.
+     */
+    fun joinScrap(from: Int, into: Int) = onIo {
+        val a = stores[from] ?: return@onIo
+        val b = stores[into] ?: return@onIo
+        if (from == into) return@onIo
+        if (!allSaved(a, "joined") || !allSaved(b, "joined")) return@onIo
+        val fromName = index.name(view, from)
+        val intoName = index.name(view, into)
+        val ops = Scraps.joinOps(a.all, b::newId)
+        val added = ops.map { (it as SketchOp.Add).item.id }
+        try {
+            if (ops.isNotEmpty()) {
+                b.commit(ops, undoable = false)?.let { e ->
+                    takeOut(b, added)
+                    throw java.io.IOException(e.message)
+                }
+            }
+            if (a.hasFiles) {
+                try { index.withDeleted(view, from, true, into).also { it.save(folder); index = it } } catch (e: Exception) {
+                    takeOut(b, added)
+                    throw e
+                }
+            }
+            snapshotIfDue(b)
+        } catch (e: Exception) {
+            onMain { notice = "$fromName could not be joined into $intoName (${e.message}). Both are as they were." }
+            publish()
+            return@onIo
+        }
+        stores.remove(from)
+        active = into
+        action = ScrapAction.Joined(from, a, into, added, "$fromName joined into $intoName")
+        publish()
+    }
+
+    /** Takes the items [ids] out of [s] again, for a join that is undone or could not finish. */
+    private fun takeOut(s: SketchStore, ids: List<Long>) {
+        val there = ids.filter { s.item(it) != null }
+        if (there.isNotEmpty()) s.commit(there.map { SketchOp.Remove(it) }, undoable = false)
+    }
+
+    /** Takes back the last delete or join. Storage thread only. */
+    private fun undoScrapAction() {
+        val act = action ?: return
+        action = null
+        try {
+            when (act) {
+                is ScrapAction.Deleted -> {
+                    if (act.store.hasFiles) index.withDeleted(view, act.n, false).also { it.save(folder); index = it }
+                    stores[act.n] = act.store
+                    active = act.n
+                }
+                is ScrapAction.Joined -> {
+                    // The joined scrap comes back first, so a crash here leaves both, never neither.
+                    if (act.store.hasFiles) index.withDeleted(view, act.from, false).also { it.save(folder); index = it }
+                    stores[act.from] = act.store
+                    stores[act.into]?.let { takeOut(it, act.added); snapshotIfDue(it) }
+                    active = act.from
+                }
+            }
+        } catch (e: Exception) {
+            action = act
+            onMain { notice = "Undo could not be saved (${e.message}). Nothing changed." }
+        }
+        publish()
+    }
+
+    /**
+     * Brings back deleted scrap [n] from its files, and shows it. A scrap that was joined into
+     * another comes back as its own scrap again; the copy in the other scrap stays.
+     */
+    fun restoreScrap(n: Int) = onIo {
+        if (n in stores || !index.isDeleted(view, n)) return@onIo
+        try {
+            val s = SketchStore.open(folder, view, scrap = n)
+            index.withDeleted(view, n, false).also { it.save(folder); index = it }
+            stores[n] = s
+            active = n
+            action = null
+            for (x in s.warnings) onMain { warnings = warnings + "${index.name(view, n)}: $x" }
+        } catch (e: Exception) {
+            onMain { notice = "${index.name(view, n)} could not be brought back (${e.message}). Its files were not changed." }
+        }
+        publish()
+    }
 
     private fun snapshotIfDue(s: SketchStore) {
         if (s.snapshotDue) s.snapshot(renderer, centreline, titleOf(s))
@@ -386,3 +587,6 @@ class SketchSession(
         io.shutdown()
     }
 }
+
+/** A deleted scrap that can be brought back; [joinedInto] names the scrap it was joined into, if it was. */
+data class DeletedScrap(val number: Int, val name: String, val joinedInto: String?)
