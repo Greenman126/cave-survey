@@ -120,31 +120,4 @@ class ArchiveTest {
         waitFor { model.allStats.isNotEmpty() }
         assertEquals(listOf("Upper Series"), model.allStats.map { it.name })
     }
-
-    /** Pictures: the list with the archived ones shown, and the two dialogs. */
-    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
-    fun archivePictures() {
-        val lib = freshLibrary()
-        lib.create(SurveyInfo("Upper Series lower extension", LocalDate.parse("2026-12-21")))
-        lib.create(SurveyInfo("Upper Passage", LocalDate.parse("2026-12-21")))
-        val a = lib.create(SurveyInfo("Test shots", LocalDate.parse("2026-12-19")))
-        val b = lib.create(SurveyInfo("Friars Hole 1985", LocalDate.parse("2026-12-18")))
-        lib.setArchived(a.folder, true)
-        lib.setArchived(b.folder, true)
-        val model = started()
-        captureRoboImage("build/screenshots/archive-list-phone-411dp.png") {
-            FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { SurveyListScreen(model, startShowArchived = true) } }
-        }
-        val entry = model.surveys.first { !it.archived }
-        for ((ask, name) in listOf(SurveyAsk.ARCHIVE to "archive-ask", SurveyAsk.ARCHIVED to "archived-ask", SurveyAsk.DELETE to "delete-ask")) {
-            val e = if (ask == SurveyAsk.ARCHIVE) entry else model.surveys.first { it.archived }
-            captureRoboImage("build/screenshots/$name-phone-411dp.png") {
-                FieldTheme {
-                    Box(Modifier.fillMaxSize().background(Field.background), contentAlignment = Alignment.Center) {
-                        SurveyAskForm(e, ask, cardOn = true)
-                    }
-                }
-            }
-        }
-    }
 }
