@@ -25,6 +25,16 @@ jobs:
       - name: Build the app
         run: ./gradlew :app:assembleDebug
 
+      - name: Draw the screens at the Tab Active2's size
+        run: ./gradlew :app:testDebugUnitTest
+
+      - name: Keep the screen pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screen-pictures
+          path: app/build/screenshots
+
       - name: Keep the APK
         uses: actions/upload-artifact@v4
         with:

@@ -1,0 +1,76 @@
+package cavesurvey.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import cavesurvey.core.ShotKind
+import cavesurvey.core.SurveyCheck
+import cavesurvey.core.SurveyFolder
+import cavesurvey.core.SurveyInfo
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.nio.file.Files
+import java.time.LocalDate
+
+/**
+ * Draws the main screens on Android 9 (the Tab Active2's last version) at the sizes the
+ * Tab Active2 may report, and saves the pictures under app/build/screenshots. They show the
+ * layout; only a real tablet shows how it feels with gloves.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [28])
+class ScreenPictureTest {
+
+    private fun sampleSurvey(): SurveyFolder {
+        val dir = File(Files.createTempDirectory("pic").toFile(), "Upper-Series")
+        val s = SurveyFolder.create(dir, SurveyInfo("Upper Series", LocalDate.parse("2026-12-21"), team = "Ana, Ben"))
+        s.record(ShotKind.MANUAL, 6.02, 188.7, -3.1, from = "4", to = "5")
+        repeat(3) { s.record(ShotKind.SCAN, 1.2 + it, 90.0 * it, 4.0, from = "5") }
+        s.record(ShotKind.MANUAL, 3.48, 204.0, -21.5, from = "5", to = "6", comment = "pit on left")
+        s.record(ShotKind.MANUAL, 5.11, 12.9, 8.4, from = "6", to = "2", comment = "closes loop to 2")
+        val wrong = s.record(ShotKind.MANUAL, 9.99, 0.0, 0.0, from = "6", to = "7")
+        s.delete((wrong as cavesurvey.core.RecordResult.Saved).shot.id)
+        s.record(ShotKind.MANUAL, 2.95, 247.2, -6.0, from = "6", to = "7")
+        return s
+    }
+
+    private fun shotList(name: String) {
+        val model = AppModel(RuntimeEnvironment.getApplication() as CaveSurveyApp)
+        model.showSurvey(sampleSurvey())
+        captureRoboImage("build/screenshots/$name.png") {
+            FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { ShotListScreen(model) } }
+        }
+    }
+
+    @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
+    fun shotListSideways() = shotList("shot-list-sideways-960dp")
+
+    @Test @Config(qualifiers = "w853dp-h480dp-land-hdpi")
+    fun shotListSidewaysIfDenser() = shotList("shot-list-sideways-853dp")
+
+    @Test @Config(qualifiers = "w600dp-h912dp-port-tvdpi")
+    fun shotListUpright() = shotList("shot-list-upright-600dp")
+
+    @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
+    fun recoveryScreen() {
+        val s = sampleSurvey()
+        val log = File(s.folder, SurveyFolder.LOG)
+        val lines = log.readLines().toMutableList()
+        lines[3] = lines[3].replace("dist=", "dist=8")
+        log.writeText(lines.joinToString("\n", postfix = "\n"))
+        val check: SurveyCheck = SurveyFolder.open(s.folder).check
+        val model = AppModel(RuntimeEnvironment.getApplication() as CaveSurveyApp)
+        val report = RecoveryReport("crash", listOf(check), null, s.folder.parentFile!!)
+        captureRoboImage("build/screenshots/recovery-sideways-960dp.png") {
+            FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { RecoveryScreen(report, model) } }
+        }
+    }
+}

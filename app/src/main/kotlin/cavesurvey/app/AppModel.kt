@@ -123,6 +123,9 @@ class AppModel(private val app: CaveSurveyApp) {
         }
     }
 
+    /** Shows an already opened survey. Used by the screen picture tests. */
+    fun showSurvey(s: SurveyFolder) = openLoaded(s)
+
     private fun openLoaded(s: SurveyFolder) {
         survey = s
         revision++
