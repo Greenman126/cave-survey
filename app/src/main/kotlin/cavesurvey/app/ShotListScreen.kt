@@ -123,7 +123,8 @@ private fun Header(name: String, shots: List<Shot>, pending: Int, onBack: () -> 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Dot(if (pending == 0) Field.good else Field.accent)
                 Spacer(Modifier.size(8.dp))
-                val legs = shots.count { it.isLeg && !it.deleted }
+                // A BRIC4 leg is three shots between the same stations; count it once.
+                val legs = shots.filter { it.isLeg && !it.deleted }.map { setOf(it.from, it.to) }.distinct().size
                 val splays = shots.count { it.isSplay && !it.deleted }
                 Text(
                     (if (pending == 0) "All saved" else "$pending not saved") + " · ${plural(legs, "leg")} · ${plural(splays, "splay")}",
