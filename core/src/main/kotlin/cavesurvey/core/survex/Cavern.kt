@@ -188,8 +188,13 @@ data class SurvexResult(
                 if (!label.startsWith(prefix)) return null
                 return svx.stationNames[label.substring(prefix.length)]
             }
+            // Cavern names stations as "Block.name"; show them as typed in the app.
+            val labelPattern = Regex(Regex.escape(prefix) + "([A-Za-z0-9_\\-]+)")
+            fun plain(text: String) = labelPattern.replace(text) { mr ->
+                svx.stationNames[mr.groupValues[1]] ?: mr.groupValues[1]
+            }
             val messages = CavernReport.messages(log, Cavern.SVX).map { m ->
-                SurvexMessage(m.level, m.text, m.line, m.line?.let { svx.shotLines[it] })
+                SurvexMessage(m.level, plain(m.text), m.line, m.line?.let { svx.shotLines[it] })
             }
             val stations = LinkedHashMap<String, Img3d.Point>()
             var fixed: String? = null
@@ -204,7 +209,10 @@ data class SurvexResult(
             val loops = traverses.map { t ->
                 LoopClosure(t.stations.map { appName(it) ?: it.removePrefix(prefix) }, t.length, t.legs, t.moved, t.percent, t.e)
             }
-            val summary = log.lines().map { it.trim() }.filter { l -> summaryStarts.any { l.startsWith(it) } }
+            // Cavern gives each range twice, with and without splay ends; keep the stations-only one.
+            val summary = log.lines().map { it.trim() }
+                .filter { l -> summaryStarts.any { l.startsWith(it) } && "anonymous station" !in l }
+                .map { plain(it) }
             val problem = when {
                 timedOut -> "Survex took too long and was stopped."
                 img == null && exit == 0 -> "Survex finished but its results could not be read."

@@ -116,6 +116,7 @@ class CavernTest {
         val e = r.errors.firstOrNull()
         assertNotNull(e, r.log)
         assertEquals(shots[1].id, e.shotId, r.log)
+        assertTrue("(\"2\")" in e.text, "station shown as typed: ${e.text}")
         assertNull(r.problem, "errors are reported as messages, not as a failure to run")
         val layout = CavernLayout(r).layout(info, shots)
         assertTrue(layout.method.startsWith(SimpleTraverse.METHOD), layout.method)
