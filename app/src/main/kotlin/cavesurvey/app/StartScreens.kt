@@ -178,17 +178,19 @@ fun SurveyListScreen(
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
         androidx.compose.foundation.layout.BoxWithConstraints {
-            val narrow = maxWidth < 560.dp
+            val narrow = maxWidth < 600.dp
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Surveys", style = MaterialTheme.typography.titleLarge, color = Field.text, modifier = Modifier.weight(1f))
+                    ToolButton("Stats", { model.openAllStats() })
+                    Spacer(Modifier.size(8.dp))
                     // The screen stays upright unless this is on; it shows an amber edge when on.
                     ToolButton("Allow sideways", { onSideways(!sideways) }, on = sideways, solid = false)
                     Spacer(Modifier.size(8.dp))
                     if (!narrow) { importButton(); Spacer(Modifier.size(8.dp)) }
                     BigButton("New survey", { creating = true }, primary = true)
                 }
-                // On a phone there is no room for a third button beside the title.
+                // On a phone there is no room for another button beside the title.
                 if (narrow) Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End) { importButton() }
             }
         }

@@ -179,5 +179,13 @@ fun AppRoot(
             BackHandler { model.closeSketch() }
             SketchScreen(model)
         }
+        Screen.SurveyStats -> {
+            BackHandler { model.closeStats() }
+            SurveyStatsScreen(model)
+        }
+        Screen.AllStats -> {
+            BackHandler { model.closeStats() }
+            AllStatsScreen(model)
+        }
     }
 }
