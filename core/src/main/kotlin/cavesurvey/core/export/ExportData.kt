@@ -171,17 +171,27 @@ class ExportData(
      * it points within 45° of that direction, and gives the distance along it (a splay to a flat
      * wall gives the same answer whatever its angle). The splay nearest the direction decides;
      * when three or more point within 20° of it, their middle value does, so one splay into a
-     * hole or onto a boulder doesn't throw it off. Splays pointing along the passage count for
-     * no side. Without legs there is no left or right, only up and down.
+     * hole or onto a boulder doesn't throw it off. Splays pointing along the passage, or within
+     * 15° of any leg (down a side branch or a pitch), count for no side. A side with no splay
+     * that fits stays blank. Without legs there is no left or right, only up and down.
      */
     private fun estimateAt(station: String, facing: Double?): Lrud {
         val sp = splays[station].orEmpty()
         if (sp.isEmpty()) return Lrud.NONE
-        // East, north, up for each splay.
-        val vecs = sp.filter { it.distance > 0 }.map { s ->
-            val a = rad(s.azimuth); val c = rad(s.clino)
-            doubleArrayOf(sin(a) * cos(c), cos(a) * cos(c), sin(c), s.distance)
+        fun unit(az: Double, inc: Double) = rad(az).let { a -> rad(inc).let { c -> doubleArrayOf(sin(a) * cos(c), cos(a) * cos(c), sin(c)) } }
+        // Each leg at the station, pointing away from it.
+        val legDirs = legs.mapNotNull { leg ->
+            when (station) {
+                leg.from -> unit(leg.fore.azimuth, leg.fore.clino)
+                leg.to -> unit(leg.fore.azimuth, leg.fore.clino).map { -it }.toDoubleArray()
+                else -> null
+            }
         }
+        val alongLeg = cos(Math.toRadians(15.0))
+        // East, north, up and length for each splay. A splay within 15° of a leg points down a
+        // passage (a side branch, the pitch below) rather than at a wall, so it counts for no side.
+        val vecs = sp.filter { it.distance > 0 }.map { s -> unit(s.azimuth, s.clino) + s.distance }
+            .filter { v -> legDirs.none { d -> v[0] * d[0] + v[1] * d[1] + v[2] * d[2] >= alongLeg } }
         fun side(ax: Double, ay: Double, az: Double): Double? {
             val cone = cos(Math.toRadians(45.0))
             val near = cos(Math.toRadians(20.0))

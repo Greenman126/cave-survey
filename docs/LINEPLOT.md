@@ -59,8 +59,10 @@ first) and the leg out (the one that goes on most nearly straight); a station wi
 that leg. Left and right are level and square to that, up and down are vertical. A splay counts
 for a side when it points within 45° of it, and gives its distance along that side, so splays to
 a flat wall agree whatever their angle. The splay nearest square decides; when three or more lie
-within 20°, their middle value does, so one splay into a side passage or onto a boulder doesn't
-throw it off.
+within 20°, their middle value does, so one splay into a hole or onto a boulder doesn't throw it
+off. A splay within 15° of any leg at the station points down a passage (a side branch, the pitch
+below) rather than at a wall, so it counts for no side. Legs steeper than 75° don't decide which
+way the passage runs. A side with no splay that fits stays blank.
 
 The survey sheet, Walls and Compass use the same sizes: typed sides as typed, the rest as
 estimated. Walls gets each station's size on its own line with the way the passage faces there.

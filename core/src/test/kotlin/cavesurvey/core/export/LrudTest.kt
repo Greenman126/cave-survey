@@ -120,6 +120,51 @@ class LrudTest {
     }
 
     @Test
+    fun atAJunctionTheMainPassageGoesOnAndTheSideBranchIsNotAWall() {
+        val s = survey()
+        s.record(ShotKind.MANUAL, 20.0, 0.0, 0.0, from = "A1", to = "A2")
+        s.record(ShotKind.MANUAL, 20.0, 10.0, 0.0, from = "A2", to = "A3")
+        // A side branch east, surveyed later.
+        s.record(ShotKind.MANUAL, 12.0, 92.0, 3.0, from = "A2", to = "B1")
+        s.splay("A2", 3.0, 275.0, 0.0)
+        // Down the side branch: not a wall.
+        s.splay("A2", 14.0, 92.0, 2.0)
+        // The corner beside the branch.
+        s.splay("A2", 2.8, 130.0, 0.0)
+        val data = ExportData(s.info, s.shots)
+        // Along the main passage, between the legs in and out.
+        assertEquals(5.0, data.facing.getValue("A2"), 0.01)
+        val l = data.estimated.getValue("A2")
+        assertEquals(3.0, l.left!!, 0.01)
+        assertEquals(2.8 * cos(Math.toRadians(35.0)), l.right!!, 0.01)
+    }
+
+    @Test
+    fun atAPitchHeadTheDropIsNotTheFloorAndAtItsFootTheWayOnLeads() {
+        val s = survey()
+        s.record(ShotKind.MANUAL, 15.0, 0.0, -2.0, from = "A1", to = "A2")
+        // A pitch, nearly straight down.
+        s.record(ShotKind.MANUAL, 30.0, 40.0, -86.0, from = "A2", to = "A3")
+        s.record(ShotKind.MANUAL, 18.0, 200.0, -4.0, from = "A3", to = "A4")
+        s.splay("A2", 30.5, 45.0, -88.0) // down the pitch
+        s.splay("A2", 6.0, 0.0, 80.0)
+        s.splay("A3", 9.0, 0.0, 85.0) // up the pitch, beside the rope
+        s.splay("A3", 1.0, 200.0, -88.0)
+        s.splay("A3", 2.0, 110.0, 0.0)
+        val data = ExportData(s.info, s.shots)
+        // The steep leg doesn't decide which way the passage runs.
+        assertEquals(0.0, data.facing.getValue("A2"), 0.01)
+        assertEquals(200.0, data.facing.getValue("A3"), 0.01)
+        val top = data.estimated.getValue("A2")
+        assertNull(top.down)
+        assertEquals(6.0 * sin(Math.toRadians(80.0)), top.up!!, 0.01)
+        val foot = data.estimated.getValue("A3")
+        assertEquals(1.0 * sin(Math.toRadians(88.0)), foot.down!!, 0.01)
+        assertEquals(2.0, foot.left!!, 0.01)
+        assertNull(foot.right)
+    }
+
+    @Test
     fun wallsAndCompassCarryTheLrudOfEveryStationIncludingTheLast() {
         val s = survey()
         s.record(ShotKind.MANUAL, 20.0, 0.0, 0.0, from = "A1", to = "A2")
