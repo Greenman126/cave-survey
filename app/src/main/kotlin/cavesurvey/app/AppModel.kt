@@ -87,7 +87,7 @@ class AppModel(private val app: CaveSurveyApp) {
                 val bad = checks.filter { !it.isClean }
                 screen = if (crash != null || bad.isNotEmpty() || unreadable > 0) {
                     Screen.Recovery(RecoveryReport(crash, checks,
-                        if (unreadable > 0) "$unreadable survey folder(s) could not be opened" else null, root))
+                        if (unreadable > 0) "${plural(unreadable, "survey folder")} could not be opened" else null, root))
                 } else Screen.Surveys
             }
         }
@@ -101,7 +101,7 @@ class AppModel(private val app: CaveSurveyApp) {
 
     fun backupAll(done: (String) -> Unit) = background {
         val made = library.list().map { SurveyBackup.zip(it.folder).name }
-        onMain { done("Made ${made.size} backup zip(s) in each survey's backups folder.") }
+        onMain { done("Made ${plural(made.size, "backup zip")}, one in each survey's backups folder.") }
     }
 
     private fun refreshList() = background {
@@ -160,7 +160,7 @@ class AppModel(private val app: CaveSurveyApp) {
         background {
             val left = s.retryPending()
             onMain {
-                notice = if (left == 0) "Everything is saved." else "$left change(s) still not saved."
+                notice = if (left == 0) "Everything is saved." else "${plural(left, "change")} still not saved."
                 revision++
             }
         }

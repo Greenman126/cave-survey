@@ -62,13 +62,13 @@ fun ShotListScreen(model: AppModel) {
             }
             if (pending > 0) {
                 Row(Modifier.padding(horizontal = 16.dp)) {
-                    Notice("$pending change(s) are on screen but not saved yet. Free some space, then tap Retry.")
+                    Notice("${plural(pending, "change")} on screen not saved yet. Free some space, then tap Retry saving.")
                 }
                 BigButton("Retry saving", { model.retry() }, modifier = Modifier.padding(horizontal = 16.dp), primary = true)
             }
             if (wide) {
                 Row(Modifier.fillMaxSize()) {
-                    ShotTable(shots, Modifier.weight(1f).fillMaxHeight()) { editing = it }
+                    ShotTable(shots, Modifier.weight(1f).fillMaxHeight(), wide = true) { editing = it }
                     Column(
                         Modifier.width(320.dp).fillMaxHeight().background(Field.panel)
                             .verticalScroll(rememberScrollState()).padding(20.dp),
@@ -78,7 +78,7 @@ fun ShotListScreen(model: AppModel) {
                     }
                 }
             } else {
-                ShotTable(shots, Modifier.weight(1f).fillMaxWidth()) { editing = it }
+                ShotTable(shots, Modifier.weight(1f).fillMaxWidth(), wide = false) { editing = it }
                 Column(Modifier.fillMaxWidth().background(Field.panel).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Controls(next, onByHand = { adding = true }, compact = true)
@@ -127,9 +127,11 @@ private fun Header(name: String, shots: List<Shot>, pending: Int, onBack: () -> 
 }
 
 private val columns = listOf(0.9f, 0.9f, 1.1f, 1.1f, 1.0f)
+/** Sideways there is room for notes beside the numbers, which keeps rows short. */
+private const val NOTE_WEIGHT = 2.6f
 
 @Composable
-private fun ShotTable(shots: List<Shot>, modifier: Modifier, onTap: (Shot) -> Unit) {
+private fun ShotTable(shots: List<Shot>, modifier: Modifier, wide: Boolean, onTap: (Shot) -> Unit) {
     val state = rememberLazyListState()
     LaunchedEffect(shots.size) { if (shots.isNotEmpty()) state.scrollToItem(shots.size - 1) }
     Column(modifier) {
@@ -138,26 +140,37 @@ private fun ShotTable(shots: List<Shot>, modifier: Modifier, onTap: (Shot) -> Un
                 Text(h, Modifier.weight(columns[i]), style = MaterialTheme.typography.labelMedium, color = Field.muted,
                     textAlign = if (i >= 2) TextAlign.End else TextAlign.Start)
             }
+            if (wide) Text("NOTE", Modifier.weight(NOTE_WEIGHT).padding(start = 24.dp),
+                style = MaterialTheme.typography.labelMedium, color = Field.muted)
         }
         if (shots.isEmpty()) {
             Text("No shots yet. Tap By hand to type one in.", Modifier.padding(20.dp),
                 style = MaterialTheme.typography.bodyLarge, color = Field.muted)
         }
         LazyColumn(Modifier.fillMaxSize(), state = state) {
-            items(shots, key = { it.id }) { s -> ShotRow(s) { onTap(s) } }
+            items(shots, key = { it.id }) { s -> ShotRow(s, wide) { onTap(s) } }
         }
     }
 }
 
 @Composable
-private fun ShotRow(s: Shot, onTap: () -> Unit) {
+private fun ShotRow(s: Shot, wide: Boolean, onTap: () -> Unit) {
     val dim = s.deleted || ShotFlag.EXCLUDED in s.flags
-    val color = if (dim) Field.muted else Field.text
+    val color = if (dim || s.isSplay) Field.muted else Field.text
     val deco = if (s.deleted) TextDecoration.LineThrough else TextDecoration.None
+    val note = buildList {
+        if (s.unsaved) add("not saved yet")
+        if (s.deleted) add("deleted, tap to restore")
+        if (ShotFlag.DUPLICATE in s.flags) add("duplicate")
+        if (ShotFlag.SURFACE in s.flags) add("surface")
+        if (ShotFlag.EXCLUDED in s.flags) add("excluded")
+        s.comment?.let { add(it) }
+    }.joinToString(" · ")
+    val noteColor = if (s.unsaved) Field.accent else Field.muted
     Column(Modifier.fillMaxWidth().clickable(onClick = onTap)) {
         HorizontalDivider(color = Field.line)
         Row(
-            Modifier.fillMaxWidth().heightIn(min = Field.row).padding(horizontal = 20.dp),
+            Modifier.fillMaxWidth().heightIn(min = if (s.isSplay) Field.splayRow else Field.row).padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val values = listOf(s.from ?: "?", if (s.isSplay) "–" else s.to ?: "?",
@@ -169,19 +182,12 @@ private fun ShotRow(s: Shot, onTap: () -> Unit) {
                         textDecoration = deco),
                     textAlign = if (i >= 2) TextAlign.End else TextAlign.Start)
             }
+            if (wide) Text(note, Modifier.weight(NOTE_WEIGHT).padding(start = 24.dp), color = noteColor,
+                style = MaterialTheme.typography.bodySmall, maxLines = 2)
         }
-        val note = buildList {
-            if (s.unsaved) add("not saved yet")
-            if (s.deleted) add("deleted, tap to restore")
-            if (s.isSplay) add("splay")
-            if (ShotFlag.DUPLICATE in s.flags) add("duplicate")
-            if (ShotFlag.SURFACE in s.flags) add("surface")
-            if (ShotFlag.EXCLUDED in s.flags) add("excluded")
-            s.comment?.let { add(it) }
-        }.joinToString(" · ")
-        if (note.isNotEmpty()) {
+        if (!wide && note.isNotEmpty()) {
             Text(note, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp),
-                style = MaterialTheme.typography.bodySmall, color = if (s.unsaved) Field.accent else Field.muted)
+                style = MaterialTheme.typography.bodySmall, color = noteColor)
         }
     }
 }

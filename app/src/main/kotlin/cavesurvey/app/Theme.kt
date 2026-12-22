@@ -43,7 +43,12 @@ object Field {
     /** Smallest height for anything tapped. Material's minimum is 48 dp; gloves need more. */
     val touch = 64.dp
     val row = 60.dp
+    /** Splays come in bunches and are tapped less, so their rows are a little shorter. */
+    val splayRow = 52.dp
 }
+
+/** "1 survey", "3 surveys". */
+fun plural(n: Int, one: String, many: String = one + "s") = "$n ${if (n == 1) one else many}"
 
 private val typography = Typography(
     bodyLarge = TextStyle(fontSize = 20.sp),
@@ -89,8 +94,8 @@ fun BigButton(
         colors = ButtonDefaults.buttonColors(
             containerColor = when { primary -> Field.accent; danger -> Field.danger; else -> Field.surface },
             contentColor = when { primary -> Field.onAccent; danger -> Color.White; else -> Field.text },
-            disabledContainerColor = Field.surface.copy(alpha = 0.5f),
-            disabledContentColor = Field.muted.copy(alpha = 0.7f),
+            disabledContainerColor = Field.surface,
+            disabledContentColor = Field.muted.copy(alpha = 0.6f),
         ),
     ) {
         Text(label, style = MaterialTheme.typography.labelLarge)

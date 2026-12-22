@@ -67,7 +67,7 @@ fun RecoveryScreen(report: RecoveryReport, model: AppModel) {
         )
         Spacer(Modifier.size(8.dp))
         Text(
-            "${report.checks.size} survey(s) and $totalShots reading(s) were read from ${report.root.path}.",
+            "${plural(report.checks.size, "survey")} and ${plural(totalShots, "reading")} were read from ${report.root.path}.",
             style = MaterialTheme.typography.bodyLarge, color = Field.muted,
         )
         Spacer(Modifier.size(20.dp))
@@ -85,7 +85,7 @@ fun RecoveryScreen(report: RecoveryReport, model: AppModel) {
                     Spacer(Modifier.size(10.dp))
                     Text(c.folder.name, style = MaterialTheme.typography.titleMedium, color = Field.text)
                 }
-                Text("${c.shotsRead} readings intact", style = MaterialTheme.typography.bodyMedium, color = Field.muted)
+                Text("${plural(c.shotsRead, "reading")} intact", style = MaterialTheme.typography.bodyMedium, color = Field.muted)
                 for (p in c.problems) {
                     Text("• $p", style = MaterialTheme.typography.bodyMedium, color = Field.warnText)
                 }
