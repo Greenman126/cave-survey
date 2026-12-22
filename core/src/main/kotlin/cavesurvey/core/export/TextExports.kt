@@ -102,8 +102,10 @@ object WallsExport {
         val out = StringBuilder()
         fun head(t: String) { out.append(t).append("\r\n") }
         head("; " + clean(info.name))
+        if (info.cave.isNotBlank()) head("; Cave: " + clean(info.cave.trim()))
         head("; Written by Cave Survey $appVersion from the survey's shots.")
         if (info.team.isNotBlank()) head("; Team: " + clean(info.team))
+        if (info.sketcher.isNotBlank()) head("; Sketcher: " + clean(info.sketcher.trim()))
         if (info.instrument.isNotBlank()) head("; Instrument: " + clean(info.instrument))
         if (info.comment.isNotBlank()) head("; " + clean(info.comment))
         head("; Legs shot more than once are averaged. LRUD is worked out from the splays.")
@@ -145,10 +147,12 @@ object CompassExport {
         fun ft(v: Double) = if (feet) v else v / Lengths.METRES_PER_FOOT
         val sb = StringBuilder()
         fun line(t: String) { sb.append(t).append("\r\n") }
-        line(ascii(info.name).take(80))
+        // The first line of a Compass survey is the cave's name.
+        line(ascii(info.cave.trim().ifEmpty { info.name }).take(80))
         line("SURVEY NAME: " + surveyName(info.name))
         val d = info.date
-        val comment = listOf(info.comment, "Cave Survey $appVersion").filter { it.isNotBlank() }.joinToString(" - ")
+        val comment = listOf(info.sketcher.trim().takeIf { it.isNotEmpty() }?.let { "Sketcher: $it" } ?: "",
+            info.comment, "Cave Survey $appVersion").filter { it.isNotBlank() }.joinToString(" - ")
         line("SURVEY DATE: ${d.monthValue} ${d.dayOfMonth} ${d.year}  COMMENT:" + ascii(comment).take(80))
         line("SURVEY TEAM:")
         line(ascii(info.team).take(100))

@@ -183,7 +183,8 @@ object SketchPdf {
         p.text(left, y, "${info.name} — $view", 12.0, Pdf.Font.BOLD)
         p.text(right, y, listOf(where, "page $page of $pages").filter { it.isNotEmpty() }.joinToString(" · "), 9.0, colour = SOFT, align = Pdf.Align.RIGHT)
         p.text(left, y + 14, scaleText, 9.0, colour = SOFT)
-        p.text(left, y + 26, "${info.date} · Cave Survey $appVersion · print at actual size (100%), not fit to page", 7.0, colour = SOFT)
+        p.text(left, y + 26, (info.caveAndSketcher() + listOf("${info.date}", "Cave Survey $appVersion",
+            "print at actual size (100%), not fit to page")).joinToString(" · "), 7.0, colour = SOFT)
 
         // Scale bar, right-aligned under the page number.
         val bar = SketchScale.bar(ptPerM, d.lengthUnit, 150.0)
