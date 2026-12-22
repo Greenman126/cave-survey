@@ -290,6 +290,8 @@ class AppModel(
                     break
                 }
             }
+            // Imported surveys go to the SD card backup straight away, like any other change.
+            for (f in made) card.syncNow(f)
             val opened = if (made.size == 1 && error == null) runCatching { library.open(made[0]) }.getOrNull() else null
             val entries = library.list()
             onMain {
