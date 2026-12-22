@@ -143,6 +143,6 @@ object SketchIcons {
         moveTo(9f, 13f); lineTo(16f, 13f); moveTo(9f, 17f); lineTo(16f, 17f)
     })
 
-    /** More choices below: a small arrow down. */
-    val more = icon("more", { moveTo(6f, 9f); lineTo(12f, 15f); lineTo(18f, 9f) })
+    /** More choices, in a panel that opens above the bar: a small arrow up. */
+    val more = icon("more", { moveTo(6f, 15f); lineTo(12f, 9f); lineTo(18f, 15f) })
 }
