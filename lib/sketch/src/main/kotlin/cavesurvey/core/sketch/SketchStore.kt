@@ -48,6 +48,7 @@ class SketchStore private constructor(
         fun open(surveyFolder: File, view: SketchView, clock: Clock = Clock.systemUTC(), scrap: Int = 1): SketchStore =
             SketchStore(surveyFolder, view, clock, scrap).also { it.load(readOnly = false) }
 
+        private val REMOVE_ID = Regex("\\bid=(\\d+)")
         private val SCRAP_FILE = Regex("""^(plan|profile|projected)-(\d{1,6})\.(svg|log)$""")
 
         /**
@@ -181,7 +182,7 @@ class SketchStore private constructor(
         val op = when (word) {
             "add" -> SketchOp.Add(ItemCodec.decode(rest))
             "replace" -> SketchOp.Replace(ItemCodec.decode(rest))
-            "remove" -> SketchOp.Remove(Regex("\\bid=(\\d+)").find(rest)?.groupValues?.get(1)?.toLong() ?: throw FormatException("no id"))
+            "remove" -> SketchOp.Remove(REMOVE_ID.find(rest)?.groupValues?.get(1)?.toLong() ?: throw FormatException("no id"))
             else -> throw FormatException("unknown entry $word")
         }
         return seq to op

@@ -152,6 +152,41 @@ fun cubicAt(p0: P2, c1: P2, c2: P2, p3: P2, t: Double): P2 {
     return P2(a * p0.x + b * c1.x + c * c2.x + d * p3.x, a * p0.y + b * c1.y + c * c2.y + d * p3.y)
 }
 
+/**
+ * The distance from [p] to the path, measured on the same polyline [Path2.flatten] gives for
+ * [tolerance] (closed contours include their closing piece), without building that polyline.
+ * Hit tests call this for every item under a finger, so it avoids making lists.
+ */
+fun Path2.distanceTo(p: P2, tolerance: Double = 0.002): Double {
+    var best = Double.POSITIVE_INFINITY
+    var count = 0
+    var first = P2.ZERO
+    var prev = P2.ZERO
+    var last = P2.ZERO
+    var start = P2.ZERO
+    fun add(q: P2) {
+        if (count == 0) first = q else best = min(best, segmentDistance(p, prev, q).first)
+        prev = q
+        count++
+    }
+    fun flush(closed: Boolean) {
+        if (closed && count >= 2) best = min(best, segmentDistance(p, prev, first).first)
+        count = 0
+    }
+    for (s in segs) when (s) {
+        is Seg.MoveTo -> { flush(false); add(s.p); last = s.p; start = s.p }
+        is Seg.LineTo -> { if (count == 0) add(last); add(s.p); last = s.p }
+        is Seg.CubicTo -> {
+            if (count == 0) add(last)
+            val n = cubicSteps(last, s.c1, s.c2, s.p, tolerance)
+            for (i in 1..n) add(cubicAt(last, s.c1, s.c2, s.p, i.toDouble() / n))
+            last = s.p
+        }
+        Seg.Close -> { flush(true); last = start }
+    }
+    return best
+}
+
 private fun cubicSteps(p0: P2, c1: P2, c2: P2, p3: P2, tol: Double): Int {
     val len = p0.distance(c1) + c1.distance(c2) + c2.distance(p3)
     return (sqrt(len / max(tol, 1e-6)) * 1.2).toInt().coerceIn(2, 64)

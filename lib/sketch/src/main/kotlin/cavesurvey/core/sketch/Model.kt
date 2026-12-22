@@ -1,6 +1,7 @@
 package cavesurvey.core.sketch
 
 import cavesurvey.core.FormatException
+import cavesurvey.core.fastDoubleOrNull
 import cavesurvey.core.LineCodec
 import kotlin.math.abs
 import kotlin.math.round
@@ -142,7 +143,7 @@ object ItemCodec {
         put("sym", item.symbol)
         put("w", num(item.ink.weight, 3))
         if (item.ink.opacity != 1.0) put("op", num(item.ink.opacity, 3))
-        item.ink.color?.let { put("col", "%06x".format(it and 0xffffff)) }
+        item.ink.color?.let { put("col", LineCodec.hex((it and 0xffffff).toLong(), 6)) }
         if (item.review) put("review", "1")
         when (item) {
             is LineItem -> {
@@ -172,22 +173,22 @@ object ItemCodec {
             m[w.substring(0, eq)] = LineCodec.decodeValue(w.substring(eq + 1))
         }
         fun need(k: String) = m[k] ?: throw FormatException("missing $k")
-        fun dbl(k: String) = need(k).toDoubleOrNull() ?: throw FormatException("bad $k")
+        fun dbl(k: String) = need(k).fastDoubleOrNull() ?: throw FormatException("bad $k")
         val id = need("id").toLongOrNull() ?: throw FormatException("bad id")
         val sym = need("sym")
         val ink = Ink(
             weight = dbl("w"),
-            opacity = m["op"]?.toDoubleOrNull() ?: 1.0,
+            opacity = m["op"]?.fastDoubleOrNull() ?: 1.0,
             color = m["col"]?.let { (it.toLongOrNull(16) ?: throw FormatException("bad col")).toInt() or (0xff shl 24) },
         )
         val review = m["review"] == "1"
         val pts = parseNodes(need("pts"))
         return when (SymbolKind.of(need("kind"))) {
             SymbolKind.LINE -> LineItem(id, sym, ink, pts, m["rev"] == "1", m["closed"] == "1",
-                m["peak"]?.toDoubleOrNull(), review).also { if (pts.size < 2) throw FormatException("line with ${pts.size} points") }
+                m["peak"]?.fastDoubleOrNull(), review).also { if (pts.size < 2) throw FormatException("line with ${pts.size} points") }
             SymbolKind.AREA -> AreaItem(id, sym, ink, pts, review).also { if (pts.size < 3) throw FormatException("area with ${pts.size} points") }
             SymbolKind.POINT -> PointItem(id, sym, ink, pts.firstOrNull() ?: throw FormatException("point with no place"),
-                m["ang"]?.toDoubleOrNull() ?: 0.0, m["sc"]?.toDoubleOrNull() ?: 1.0, m["txt"], review, m["la"]?.toDoubleOrNull())
+                m["ang"]?.fastDoubleOrNull() ?: 0.0, m["sc"]?.fastDoubleOrNull() ?: 1.0, m["txt"], review, m["la"]?.fastDoubleOrNull())
             null -> throw FormatException("unknown kind ${m["kind"]}")
         }
     }
@@ -211,15 +212,15 @@ object ItemCodec {
     private fun parseNodes(s: String): List<Node> = s.split(';').filter { it.isNotEmpty() }.map { part ->
         val at = part.indexOf('@')
         val xy = (if (at >= 0) part.substring(0, at) else part).split(',').map {
-            it.toDoubleOrNull()?.takeIf { v -> v.isFinite() } ?: throw FormatException("bad number $it")
+            it.fastDoubleOrNull()?.takeIf { v -> v.isFinite() } ?: throw FormatException("bad number $it")
         }
         val anchors = if (at < 0) emptyList() else part.substring(at + 1).split('|').filter { it.isNotEmpty() }.map { a ->
             val f = a.split(':')
             if (f.size != 4) throw FormatException("bad anchor $a")
             LegAnchor(f[0].toLongOrNull() ?: throw FormatException("bad anchor $a"),
-                f[1].toDoubleOrNull() ?: throw FormatException("bad anchor $a"),
-                f[2].toDoubleOrNull() ?: throw FormatException("bad anchor $a"),
-                f[3].toDoubleOrNull() ?: throw FormatException("bad anchor $a"))
+                f[1].fastDoubleOrNull() ?: throw FormatException("bad anchor $a"),
+                f[2].fastDoubleOrNull() ?: throw FormatException("bad anchor $a"),
+                f[3].fastDoubleOrNull() ?: throw FormatException("bad anchor $a"))
         }
         when (xy.size) {
             2 -> Node(P2(xy[0], xy[1]), anchors = anchors)

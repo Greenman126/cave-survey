@@ -111,6 +111,22 @@ class SketchDrawing(
     val renderer = SketchRenderer(library, ratio)
     val marks: List<Mark> = items.flatMap { renderer.render(it) }
 
+    /**
+     * A box around each of [marks], in the same order, generous enough for rotated text and
+     * thick lines: a sheet of a tiled PDF draws only the marks whose box reaches it.
+     */
+    val markBoxes: List<Box?> by lazy {
+        marks.map { m ->
+            when (m) {
+                is Mark.Text -> {
+                    val r = kotlin.math.hypot(m.size * m.text.length * 0.35, m.size) * 1.5
+                    Box(m.at.x - r, m.at.y - r, m.at.x + r, m.at.y + r)
+                }
+                else -> SketchSvg.markBounds(m)?.inset(-mm(1.0))
+            }
+        }
+    }
+
     /** Page metres for a length on paper in millimetres. */
     fun mm(paperMm: Double) = paperMm * ratio / 1000.0
 

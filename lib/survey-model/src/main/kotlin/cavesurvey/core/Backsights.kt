@@ -41,6 +41,9 @@ object Backsights {
         val minLength = if (info.lengthUnit == "feet") FIND_MIN_LENGTH_M / 0.3048 else FIND_MIN_LENGTH_M
         // Earlier leg shots by (from, to), as written.
         val legs = LinkedHashMap<Pair<String, String>, MutableList<Shot>>()
+        // The same (from, to) keys by to-station, in the order first seen, so finding the legs
+        // that end where a shot starts doesn't look through every leg (which made this slow on big surveys).
+        val endingAt = HashMap<String, MutableList<Pair<String, String>>>()
         val out = LinkedHashMap<Long, Check>()
         for (s in shots) {
             if (!usable(s)) continue
@@ -52,13 +55,13 @@ object Backsights {
             val check = if (named != null) {
                 offBy(az, inc, mean(named, toDeg), b, a)
             } else {
-                legs.filterKeys { it.second == a }.mapNotNull { (key, list) ->
-                    val fore = mean(list, toDeg)
+                endingAt[a].orEmpty().mapNotNull { key ->
+                    val fore = mean(legs.getValue(key), toDeg)
                     if (!looselyReverses(d, az, inc, fore, minLength)) null else offBy(az, inc, fore, key.first, key.second)
                 }.minByOrNull { abs(it.azimuthOff ?: 0.0) + abs(it.inclinationOff) }
             }
             if (check != null) out[s.id] = check
-            legs.getOrPut(a to b) { ArrayList() } += s
+            legs.getOrPut(a to b) { endingAt.getOrPut(b) { ArrayList() } += (a to b); ArrayList() } += s
         }
         return out
     }

@@ -138,8 +138,8 @@ sealed class LogEntry {
                 f[t.substring(0, eq)] = LineCodec.decodeValue(t.substring(eq + 1))
             }
             fun req(k: String) = f[k] ?: throw FormatException("missing $k")
-            fun dbl(k: String) = req(k).toDoubleOrNull()?.takeIf { it.isFinite() } ?: throw FormatException("bad $k")
-            fun optDbl(k: String) = f[k]?.let { it.toDoubleOrNull() ?: throw FormatException("bad $k") }
+            fun dbl(k: String) = req(k).fastDoubleOrNull()?.takeIf { it.isFinite() } ?: throw FormatException("bad $k")
+            fun optDbl(k: String) = f[k]?.let { it.fastDoubleOrNull() ?: throw FormatException("bad $k") }
             fun target() = req("shot").toLongOrNull() ?: throw FormatException("bad shot")
             return when (tokens[2]) {
                 "reading" -> Reading(
@@ -156,7 +156,7 @@ sealed class LogEntry {
                 "lrud" -> StationLrud(seq, time, req("station").ifEmpty { throw FormatException("bad station") },
                     Lrud.of(LRUD_KEYS.map { k ->
                         f[k]?.takeIf { it.isNotEmpty() }?.let { v ->
-                            v.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 } ?: throw FormatException("bad $k")
+                            v.fastDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 } ?: throw FormatException("bad $k")
                         }
                     }))
                 else -> throw FormatException("unknown entry ${tokens[2]}")

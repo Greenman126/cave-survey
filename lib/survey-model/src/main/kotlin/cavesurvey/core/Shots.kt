@@ -95,9 +95,9 @@ object ShotReducer {
             r = when (k) {
                 "from" -> r.copy(from = v)
                 "to" -> r.copy(to = v)
-                "dist" -> v?.toDoubleOrNull()?.let { r.copy(distance = it) } ?: r
-                "az" -> v?.toDoubleOrNull()?.let { r.copy(azimuth = it) } ?: r
-                "inc" -> v?.toDoubleOrNull()?.let { r.copy(clino = it) } ?: r
+                "dist" -> v?.fastDoubleOrNull()?.let { r.copy(distance = it) } ?: r
+                "az" -> v?.fastDoubleOrNull()?.let { r.copy(azimuth = it) } ?: r
+                "inc" -> v?.fastDoubleOrNull()?.let { r.copy(clino = it) } ?: r
                 "comment" -> r.copy(comment = v)
                 "flags" -> r.copy(flags = try { ShotFlag.parseSet(v ?: "") } catch (_: FormatException) { r.flags })
                 "extend" -> r.copy(extend = v)

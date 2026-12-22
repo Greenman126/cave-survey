@@ -38,9 +38,19 @@ class LegFrames(val frames: List<LegFrame>) {
      */
     fun anchor(p: P2): List<LegAnchor> {
         if (frames.isEmpty()) return emptyList()
-        val near = frames.map { it to segmentDistance(p, it.a, it.b).first }.sortedBy { it.second }
+        // The three nearest legs, the earlier leg first on a tie (as a stable sort would give),
+        // found in one pass rather than by sorting every leg for every point.
+        val near = ArrayList<Pair<LegFrame, Double>>(4)
+        for (f in frames) {
+            val d = segmentDistance(p, f.a, f.b).first
+            if (near.size == 3 && d >= near[2].second) continue
+            var i = near.size
+            while (i > 0 && near[i - 1].second > d) i--
+            near.add(i, f to d)
+            if (near.size > 3) near.removeAt(3)
+        }
         val d1 = near[0].second
-        val chosen = near.take(3).filter { it.second <= 2 * d1 + 0.5 }
+        val chosen = near.filter { it.second <= 2 * d1 + 0.5 }
         val raw = chosen.map { 1.0 / (it.second * it.second + 0.04) }
         val sum = raw.sum()
         return chosen.mapIndexed { i, (f, _) ->

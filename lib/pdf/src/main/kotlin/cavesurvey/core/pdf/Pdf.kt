@@ -3,7 +3,6 @@ package cavesurvey.core.pdf
 import cavesurvey.core.geom.Path2
 import cavesurvey.core.geom.Seg
 import java.io.ByteArrayOutputStream
-import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -166,7 +165,7 @@ class Pdf(val width: Double = 612.0, val height: Double = 792.0) {
         }
         val xref = out.size()
         write("xref\n0 ${offsets.size + 1}\n0000000000 65535 f \n")
-        for (o in offsets) write(String.format(Locale.ROOT, "%010d 00000 n \n", o))
+        for (o in offsets) write(o.toString().padStart(10, '0') + " 00000 n \n")
         write("trailer\n<< /Size ${offsets.size + 1} /Root 1 0 R /Info 5 0 R >>\nstartxref\n$xref\n%%EOF\n")
         return out.toByteArray()
     }
@@ -212,8 +211,6 @@ class Pdf(val width: Double = 612.0, val height: Double = 792.0) {
 
 private object LineCodecFree {
     fun num(v: Double, decimals: Int = 2): String {
-        var s = String.format(Locale.ROOT, "%.${decimals}f", if (v.isFinite()) v else 0.0)
-        if ('.' in s) s = s.trimEnd('0').trimEnd('.')
-        return if (s == "-0") "0" else s
+        return PdfDecimals.trimmed(if (v.isFinite()) v else 0.0, decimals)
     }
 }

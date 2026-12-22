@@ -592,7 +592,7 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
                                     if (editGrab != null && !editGrab.added) ui.editPoint = editGrab.index
                                     else {
                                         val pick = (SketchEditTool.PICK_DP.dp.toPx() / scale).toDouble()
-                                        val hitItem = itemsNow.asReversed().minByOrNull { renderer.distance(it, p) }?.takeIf { renderer.distance(it, p) <= pick }
+                                        val hitItem = renderer.nearest(itemsNow.asReversed(), p, pick)
                                         ui.selected = hitItem?.id
                                         ui.editPoint = hitItem?.let { h -> LineEdit.nearestNode(h, p)?.first } ?: 0
                                     }
@@ -604,8 +604,7 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
                                 if (d != null && moved) session.replace(d, retie = true)
                                 else if (!moved) {
                                     val p = toPage(down.position)
-                                    ui.selected = itemsNow.asReversed().minByOrNull { renderer.distance(it, p) }
-                                        ?.takeIf { renderer.distance(it, p) <= tol }?.id
+                                    ui.selected = renderer.nearest(itemsNow.asReversed(), p, tol)?.id
                                 }
                                 dragged = null
                             }
@@ -829,11 +828,11 @@ private fun grabOf(item: SketchItem, p: P2, tol: Double, renderer: SketchRendere
         val i = nodes.indices.minByOrNull { nodes[it].p.distance(p) }
         if (i != null && nodes[i].p.distance(p) <= tol) return Grab(i)
     }
-    return if (renderer.distance(item, p) <= tol) Grab(null) else null
+    return if (renderer.isWithin(item, p, tol)) Grab(null) else null
 }
 
 private fun eraseHits(items: List<SketchItem>, p: P2, r: Double, renderer: SketchRenderer, into: MutableSet<Long>) {
-    for (it in items) if (it.id !in into && renderer.distance(it, p) <= r) into += it.id
+    for (it in items) if (it.id !in into && renderer.isWithin(it, p, r)) into += it.id
 }
 
 /**

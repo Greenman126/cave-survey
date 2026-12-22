@@ -113,7 +113,7 @@ object SketchSvg {
     fun hex(argb: Int): String {
         val rgb = argb and 0xffffff
         val r = (rgb shr 16) and 0xff; val g = (rgb shr 8) and 0xff; val b = rgb and 0xff
-        return if (r > 0xe8 && g > 0xe8 && b > 0xe8) "#000000" else "#%06x".format(rgb)
+        return if (r > 0xe8 && g > 0xe8 && b > 0xe8) "#000000" else "#" + cavesurvey.core.LineCodec.hex(rgb.toLong(), 6)
     }
 
     /** An SVG opacity attribute for [what] ("fill" or "stroke") when [argb] is see-through; empty when solid. */

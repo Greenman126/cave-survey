@@ -167,7 +167,7 @@ object CompassExport {
             (if (info.angleUnit == "grads") "R" else "D") + "LRUD" + "LADad" + "B" + "F"
         line("DECLINATION: ${fmt(info.declination ?: 0.0, 2)}  FORMAT: $format  CORRECTIONS: 0.00 0.00 0.00")
         line("")
-        line(String.format(java.util.Locale.ROOT, "%12s %12s %8s %8s %8s %8s %8s %8s %8s %8s %8s %s",
+        line(columns(
             "FROM", "TO", "LENGTH", "BEARING", "INC", "LEFT", "UP", "DOWN", "RIGHT", "AZM2", "INC2", "FLAGS COMMENTS"))
         line("")
         val renamedNote = names.renamed.entries.joinToString("; ") { "${it.key} is ${it.value}" }
@@ -190,7 +190,7 @@ object CompassExport {
                 if (first && renamedNote.isNotEmpty()) add("stations renamed: $renamedNote")
             }.joinToString("; ")
             first = false
-            line(String.format(java.util.Locale.ROOT, "%12s %12s %8s %8s %8s %8s %8s %8s %8s %8s %8s",
+            line(columns(
                 names.name(leg.from), names.name(leg.to),
                 fmt(ft(leg.distance), 2), fmt(data.degrees(leg.fore.azimuth), 2), fmt(data.degrees(leg.fore.clino), 2),
                 side(l?.left), side(l?.up), side(l?.down), side(l?.right),
@@ -201,7 +201,7 @@ object CompassExport {
             // The LRUD of a station no leg leaves, on a zero-length shot just after it is reached.
             val end = data.lrud[leg.to]
             if (end != null && leg.to !in leaving && endsDone.add(leg.to)) {
-                line(String.format(java.util.Locale.ROOT, "%12s %12s %8s %8s %8s %8s %8s %8s %8s %8s %8s",
+                line(columns(
                     names.name(leg.to), names.name(leg.to), fmt(0.0, 2), fmt(0.0, 2), fmt(0.0, 2),
                     side(end.left), side(end.up), side(end.down), side(end.right),
                     fmt(NO_BACKSIGHT, 2), fmt(NO_BACKSIGHT, 2)) + " LRUD only")
@@ -216,4 +216,15 @@ object CompassExport {
         ascii(name).map { if (it.code in 33..126) it else '_' }.joinToString("").trim('_').take(12).ifEmpty { "SURVEY" }
 
     private fun ascii(s: String) = s.replace('\r', ' ').replace('\n', ' ').replace('\u000c', ' ')
+}
+
+/**
+ * The Compass data columns: two right-aligned 12-wide station names, nine right-aligned
+ * 8-wide numbers and anything after, one space apart, as `String.format("%12s %12s %8s ... ")`.
+ */
+private fun columns(vararg cells: String): String = buildString {
+    cells.forEachIndexed { i, c ->
+        if (i > 0) append(' ')
+        if (i >= 11) append(c) else append(c.padStart(if (i < 2) 12 else 8))
+    }
 }

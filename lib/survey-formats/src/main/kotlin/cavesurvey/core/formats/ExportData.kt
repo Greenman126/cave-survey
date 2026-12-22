@@ -55,6 +55,9 @@ class ExportData(
     /** Legs in the order their first shot was taken. Excluded shots and legs from a station to itself are left out. */
     val legs: List<Leg>
 
+    /** The legs at each station, in [legs] order, so per-station work doesn't look through every leg. */
+    private val legsAt: Map<String, List<Leg>>
+
     /** Splays (and BRIC4 scan shots) by station, excluded ones left out. */
     val splays: Map<String, List<Shot>>
 
@@ -92,6 +95,9 @@ class ExportData(
                 comment = list.mapNotNull { it.comment?.trim()?.takeIf { c -> c.isNotEmpty() } }.distinct()
                     .joinToString("; ").ifEmpty { null },
             )
+        }
+        legsAt = HashMap<String, MutableList<Leg>>().also { m ->
+            for (leg in legs) { m.getOrPut(leg.from) { ArrayList() } += leg; m.getOrPut(leg.to) { ArrayList() } += leg }
         }
         splays = live.filter { (it.isSplay || it.kind == ShotKind.SCAN) && ShotFlag.EXCLUDED !in it.flags }
             .groupBy { it.from!!.trim() }
@@ -136,7 +142,7 @@ class ExportData(
      */
     private fun facingAt(station: String, order: Map<String, Int>): Double? {
         class Arm(val other: String, val x: Double, val y: Double)
-        fun arms(steepOk: Boolean) = legs.mapNotNull { leg ->
+        fun arms(steepOk: Boolean) = legsAt[station].orEmpty().mapNotNull { leg ->
             val out = leg.from == station
             if (!out && leg.to != station) return@mapNotNull null
             if (!steepOk && abs(degrees(leg.fore.clino)) > 75.0) return@mapNotNull null
@@ -180,7 +186,7 @@ class ExportData(
         if (sp.isEmpty()) return Lrud.NONE
         fun unit(az: Double, inc: Double) = rad(az).let { a -> rad(inc).let { c -> doubleArrayOf(sin(a) * cos(c), cos(a) * cos(c), sin(c)) } }
         // Each leg at the station, pointing away from it.
-        val legDirs = legs.mapNotNull { leg ->
+        val legDirs = legsAt[station].orEmpty().mapNotNull { leg ->
             when (station) {
                 leg.from -> unit(leg.fore.azimuth, leg.fore.clino)
                 leg.to -> unit(leg.fore.azimuth, leg.fore.clino).map { -it }.toDoubleArray()
@@ -243,4 +249,4 @@ internal class StationNamer(private val maxLength: Int, private val allowed: (Ch
 
 /** [value] with [decimals] places, always with a dot, and never "-0.0". */
 fun fmt(value: Double, decimals: Int): String =
-    "%.${decimals}f".format(java.util.Locale.ROOT, value).let { if (it.startsWith("-") && it.trim('-', '0', '.').isEmpty()) it.substring(1) else it }
+    cavesurvey.core.Decimals.fixed(value, decimals).let { if (it.startsWith("-") && it.trim('-', '0', '.').isEmpty()) it.substring(1) else it }

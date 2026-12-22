@@ -49,6 +49,8 @@ fun Project.configureLibrary() {
         // The crash tests start and kill child JVMs; give them room.
         maxHeapSize = "1g"
         systemProperty("crash.rounds", System.getProperty("crash.rounds") ?: "40")
+        systemProperty("bench", System.getProperty("bench") ?: "false")
+        System.getProperty("jfr")?.let { jvmArgs("-XX:StartFlightRecording=filename=$it,settings=profile") }
         testLogging {
             events("passed", "skipped", "failed")
             showStandardStreams = false

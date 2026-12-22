@@ -82,12 +82,22 @@ object SketchPdf {
     }
 
     /** Draws [d] onto [p] with page metres mapped to points by [t] (which scales by [ptPerM]). */
-    private fun drawContent(p: Pdf.Page, d: SketchDrawing, t: Affine, ptPerM: Double, names: Boolean) {
+    /**
+     * Draws [d] onto [p] with page metres mapped to points by [t] (which scales by [ptPerM]).
+     * With [area] (a sheet, in page metres) only what reaches it is drawn: the rest would be
+     * clipped away anyway, and drawing a big sketch onto every one of its sheets made the PDF
+     * slow to write and many times bigger.
+     */
+    private fun drawContent(p: Pdf.Page, d: SketchDrawing, t: Affine, ptPerM: Double, names: Boolean, area: Box? = null) {
+        val near = area?.inset(-d.mm(5.0))
+        fun reaches(a: P2, b: P2) = near == null || crosses(a, b, near)
+        fun reaches(b: Box?) = near == null || (b != null && b.intersects(near))
         fun pt(q: P2) = t.map(q)
         fun line(a: P2, b: P2) = Path2.polyline(listOf(pt(a), pt(b)))
-        for ((a, b) in d.centreline.splays) p.path(line(a, b), stroke = colour(SketchDrawing.SPLAY_COLOUR), width = max(0.1, d.mm(SketchDrawing.SPLAY_MM) * ptPerM))
-        for ((a, b) in d.centreline.legs) p.path(line(a, b), stroke = colour(SketchDrawing.LEG_COLOUR), width = max(0.15, d.mm(SketchDrawing.LEG_MM) * ptPerM))
-        for (m in d.marks) when (m) {
+        for ((a, b) in d.centreline.splays) if (reaches(a, b)) p.path(line(a, b), stroke = colour(SketchDrawing.SPLAY_COLOUR), width = max(0.1, d.mm(SketchDrawing.SPLAY_MM) * ptPerM))
+        for ((a, b) in d.centreline.legs) if (reaches(a, b)) p.path(line(a, b), stroke = colour(SketchDrawing.LEG_COLOUR), width = max(0.15, d.mm(SketchDrawing.LEG_MM) * ptPerM))
+        val boxes = if (near != null) d.markBoxes else null
+        for ((i, m) in d.marks.withIndex()) if (boxes == null || reaches(boxes[i])) when (m) {
             is Mark.Fill -> p.path(m.path.transform(t), fill = colour(m.color), opacity = alpha(m.color))
             is Mark.Stroke -> p.path(m.path.transform(t), stroke = colour(m.color), width = max(0.1, m.width * ptPerM),
                 dash = m.dash?.map { it * ptPerM }?.toDoubleArray(), opacity = alpha(m.color))
@@ -98,6 +108,7 @@ object SketchPdf {
         }
         val station = colour(SketchDrawing.STATION_COLOUR)
         for (l in d.stationLabels) {
+            if (near != null && !near.inset(-l.size * l.name.length).contains(l.at)) continue
             val c = pt(l.at)
             val r = max(0.8, d.mm(SketchDrawing.STATION_MM / 2) * ptPerM)
             p.circle(c.x, c.y, r, max(0.2, d.mm(SketchDrawing.STATION_LINE_MM) * ptPerM), station)
@@ -122,7 +133,7 @@ object SketchPdf {
         p.save()
         p.clip(left, top, w, h)
         grid(p, d, s.area, t, ptPerM)
-        drawContent(p, d, t, ptPerM, names = true)
+        drawContent(p, d, t, ptPerM, names = true, area = s.area)
         p.restore()
         p.rect(left, top, w, h, 0.8, INK)
 

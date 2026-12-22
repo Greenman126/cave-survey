@@ -2,6 +2,9 @@ package cavesurvey.core
 
 /** Station names for new shots, worked out from the shots so far. */
 object Stations {
+    private val LETTERS = Regex("^(.*\\d)([a-z]+)$")
+    private val NUMBER = Regex("^(.*?)(\\d+)$")
+
     /** The next leg's stations: from the last leg's to-station, to the next number after it. */
     fun next(shots: List<Shot>): Pair<String, String> {
         val last = shots.lastOrNull { it.isLeg && !it.deleted } ?: return "0" to "1"
@@ -17,14 +20,14 @@ object Stations {
      */
     fun nextName(name: String, shots: List<Shot>): String {
         val used = shots.flatMap { listOfNotNull(it.from, it.to) }.toSet()
-        val letters = Regex("^(.*\\d)([a-z]+)$").find(name)
+        val letters = LETTERS.find(name)
         if (letters != null) {
             val prefix = letters.groupValues[1]
             var suffix = nextLetters(letters.groupValues[2])
             while (prefix + suffix in used) suffix = nextLetters(suffix)
             return prefix + suffix
         }
-        val m = Regex("^(.*?)(\\d+)$").find(name)
+        val m = NUMBER.find(name)
         if (m != null) {
             val prefix = m.groupValues[1]
             var num = m.groupValues[2].toLong() + 1

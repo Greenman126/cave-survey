@@ -14,6 +14,7 @@ import cavesurvey.core.geom.Path2
 import cavesurvey.core.geom.Seg
 import cavesurvey.core.geom.angleOf
 import cavesurvey.core.geom.segmentDistance
+import cavesurvey.core.geom.distanceTo
 
 /** One thing to draw, in page metres. The screen, the SVG file and later exports all draw these. */
 sealed interface Mark {
@@ -316,12 +317,46 @@ class SketchRenderer(
         }
     }
 
-    private fun nearest(path: Path2, p: P2): Double {
-        var best = Double.POSITIVE_INFINITY
-        for (c in path.flatten(0.01)) {
-            val pts = if (c.closed) c.points + c.points[0] else c.points
-            for (i in 1 until pts.size) best = min(best, segmentDistance(p, pts[i - 1], pts[i]).first)
+    /**
+     * The item of [items] nearest [p] as drawn, if it is within [within]: the same answer as
+     * `items.minByOrNull { distance(it, p) }?.takeIf { distance(it, p) <= within }` (the first
+     * of equally near items wins), but quick on big sketches, because a line or area whose
+     * node box is already farther away than the best so far is skipped without measuring it.
+     */
+    fun nearest(items: List<SketchItem>, p: P2, within: Double = Double.POSITIVE_INFINITY): SketchItem? {
+        var best: SketchItem? = null
+        var bestD = Double.POSITIVE_INFINITY
+        for (item in items) {
+            if (lowerBound(item, p) >= bestD) continue
+            val d = distance(item, p)
+            if (d < bestD) { bestD = d; best = item }
         }
-        return best
+        return best?.takeIf { bestD <= within }
     }
+
+    /** Whether [item] as drawn comes within [r] of [p]: `distance(item, p) <= r`, skipping far items quickly. */
+    fun isWithin(item: SketchItem, p: P2, r: Double): Boolean = lowerBound(item, p) <= r && distance(item, p) <= r
+
+    /**
+     * A distance no greater than [distance]: how far [p] is from the box around a line's or
+     * area's nodes and curve handles (a curve never leaves that box). Zero for points, whose
+     * symbol can reach anywhere.
+     */
+    private fun lowerBound(item: SketchItem, p: P2): Double {
+        val nodes = when (item) {
+            is LineItem -> item.nodes
+            is AreaItem -> item.nodes
+            is PointItem -> return 0.0
+        }
+        if (nodes.isEmpty()) return 0.0
+        var l = Double.POSITIVE_INFINITY; var t = Double.POSITIVE_INFINITY
+        var r = Double.NEGATIVE_INFINITY; var b = Double.NEGATIVE_INFINITY
+        fun add(q: P2) { if (q.x < l) l = q.x; if (q.x > r) r = q.x; if (q.y < t) t = q.y; if (q.y > b) b = q.y }
+        for (n in nodes) { add(n.p); n.c1?.let(::add); n.c2?.let(::add) }
+        val dx = maxOf(l - p.x, 0.0, p.x - r)
+        val dy = maxOf(t - p.y, 0.0, p.y - b)
+        return kotlin.math.sqrt(dx * dx + dy * dy)
+    }
+
+    private fun nearest(path: Path2, p: P2): Double = path.distanceTo(p, 0.01)
 }

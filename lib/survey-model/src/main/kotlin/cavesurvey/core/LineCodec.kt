@@ -21,7 +21,7 @@ object LineCodec {
     fun crcHex(bytes: ByteArray, length: Int = bytes.size): String {
         val crc = CRC32()
         crc.update(bytes, 0, length)
-        return "%08x".format(crc.value)
+        return hex(crc.value, 8)
     }
 
     fun encodeValue(value: String): String {
@@ -29,7 +29,8 @@ object LineCodec {
         for (ch in value) {
             if (ch == ' ' || ch == '%' || ch == '=' || ch.code < 0x20 || ch.code == 0x7f) {
                 for (b in ch.toString().toByteArray(Charsets.UTF_8)) {
-                    sb.append('%').append("%02X".format(b.toInt() and 0xff))
+                    val v = b.toInt() and 0xff
+                    sb.append('%').append(UPPER_HEX[v shr 4]).append(UPPER_HEX[v and 0xf])
                 }
             } else {
                 sb.append(ch)
@@ -94,10 +95,18 @@ object LineCodec {
     /** Formats a number with up to [decimals] places and no trailing zeros. */
     fun num(value: Double, decimals: Int = 4): String {
         require(value.isFinite()) { "not a finite number: $value" }
-        var s = "%.${decimals}f".format(java.util.Locale.ROOT, value)
-        if ('.' in s) s = s.trimEnd('0').trimEnd('.')
-        if (s == "-0") s = "0"
-        return s
+        return Decimals.trimmed(value, decimals)
+    }
+
+    private val UPPER_HEX = "0123456789ABCDEF".toCharArray()
+    private val LOWER_HEX = "0123456789abcdef".toCharArray()
+
+    /** [value] as lowercase hex, zero-padded to [width] digits, as `"%0${width}x".format(value)`. */
+    fun hex(value: Long, width: Int): String {
+        val sb = CharArray(width)
+        var v = value
+        for (i in width - 1 downTo 0) { sb[i] = LOWER_HEX[(v and 0xf).toInt()]; v = v ushr 4 }
+        return if (v == 0L) String(sb) else java.lang.Long.toHexString(value).padStart(width, '0')
     }
 }
 
