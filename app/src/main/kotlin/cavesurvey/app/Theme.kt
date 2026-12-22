@@ -73,12 +73,12 @@ object Field {
     /** How tall a button is drawn. Its tap area is padded out to [touch]. */
     val button = 40.dp
     /**
-     * A shot list row. The whole width is the tap target, so 40 dp is still easy to hit with
-     * gloves while fitting more shots on screen.
+     * A shot list row. The whole width is the tap target, so 32 dp is still easy to hit with
+     * gloves while fitting many more shots on screen.
      */
-    val row = 40.dp
+    val row = 32.dp
     /** Splays come in bunches and are tapped less, so their rows are a little shorter. */
-    val splayRow = 34.dp
+    val splayRow = 28.dp
     val corner = 10.dp
 }
 

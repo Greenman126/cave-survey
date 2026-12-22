@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import cavesurvey.core.Backsights
 import cavesurvey.core.Lengths
 import cavesurvey.app.instrument.InstrumentButton
@@ -86,22 +87,23 @@ fun ShotListScreen(model: AppModel) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 720.dp
         val tools: @Composable () -> Unit = {
-            ToolButton("+Shot", { adding = true })
-            ToolButton("Lineplot", { model.openPlot() })
-            ToolButton("Sketch", { model.openSketch() })
-            ToolButton("Export", { exporting = true })
-            if (wide) ToolButton("Stats", { model.openSurveyStats() })
+            // Icons in place of words; holding one shows its name.
+            IconTool(ShotListIcons.addShot, "Add a shot", { adding = true })
+            IconTool(ShotListIcons.lineplot, "Lineplot", { model.openPlot() })
+            IconTool(ShotListIcons.sketch, "Sketch", { model.openSketch() })
+            IconTool(ShotListIcons.export, "Export", { exporting = true })
+            if (wide) IconTool(ShotListIcons.stats, "Statistics", { model.openSurveyStats() })
         }
-        // Upright the toolbar row is full, so Stats sits in the top bar instead.
-        val stats: @Composable () -> Unit = { ToolButton("Stats", { model.openSurveyStats() }) }
+        // Upright Stats sits in the top bar, beside Details.
+        val stats: @Composable () -> Unit = { IconTool(ShotListIcons.stats, "Statistics", { model.openSurveyStats() }) }
         Column(Modifier.fillMaxSize()) {
             Header(survey.info.name, shots, pending, onBack = { model.closeSurvey() }, onDetails = { details = true },
                 tools = if (wide) tools else stats, instrument = { InstrumentButton(model.instrument) })
             if (!wide) {
                 // Upright the toolbar gets its own row, with the next leg at its end.
                 Row(
-                    Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, bottom = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(TOOL_GAP),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     tools()
@@ -177,7 +179,7 @@ fun ShotListScreen(model: AppModel) {
 private fun Header(name: String, shots: List<Shot>, pending: Int, onBack: () -> Unit, onDetails: () -> Unit,
                    tools: (@Composable () -> Unit)?, instrument: @Composable () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BackButton(onBack, "Back to surveys")
@@ -197,9 +199,9 @@ private fun Header(name: String, shots: List<Shot>, pending: Int, onBack: () -> 
                 )
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(TOOL_GAP), verticalAlignment = Alignment.CenterVertically) {
             // Cave, team and sketcher, for the survey sheet and exports.
-            ToolButton("Details", onDetails, solid = false)
+            IconTool(ShotListIcons.details, "Survey details", onDetails)
             tools?.invoke()
             instrument()
         }
@@ -207,13 +209,26 @@ private fun Header(name: String, shots: List<Shot>, pending: Int, onBack: () -> 
     HorizontalDivider(color = Field.line)
 }
 
+/**
+ * Between toolbar icons. Each 40 dp icon already has a 48 dp tap area, so they sit 52 dp
+ * apart: close, but no glove touches two.
+ */
+private val TOOL_GAP = 4.dp
+
+/** The shot numbers: smaller than body text, so more of the survey fits on the screen. */
+@Composable
+private fun shotText() = MaterialTheme.typography.bodyMedium
+/** Notes under a shot. */
+@Composable
+private fun noteText() = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp)
+
 private val columns = listOf(0.9f, 0.9f, 1.1f, 1.1f, 1.0f)
 /** Sideways there is room for notes beside the numbers, which keeps rows short. */
 private const val NOTE_WEIGHT = 2.6f
 /** The extended profile arrow's column: narrow, but wide enough to tap with gloves. */
 private val EXTEND_WIDTH = 44.dp
 /** The numbers' height when a note follows on the line below. */
-private val NOTE_ROW = 28.dp
+private val NOTE_ROW = 24.dp
 
 @Composable
 private fun ShotTable(shots: List<Shot>, backsights: Map<Long, Backsights.Check>, extends: Map<Long, ShotExtend>,
@@ -225,7 +240,7 @@ private fun ShotTable(shots: List<Shot>, backsights: Map<Long, Backsights.Check>
     var open by remember { mutableStateOf(setOf<Long>()) }
     LaunchedEffect(shots.size) { if (rows.isNotEmpty()) state.scrollToItem(rows.size - 1) }
     Column(modifier) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp)) {
             listOf("FROM", "TO", "DIST ${Lengths.short(unit)}", "AZI °", "INC °").forEachIndexed { i, h ->
                 Text(h, Modifier.weight(columns[i]), style = MaterialTheme.typography.labelMedium, color = Field.muted,
                     textAlign = if (i >= 2) TextAlign.End else TextAlign.Start)
@@ -236,7 +251,7 @@ private fun ShotTable(shots: List<Shot>, backsights: Map<Long, Backsights.Check>
                 style = MaterialTheme.typography.labelMedium, color = Field.muted)
         }
         if (shots.isEmpty()) {
-            Text("No shots yet. Tap the BRIC4 button at the top right to connect, or tap +Shot to type one in.", Modifier.padding(16.dp),
+            Text("No shots yet. Tap the BRIC4 button at the top right to connect, or tap the + button to type one in.", Modifier.padding(16.dp),
                 style = MaterialTheme.typography.bodyLarge, color = Field.muted)
         }
         LazyColumn(Modifier.fillMaxSize(), state = state) {
@@ -289,7 +304,7 @@ private fun LegLine(leg: ShotRow.Leg, wide: Boolean, unit: String, expanded: Boo
                 Row(Modifier.weight(columns[i]), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = if (i >= 2) Arrangement.End else Arrangement.Start) {
                     Text(v, color = Field.text,
-                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = if (i < 2) FontWeight.SemiBold else FontWeight.Normal))
+                        style = shotText().copy(fontWeight = if (i < 2) FontWeight.SemiBold else FontWeight.Normal))
                     if (i == 1) {
                         Spacer(Modifier.size(6.dp))
                         // "×3", and an arrow showing whether the shots are open.
@@ -332,7 +347,7 @@ private fun ShotLine(s: Shot, wide: Boolean, backsight: Boolean?, inLeg: Boolean
                 fmt(s.distance, 2), fmt(s.azimuth, 1), fmt(s.clino, 1))
             values.forEachIndexed { i, v ->
                 Text(v, Modifier.weight(columns[i]), color = color,
-                    style = MaterialTheme.typography.bodyLarge.copy(
+                    style = shotText().copy(
                         fontWeight = if (i < 2 && !s.isSplay && !inLeg) FontWeight.SemiBold else FontWeight.Normal,
                         textDecoration = deco),
                     textAlign = if (i >= 2) TextAlign.End else TextAlign.Start)
@@ -355,13 +370,13 @@ private fun ShotRowLayout(wide: Boolean, note: String, noteColor: androidx.compo
             // With a note under them the numbers need less height; the note makes up the rest.
             Row(Modifier.fillMaxWidth().heightIn(min = if (noteBelow) NOTE_ROW else minHeight),
                 verticalAlignment = Alignment.CenterVertically, content = numbers)
-            if (noteBelow) Text(note, Modifier.padding(bottom = 5.dp),
-                style = MaterialTheme.typography.bodySmall, color = noteColor)
+            if (noteBelow) Text(note, Modifier.padding(bottom = 3.dp),
+                style = noteText(), color = noteColor)
         }
         // With a note below, the arrow lines up with the numbers rather than the middle of the row.
         extend(if (noteBelow) NOTE_ROW else minHeight)
         if (wide) Text(note, Modifier.weight(NOTE_WEIGHT).padding(start = 20.dp), color = noteColor,
-            style = MaterialTheme.typography.bodySmall, maxLines = 2)
+            style = noteText(), maxLines = 2)
     }
 }
 
@@ -387,7 +402,7 @@ private fun ExtendCell(s: Shot, extend: ShotExtend?, onExtend: (Extend?) -> Unit
     Box(Modifier.width(EXTEND_WIDTH).fillMaxHeight().heightIn(min = Field.row).clickable { open = true },
         contentAlignment = Alignment.TopCenter) {
         Box(Modifier.heightIn(min = arrowHeight), contentAlignment = Alignment.Center) {
-            Text(arrow(extend.extend), style = MaterialTheme.typography.titleLarge.copy(
+            Text(arrow(extend.extend), style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp,
                 fontWeight = if (extend.chosen) FontWeight.Bold else FontWeight.Normal),
                 color = if (extend.chosen) Field.text else Field.muted)
         }
