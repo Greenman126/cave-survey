@@ -146,7 +146,7 @@ class SketchUi(initial: Toolbar) {
     var deletedDialog by mutableStateOf(false)
     /** The projected profile's bearing picker is open. */
     var facingOpen by mutableStateOf(false)
-    /** Which panel the bottom bar has open over the drawing, or null. */
+    /** Which bar panel is open over the drawing (symbols from the bottom, settings from the top), or null. */
     var panel by mutableStateOf<BarPanel?>(null)
     /** Where the drawing last was on the canvas; not state, so drawing it never redraws. For tests. */
     internal var canvasView: CanvasView? = null
@@ -161,7 +161,7 @@ internal class CanvasView(val scale: Float, val pan: Offset) {
 /** The drawing's test tag, so a test can tap it as a finger would. */
 internal const val SKETCH_CANVAS_TAG = "sketch-canvas"
 
-/** The panels the sketch screen's bottom bar opens over the drawing. */
+/** The panels the sketch screen's bars open over the drawing. */
 enum class BarPanel { SYMBOLS, SETTINGS }
 
 sealed class PickerFor {
@@ -217,8 +217,6 @@ fun SketchScreen(model: AppModel, ui: SketchUi = remember { SketchUi(Toolbar.loa
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 720.dp
-        // Room for the current row's symbols in the bottom bar itself, not only in its panel.
-        val roomy = maxWidth >= 560.dp
         val sel = ui.selected?.let { id -> session.items.firstOrNull { it.id == id } }
         if (ui.selected != null && sel == null) ui.selected = null
         // The chosen item's panel shows only while an item is chosen, so the drawing keeps the room.
@@ -241,7 +239,7 @@ fun SketchScreen(model: AppModel, ui: SketchUi = remember { SketchUi(Toolbar.loa
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) { ItemPanel(session, ui, chosen) }
             HorizontalDivider(color = Field.line)
-            BottomBar(session, ui, roomy)
+            SymbolBar(session, ui)
         }
         ui.picker?.let { SymbolPicker(session, ui, it) }
         ui.askText?.let { LabelDialog(session, ui, it) }
@@ -265,8 +263,10 @@ private fun TopBar(model: AppModel, session: SketchSession, ui: SketchUi, wide: 
         session.unsaved > 0 -> "${plural(session.unsaved, "change")} not saved yet"
         else -> "Saved · ${plural(session.items.size, "item")}"
     }.let { if (session.scraps.size > 1) "${session.nameOf(session.scrap)} · ${session.scraps.indexOf(session.scrap) + 1} of ${session.scraps.size} · $it" else it }
-    // One row of icons: the drawing gets the room. Hold an icon to see its name.
-    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    // The tools sit at the top; the bar under the drawing is only for picking symbols. Sideways
+    // everything fits on one row; upright the tools get a row of their own under the name.
+    // Hold an icon to see its name.
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             BackButton({ model.closeSketch() }, "Back to shots")
             Spacer(Modifier.size(8.dp))
@@ -277,7 +277,15 @@ private fun TopBar(model: AppModel, session: SketchSession, ui: SketchUi, wide: 
                     color = if (session.unsaved > 0) Field.danger else Field.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (session.unsaved > 0) IconTool(SketchIcons.warning, "Not saved: save again", { session.retry() }, tint = Field.danger)
+            if (wide) {
+                ModeTools(session, ui)
+                Spacer(Modifier.size(10.dp))
+            }
             ViewAndUndo(model, session, ui, wide)
+        }
+        if (!wide) Row(verticalAlignment = Alignment.CenterVertically) {
+            ModeTools(session, ui)
+            Spacer(Modifier.weight(1f))
         }
         if (ui.scrapsOpen) ScrapStrip(session, ui)
     }
@@ -347,6 +355,9 @@ private fun ViewAndUndo(model: AppModel, session: SketchSession, ui: SketchUi, w
             IconTool(SketchIcons.facing, session.facing?.let { "Facing ${cavesurvey.core.plot.bearingLabel(it)}" } ?: "Facing",
                 { ui.facingOpen = true }, on = ui.facingOpen, solid = false)
         }
+        // Preset, weight, drawing scale and pen only, in a panel that drops down over the drawing.
+        IconTool(SketchIcons.settings, "Drawing settings", { ui.panel = if (ui.panel == BarPanel.SETTINGS) null else BarPanel.SETTINGS },
+            on = ui.panel == BarPanel.SETTINGS, solid = false, badge = if (session.warnings.isNotEmpty()) "!" else null)
         Spacer(Modifier.size(6.dp))
         IconTool(SketchIcons.undo, "Undo", { ui.selected = null; session.undo() }, enabled = session.canUndo)
         IconTool(SketchIcons.redo, "Redo", { ui.selected = null; session.redo() }, enabled = session.canRedo)
@@ -691,7 +702,7 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
         }
 
         UnjoinButton(session, ui, scale, pan)
-        ScaleBar(scale, lengthUnit, square, SketchScale.ratioLabel(ratio, lengthUnit), Modifier.align(Alignment.BottomStart).padding(10.dp))
+        ScaleBar(scale, lengthUnit, Modifier.align(Alignment.BottomStart).padding(10.dp))
         pending?.let { r -> RelayoutBanner(session, r, lengthUnit, loops, Modifier.align(Alignment.TopCenter).padding(10.dp)) }
         // After Keep as drawn nothing stays on screen; Reshape is in the tool panel.
         session.notice?.let { msg ->
@@ -732,12 +743,11 @@ private fun DrawScope.drawGrid(g: SketchScale.Grid, scale: Float, pan: Offset, p
     if (major.isNotEmpty()) drawPoints(major, PointMode.Lines, Field.muted.copy(alpha = 0.26f), strokeWidth = 1.2f * px)
 }
 
-/** A round length in the survey's unit, about 120 dp long, and the grid's step under it. */
+/** A round length in the survey's unit, about 120 dp long, with its length under it. */
 @Composable
-private fun ScaleBar(scale: Float, lengthUnit: String, square: Double, ratioLabel: String, modifier: Modifier) {
+private fun ScaleBar(scale: Float, lengthUnit: String, modifier: Modifier) {
     val density = LocalDensity.current.density
     val bar = SketchScale.bar(scale.toDouble(), lengthUnit, 120.0 * density)
-    val grid = SketchScale.grid(scale.toDouble(), square, 10.0 * density, 40.0 * density)
     val length = with(LocalDensity.current) { (bar.metres * scale).toFloat().toDp() }
     Column(modifier.background(Field.background.copy(alpha = 0.78f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp)) {
         Canvas(Modifier.size(length, 14.dp)) {
@@ -749,7 +759,6 @@ private fun ScaleBar(scale: Float, lengthUnit: String, square: Double, ratioLabe
             drawLine(c, Offset(size.width - sw / 2, y - 6 * density), Offset(size.width - sw / 2, y + 6 * density), strokeWidth = sw)
         }
         Text(bar.label, color = Field.text, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-        Text("Grid ${SketchScale.gridLabel(grid, lengthUnit)} · $ratioLabel", color = Field.muted, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), maxLines = 1)
     }
 }
 
@@ -930,66 +939,66 @@ private fun SketchMode.icon() = when (this) {
 
 private fun toolName(session: SketchSession, slot: Slot) = session.library.get(slot.kind, slot.thName)?.label ?: slot.thName
 
-/**
- * The bar under the drawing, one thin row of icons: the five modes, the
- * symbol to draw with (which opens the rows of symbols), and the drawing settings. Where there
- * is room, the current row's symbols sit in the bar too, one tap each.
- */
+/** The five ways a finger works on the drawing: draw, erase, edit, select and move. */
 @Composable
-private fun BottomBar(session: SketchSession, ui: SketchUi, roomy: Boolean) {
-    fun toggle(p: BarPanel) { ui.panel = if (ui.panel == p) null else p }
-    Row(Modifier.fillMaxWidth().background(Field.panel).padding(horizontal = 8.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun ModeTools(session: SketchSession, ui: SketchUi) {
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
         for (m in SketchMode.entries) {
             IconTool(m.icon(), m.label, {
                 ui.mode = m
                 if (m != SketchMode.SELECT && m != SketchMode.EDIT) ui.selected = null
-                ui.panel = null
+                if (ui.panel == BarPanel.SETTINGS) ui.panel = null
             }, on = ui.mode == m)
         }
-        Spacer(Modifier.size(8.dp))
-        val tool = toolName(session, ui.slot)
-        if (roomy) {
-            val slots = if (ui.row < 0) ui.toolbar.quick else ui.toolbar.rows.getOrElse(ui.row) { emptyList() }
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                for (s in slots) {
-                    val sym = session.library.get(s.kind, s.thName)
-                    IconTool(null, sym?.label ?: s.thName, {
-                        ui.slot = s; ui.mode = SketchMode.DRAW; ui.selected = null; ui.panel = null
-                    }, on = ui.slot == s, solid = false, width = 52.dp, glyph = if (sym == null) "?" else null,
-                        content = if (sym != null) { { SymbolIcon(sym, session.renderer, Modifier.size(width = 44.dp, height = 26.dp)) } } else null)
-                }
-            }
-            IconTool(SketchIcons.more, "Symbol rows and all symbols (now $tool)", { toggle(BarPanel.SYMBOLS) },
-                on = ui.panel == BarPanel.SYMBOLS, solid = false)
-        } else {
-            Spacer(Modifier.weight(1f))
-            // The symbol to draw with; opens the rows of symbols.
-            val sym = session.library.get(ui.slot.kind, ui.slot.thName)
-            IconTool(null, "Symbol: $tool", { toggle(BarPanel.SYMBOLS) }, on = ui.panel == BarPanel.SYMBOLS, solid = false,
-                width = 64.dp) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (sym != null) SymbolIcon(sym, session.renderer, Modifier.size(width = 38.dp, height = 26.dp))
-                    else Text("?", style = MaterialTheme.typography.labelLarge)
-                    androidx.compose.material3.Icon(SketchIcons.more, null, Modifier.size(14.dp))
-                }
-            }
-        }
-        IconTool(SketchIcons.settings, "Drawing settings", { toggle(BarPanel.SETTINGS) }, on = ui.panel == BarPanel.SETTINGS,
-            solid = false, badge = if (session.warnings.isNotEmpty()) "!" else null)
     }
 }
 
 /**
- * A bar panel, over the bottom of the drawing. A tap anywhere else on the drawing closes it,
+ * The bar under the drawing: only symbol picking. The current row's symbols, one tap each to
+ * draw with; a button that steps through the rows (A, B, Quick); and one that opens all the
+ * symbols and changing the slots.
+ */
+@Composable
+private fun SymbolBar(session: SketchSession, ui: SketchUi) {
+    val rows = ui.toolbar.rows.size
+    val rowName = if (ui.row < 0) "Quick" else "Row ${'A' + ui.row}"
+    Row(Modifier.fillMaxWidth().background(Field.panel).padding(horizontal = 8.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Steps A, B, … then Quick, then back to A.
+        IconTool(null, "Symbols: $rowName. Tap for the next row", {
+            ui.row = when {
+                ui.row < 0 -> 0
+                ui.row + 1 < rows -> ui.row + 1
+                else -> -1
+            }
+        }, glyph = if (ui.row < 0) "Q" else "${'A' + ui.row}", solid = false)
+        val slots = if (ui.row < 0) ui.toolbar.quick else ui.toolbar.rows.getOrElse(ui.row) { emptyList() }
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            for (s in slots) {
+                val sym = session.library.get(s.kind, s.thName)
+                IconTool(null, sym?.label ?: s.thName, {
+                    ui.slot = s; ui.mode = SketchMode.DRAW; ui.selected = null; ui.panel = null
+                }, on = ui.slot == s, solid = false, width = 52.dp, glyph = if (sym == null) "?" else null,
+                    content = if (sym != null) { { SymbolIcon(sym, session.renderer, Modifier.size(width = 44.dp, height = 26.dp)) } } else null)
+            }
+        }
+        IconTool(SketchIcons.more, "All symbols and changing the rows (now ${toolName(session, ui.slot)})",
+            { ui.panel = if (ui.panel == BarPanel.SYMBOLS) null else BarPanel.SYMBOLS },
+            on = ui.panel == BarPanel.SYMBOLS, solid = false)
+    }
+}
+
+/**
+ * A bar panel, over the drawing next to the bar it opened from. A tap anywhere else on the drawing closes it,
  * so it never gets in the way of the next stroke for long.
  */
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.BarPanelOverCanvas(session: SketchSession, ui: SketchUi, which: BarPanel) {
     Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitEachGesture { awaitFirstDown(); ui.panel = null } })
     Column(
-        Modifier.align(if (which == BarPanel.SYMBOLS) Alignment.BottomStart else Alignment.BottomEnd).padding(8.dp)
+        // Symbols open up from the bar under the drawing; settings drop down from the top bar.
+        Modifier.align(if (which == BarPanel.SYMBOLS) Alignment.BottomStart else Alignment.TopEnd).padding(8.dp)
             .widthIn(max = 440.dp).fillMaxWidth().heightIn(max = 380.dp)
             .background(Field.panel, RoundedCornerShape(14.dp)).verticalScroll(rememberScrollState()).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),

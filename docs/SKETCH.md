@@ -47,21 +47,21 @@ are 0.4 mm and point symbols about 3 mm across.
 
 ## Using it
 
-The screen keeps its controls to two thin rows of icons, so the
-drawing gets the room. Holding any icon shows its name; a tap always does the job, so nothing
-needs a long press with gloves.
+The screen keeps its controls to thin rows of icons, so the drawing gets the room: the tools
+at the top, symbol picking at the bottom. Holding any icon shows its name; a tap always does
+the job, so nothing needs a long press with gloves.
 
-- **Top bar**: back, the survey name with Saved or what is not saved yet, then the view (plan,
-  extended profile, projected profile; on a phone one icon with a menu), the scrap (a stack of
-  sheets with the scrap number), the projected profile's facing (a compass), Undo and Redo.
-  A red warning icon appears when changes could not be saved; tapping it saves again.
-- **Bottom bar**: the five modes (pencil Draw, eraser Erase, curve with points Edit, pointer
-  Select, four arrows Move), then the symbol to draw with, then the drawing settings
-  (sliders). The symbol button opens a panel over the drawing with rows A and B, the quick
-  row, **All symbols** and **Change slots**; picking a symbol there switches to Draw. Where the
-  screen is 560 dp wide or more (a tablet, or a phone on its side) the current row's symbols
-  sit in the bar too, one tap each. The settings panel holds **Preset**, **Weight**, **Drawing
-  scale** and **Pen only**. A tap anywhere on the drawing closes a panel.
+- **Top bar**: back, the survey name with Saved or what is not saved yet, the five modes
+  (pencil Draw, eraser Erase, curve with points Edit, pointer Select, four arrows Move), the
+  view (plan, extended profile, projected profile; on a phone one icon with a menu), the scrap
+  (a stack of sheets with the scrap number), the projected profile's facing (a compass), the
+  drawing settings (sliders), Undo and Redo. Sideways it is one row; upright the five modes
+  get a second row under the name. A red warning icon appears when changes could not be
+  saved; tapping it saves again. The settings panel drops down over the drawing with
+  **Preset**, **Weight**, **Drawing scale** and **Pen only**.
+- **Bottom bar**: only symbol picking. A letter button steps through rows A, B and Quick,
+  the row's symbols follow, one tap each (picking one switches to Draw), and the arrow at the
+  end opens **All symbols** and **Change slots**. A tap anywhere on the drawing closes a panel.
 - The chosen item's panel (Select or Edit with an item tapped) shows above the bar on a phone
   and at the side on a tablet, only while an item is chosen.
 - Zoom in, zoom out, **Fit** (four corners) and **Paper** (a page) sit at the bottom right.
@@ -85,8 +85,8 @@ needs a long press with gloves.
 - **Grid and scale**: the grid is graph paper at the drawing scale: 10 squares to the inch,
   bold every inch (2 ft and 20 ft at 20 ft to the inch), or millimetres with bold
   centimetres for metres surveys. Finer lines fade in as you zoom in and step up by ten as
-  you zoom out, so the grid never jumps. The scale bar at the bottom left is a round length,
-  and names the grid step and the drawing scale. **Paper** zooms to true paper size on the
+  you zoom out, so the grid never jumps. The scale bar at the bottom left is a round length
+  with its length under it. **Paper** zooms to true paper size on the
   screen. The grid is only on the screen; the SVG file does not have it.
 - **Projected profile**: the third view, an elevation seen facing one compass bearing
   (see `docs/LINEPLOT.md`). On a phone the three views share one button with a menu. The first
