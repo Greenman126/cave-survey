@@ -13,6 +13,7 @@ import cavesurvey.core.SurveyCheck
 import cavesurvey.core.SurveyFolder
 import cavesurvey.core.SurveyInfo
 import cavesurvey.core.SurveyLibrary
+import cavesurvey.app.backup.CardBackupController
 import cavesurvey.app.instrument.InstrumentController
 import cavesurvey.core.instrument.LiveShots
 import cavesurvey.core.instrument.SaveOutcome
@@ -81,6 +82,11 @@ class AppModel(
     private val main = Handler(Looper.getMainLooper())
     private val library get() = SurveyLibrary(app.surveyRoot, appVersion = BuildConfig.VERSION_NAME)
 
+    /** The SD card backup. It runs on its own thread and only reads the survey folders. */
+    val card: CardBackupController by lazy {
+        CardBackupController(app).also { it.onTrouble = { t -> notice = t } }
+    }
+
     private fun background(work: () -> Unit) = io.execute {
         try {
             work()
@@ -122,6 +128,7 @@ class AppModel(
             onMain {
                 loadingDetail = null
                 screen = report
+                card.start()
             }
         }
     }
@@ -176,7 +183,7 @@ class AppModel(
     /** The app is leaving the screen: bring survey.svx up to date now rather than after the pause. */
     fun onStopped() {
         val s = survey ?: return
-        background { s.flushSvx() }
+        background { s.flushSvx(); card.syncNow(s.folder) }
     }
 
     /** The person is going to Android settings to turn on All files access. */
@@ -215,6 +222,14 @@ class AppModel(
         }
     }
 
+    /** Copies a survey from the SD card into a new folder; the survey list then shows it. */
+    fun restoreFromCard(dir: String, done: (String) -> Unit) = card.restore(dir) { folder, error ->
+        if (folder != null) {
+            refreshList()
+            done("Restored. It's in your survey list" + if (folder.name != dir) " as ${folder.name}." else ".")
+        } else done(error ?: "Couldn't restore $dir.")
+    }
+
     private fun refreshList() = background {
         val entries = library.list()
         onMain { surveys = entries }
@@ -247,6 +262,7 @@ class AppModel(
         s.svxDelayMs = SVX_SAVE_PAUSE_MS
         background { s.refreshSvxIfStale() }
         survey = s
+        card.watch(s.folder)
         survex = null
         revision++
         screen = Screen.Shots
@@ -342,7 +358,8 @@ class AppModel(
         // Readings go into the open survey only; the instrument keeps any later ones in memory.
         instrument.disconnect()
         val s = survey
-        if (s != null) background { s.flushSvx(); SurveyBackup.zip(s.folder) }
+        if (s != null) background { s.flushSvx(); card.syncNow(s.folder); SurveyBackup.zip(s.folder) }
+        card.watch(null)
         survey = null
         survex = null
         survexBusy = false
