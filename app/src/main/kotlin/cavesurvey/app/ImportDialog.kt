@@ -51,15 +51,17 @@ fun readPickedFile(context: Context, uri: Uri): Pair<String, ByteArray> {
 }
 
 @Composable
-fun ImportDialog(result: ImportResult, existing: Set<String>, busy: Boolean, onDismiss: () -> Unit, onImport: () -> Unit) {
+fun ImportDialog(result: ImportResult, existing: Set<String>, busy: Boolean, onDismiss: () -> Unit, onImport: () -> Unit,
+                 archived: Set<String> = emptySet()) {
     Dialog(onDismissRequest = { if (!busy) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        ImportForm(result, existing, busy, onDismiss, onImport)
+        ImportForm(result, existing, busy, onDismiss, onImport, archived)
     }
 }
 
 /** What the file holds, before anything is saved. Its own function so the picture tests can draw it. */
 @Composable
-fun ImportForm(result: ImportResult, existing: Set<String>, busy: Boolean, onDismiss: () -> Unit, onImport: () -> Unit) {
+fun ImportForm(result: ImportResult, existing: Set<String>, busy: Boolean, onDismiss: () -> Unit, onImport: () -> Unit,
+               archived: Set<String> = emptySet()) {
     val n = result.surveys.size
     Column(
         Modifier.padding(12.dp).widthIn(max = 600.dp).fillMaxWidth()
@@ -88,8 +90,9 @@ fun ImportForm(result: ImportResult, existing: Set<String>, busy: Boolean, onDis
                 )
                 Text(facts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Field.muted)
                 if (i.team.isNotBlank()) Text("Team: ${i.team}", style = MaterialTheme.typography.bodySmall, color = Field.muted)
-                if (i.name in existing) {
-                    Text("A survey with this name is already here. This comes in beside it as a new survey.",
+                if (i.name in existing || i.name in archived) {
+                    Text(if (i.name in existing) "A survey with this name is already here. This comes in beside it as a new survey."
+                    else "An archived survey has this name. This comes in as a new survey beside it.",
                         style = MaterialTheme.typography.bodySmall, color = Field.warnText)
                 }
                 for (note in s.notes.take(6)) Text(note, style = MaterialTheme.typography.bodySmall, color = Field.muted)

@@ -232,13 +232,55 @@ class AppModel(
     fun restoreFromCard(dir: String, done: (String) -> Unit) = card.restore(dir) { folder, error ->
         if (folder != null) {
             refreshList()
-            done("Restored. It's in your survey list" + if (folder.name != dir) " as ${folder.name}." else ".")
+            val archived = runCatching { cavesurvey.core.SurveyInfoFile(folder).read().info?.archived }.getOrNull() == true
+            done("Restored. It's in your ${if (archived) "archived surveys" else "survey list"}" +
+                if (folder.name != dir) " as ${folder.name}." else ".")
         } else done(error ?: "Couldn't restore $dir.")
     }
 
     private fun refreshList() = background {
         val entries = library.list()
         onMain { surveys = entries }
+    }
+
+    /**
+     * Hides a survey from the list. Only its survey.txt changes; the SD card copy is brought up
+     * to date straight away so it says archived too.
+     */
+    fun archiveSurvey(entry: SurveyLibrary.Entry) = setArchived(entry, true)
+
+    fun unarchiveSurvey(entry: SurveyLibrary.Entry) = setArchived(entry, false)
+
+    private fun setArchived(entry: SurveyLibrary.Entry, archived: Boolean) = background {
+        if (survey?.folder == entry.folder) return@background
+        val error = try {
+            library.setArchived(entry.folder, archived)
+            card.syncNow(entry.folder)
+            null
+        } catch (e: Exception) {
+            "Couldn't ${if (archived) "archive" else "unarchive"} ${entry.name}: ${SurveyLibrary.describe(e)}."
+        }
+        val entries = library.list()
+        onMain {
+            surveys = entries
+            notice = error
+        }
+    }
+
+    /** Deletes an archived survey from the tablet for good. Any SD card copy is left on the card. */
+    fun deleteSurvey(entry: SurveyLibrary.Entry) = background {
+        if (survey?.folder == entry.folder) return@background
+        val error = try {
+            library.deleteArchived(entry.folder)
+            null
+        } catch (e: Exception) {
+            "Couldn't delete ${entry.name}: ${SurveyLibrary.describe(e)}."
+        }
+        val entries = library.list()
+        onMain {
+            surveys = entries
+            notice = error ?: "Deleted ${entry.name}."
+        }
     }
 
     fun createSurvey(info: SurveyInfo) = background {
@@ -576,7 +618,8 @@ class AppModel(
         io.execute {
             val read = ArrayList<Pair<SurveyInfo, List<cavesurvey.core.Shot>>>()
             var bad = 0
-            for (e in runCatching { library.list() }.getOrDefault(emptyList())) {
+            // Archived surveys are hidden, so they are left out of the totals too.
+            for (e in runCatching { library.list() }.getOrDefault(emptyList()).filter { !it.archived }) {
                 if (ticket != statsTicket) return@execute
                 val got = if (e.problem == null) runCatching { cavesurvey.core.stats.SurveyStats.readFolder(e.folder) }.getOrNull() else null
                 if (got == null) bad++ else read += got

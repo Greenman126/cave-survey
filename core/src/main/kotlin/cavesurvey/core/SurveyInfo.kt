@@ -20,6 +20,8 @@ data class SurveyInfo(
     val cave: String = "",
     /** Who drew the sketches. Empty in older surveys. */
     val sketcher: String = "",
+    /** Hidden from the survey list. The survey and its files are kept as they are. */
+    val archived: Boolean = false,
 ) {
     /** "Cave: …" and "Sketcher: …" for whichever are filled in, for the title lines of exports. */
     fun caveAndSketcher(): List<String> = buildList {
@@ -42,6 +44,8 @@ data class SurveyInfo(
         // Added after v1 shipped; older copies of the app skip keys they don't know.
         kv("cave", cave)
         kv("sketcher", sketcher)
+        // Only archived surveys carry the key, so archiving changes nothing else in the file.
+        if (archived) kv("archived", "yes")
         val body = sb.toString()
         return body + "crc=" + LineCodec.crcHex(body.toByteArray(Charsets.UTF_8)) + "\n"
     }
@@ -74,6 +78,7 @@ data class SurveyInfo(
                     comment = f["comment"] ?: "",
                     cave = f["cave"] ?: "",
                     sketcher = f["sketcher"] ?: "",
+                    archived = f["archived"] == "yes",
                 )
             } catch (e: Exception) {
                 return null

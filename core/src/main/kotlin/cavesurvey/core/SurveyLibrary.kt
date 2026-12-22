@@ -22,6 +22,8 @@ class SurveyLibrary(val root: File, private val clock: Clock = Clock.systemUTC()
         val problem: String? = null,
         /** True when the problem is that Android refused to let the app open the files. */
         val denied: Boolean = false,
+        /** Hidden from the survey list until unarchived. Still checked at start-up and backed up. */
+        val archived: Boolean = false,
     )
 
     /** Every survey folder. Never throws for one bad folder: that folder is listed with its problem. */
@@ -33,7 +35,8 @@ class SurveyLibrary(val root: File, private val clock: Clock = Clock.systemUTC()
                 val log = File(dir, SurveyFolder.LOG)
                 val modified = Instant.ofEpochMilli(maxOf(log.lastModified(), dir.lastModified()))
                 try {
-                    Entry(dir, SurveyInfoFile(dir).read().info?.name ?: dir.name, modified)
+                    val info = SurveyInfoFile(dir).read().info
+                    Entry(dir, info?.name ?: dir.name, modified, archived = info?.archived == true)
                 } catch (e: Exception) {
                     Entry(dir, dir.name, modified, problem = describe(e), denied = isDenied(e))
                 }
@@ -58,6 +61,34 @@ class SurveyLibrary(val root: File, private val clock: Clock = Clock.systemUTC()
     }
 
     fun open(folder: File) = SurveyFolder.open(folder, clock, appVersion)
+
+    /**
+     * Archives or unarchives a survey: only `survey.txt` changes, and its old copy goes to
+     * `backups/` as with any change. Shots and sketches are not touched. Don't call it on the
+     * survey that is open.
+     */
+    fun setArchived(folder: File, archived: Boolean) {
+        val file = SurveyInfoFile(folder)
+        val info = file.read().info ?: throw IOException("survey.txt can't be read, so it was left as it is")
+        if (info.archived != archived) file.write(info.copy(archived = archived))
+    }
+
+    /**
+     * Deletes an archived survey's folder for good. The folder is first renamed to a hidden
+     * name in one step, so the list never shows half a survey, then its files are removed.
+     * Refuses a survey that isn't archived.
+     */
+    fun deleteArchived(folder: File) {
+        val info = SurveyInfoFile(folder).read().info
+        if (info?.archived != true) throw IOException("only an archived survey can be deleted")
+        val gone = File(root, ".deleting-${folder.name}-${System.nanoTime() % 100000}")
+        if (!folder.renameTo(gone)) throw IOException("the folder couldn't be moved aside, so nothing was deleted")
+        Durable.syncDir(root)
+        gone.deleteRecursively()
+        // A delete cut short last time left its hidden folder behind; finish it now.
+        (root.listFiles() ?: emptyArray()).filter { it.isDirectory && it.name.startsWith(".deleting-") }
+            .forEach { it.deleteRecursively() }
+    }
 
     /**
      * Makes a new survey from an imported one and returns its folder. Never touches an existing

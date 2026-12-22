@@ -378,6 +378,29 @@ class SketchPictureTest {
         }
     }
 
+    /** The icon bar's symbol panel open on a phone: the rows of slots and All symbols. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun symbolPanelOnAPhone() = barPanel("sketch-symbols-phone-411dp", BarPanel.SYMBOLS)
+
+    /** The icon bar's settings panel open on a phone: preset, weight, drawing scale, pen only. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun settingsPanelOnAPhone() = barPanel("sketch-settings-phone-411dp", BarPanel.SETTINGS)
+
+    /** Upright on a small tablet: room for the current row's symbols in the bar itself. */
+    @Test @Config(qualifiers = "w600dp-h960dp-port-tvdpi")
+    fun sketchUpright600() = drawn("sketch-upright-600dp")
+
+    private fun barPanel(name: String, which: BarPanel) {
+        val model = model()
+        val s = survey(feet = true)
+        model.showSurvey(s)
+        idleUntil { !model.survexBusy && model.survex != null }
+        writeSketch(s, CavernLayout(model.survex).layout(s.info, s.shots))
+        val ui = SketchUi(cavesurvey.core.sketch.Toolbar.DEFAULT)
+        ui.panel = which
+        show(name, s, model, waitForPreview = false, ui = ui)
+    }
+
     /**
      * Scraps named, deleted and joined: Undo takes back a delete or a join as a whole, a delete
      * keeps the files, and a deleted scrap can be brought back later. The picture shows the
