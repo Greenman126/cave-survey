@@ -90,6 +90,14 @@ class CaveSurveyApp : Application() {
         get() = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("access_declined", false)
         set(v) { getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("access_declined", v).apply() }
 
+    /**
+     * The folder picked for SD card backups (a Storage Access Framework tree), or null when
+     * backups are off. See CardBackupController.
+     */
+    var cardTree: String?
+        get() = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("card_tree", null)
+        set(v) { getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("card_tree", v).apply() }
+
     private fun installCrashMarker() {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->

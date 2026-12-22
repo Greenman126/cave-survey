@@ -11,6 +11,9 @@ Every survey is a folder in `Documents/CaveSurvey/`:
 | `sketches/plan-1.svg`, `profile-1.svg` | The whole sketch, viewable in any browser | Replaced whole every 50 changes and on close (see `docs/SKETCH.md`) |
 | `backups/` | The last 20 copies of `survey.txt` and of each sketch SVG, and dated zips of the folder | Automatically, and a zip each time a survey is closed |
 
+With SD card backup on, a copy of each survey folder (without `backups/`) is kept in
+`CaveSurvey/` on the card; see `docs/CARD-BACKUP.md`.
+
 ## shots.log
 
     # cave-survey shots.log v1
