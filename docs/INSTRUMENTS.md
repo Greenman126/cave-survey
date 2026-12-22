@@ -59,12 +59,15 @@ in `shots.log`. Scan shots are always splays. Stations follow the shot list's "N
 If the app stops between saving the third shot and naming the earlier two, all three readings
 are still in the log; the earlier two just stay splays until renamed.
 
-A shot that points back along an earlier leg gets a red row on the shot list, since a BRIC4
-backsight is named as the next leg forward (3 to 4 rather than 3 to 2). It counts as a
-backsight when it is taken from that leg's to-station, its length is within 5% (or 10 cm on a
-short leg), its azimuth is within 5° of the leg's turned round, and its inclination is within
-5° of the leg's with the sign flipped. Azimuth is not compared when both shots are steeper
-than 75°. The first reading is caught while it is still a splay. See `core/.../Backsights.kt`.
+Backsights are marked on the shot list. A leg shot is a backsight when it is taken from an
+earlier leg's to-station and either names that leg's from-station (3 to 2 after 2 to 3), or
+points back along it within a loose window: length within 10% (or 30 cm), azimuth turned round
+and inclination with the sign flipped within 15°. The second case is needed because a BRIC4
+backsight is named as the next leg forward (3 to 4 rather than 3 to 2). A backsight that agrees
+with its foresight (the mean of that leg's shots) within 2° on azimuth and on inclination, as
+BCRA grade 5 asks, gets a quiet blue row; one further off gets a red row. Length is not judged.
+When both are steeper than 75° only inclination is judged. Splays are never marked. See
+`core/.../Backsights.kt`.
 
 ## Dropped links
 

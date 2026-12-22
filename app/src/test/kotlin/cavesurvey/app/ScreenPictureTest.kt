@@ -75,14 +75,15 @@ class ScreenPictureTest {
     @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
     fun shotListSideways() = shotList("shot-list-sideways-960dp")
 
-    /** Three BRIC4 readings shot back from 7 towards 6: the app names them 7 to 8, and the rows turn red. */
+    /**
+     * A backsight named 7 to 6 that agrees with 6 to 7 (quiet blue row), then three BRIC4 readings
+     * shot back towards 6 that the app named 7 to 8, about 4° off (red rows).
+     */
     private fun backsightList(name: String) {
         val model = survexModel()
         val s = sampleSurvey()
-        repeat(2) { s.record(ShotKind.SHOT, 2.97 - it * 0.02, 67.6 + it * 0.4, 5.8, from = "7") }
-        val third = s.record(ShotKind.SHOT, 2.96, 67.9, 6.1, from = "7", to = "8")
-        s.shots.filter { it.from == "7" && it.to == null && it.kind == ShotKind.SHOT }.forEach { s.edit(it.id, mapOf("to" to "8")) }
-        check(third is cavesurvey.core.RecordResult.Saved)
+        s.record(ShotKind.MANUAL, 2.96, 68.0, 5.5, from = "7", to = "6", comment = "backsight")
+        repeat(3) { s.record(ShotKind.SHOT, 2.97 - it * 0.01, 71.0 + it * 0.1, 6.2, from = "7", to = "8") }
         model.showSurvey(s)
         waitForSurvex(model)
         captureRoboImage("build/screenshots/$name.png") {
