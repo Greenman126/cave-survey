@@ -43,3 +43,16 @@ edge-to-edge screens, and targets Android 15 (API 35).
 - The storage permission prompt and that surveys appear in `Documents/CaveSurvey` in My Files.
 - Speed of the shot list on the Exynos 7870 with a few thousand shots.
 - Pulling the battery while saving, then checking the recovery screen.
+
+## Screen pictures
+
+Drawn by Robolectric on Android 9 at the sizes the Tab Active2 may report (CI redraws them
+on every run). They show the layout, not how it feels with gloves.
+
+| Sideways, 960 dp | Sideways, 853 dp | Upright, 600 dp |
+|---|---|---|
+| ![](screens/shot-list-sideways-960dp.png) | ![](screens/shot-list-sideways-853dp.png) | ![](screens/shot-list-upright-600dp.png) |
+
+Recovery screen after a crash with one damaged line:
+
+![](screens/recovery-sideways-960dp.png)
