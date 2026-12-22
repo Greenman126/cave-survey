@@ -26,7 +26,7 @@ standard lines are 3 cm wide and pit ticks, stamps and arrows grow with the weig
 - No experience levels: every tool is on the screen.
 - One properties panel (Select mode, tap an item) instead of a dialog per item type:
   symbol, weight, reverse, close, size, turn, text, delete.
-- Scraps, cross-section viewports, reference images and the title block come later.
+- Cross-section viewports, reference images and the title block come later.
 
 ## Using it
 
@@ -50,6 +50,15 @@ standard lines are 3 cm wide and pit ticks, stamps and arrows grow with the weig
   you zoom out, so the grid never jumps. The scale bar at the bottom left is a round length,
   and names the grid step and the drawing scale. **Paper** zooms to true paper size on the
   screen. The grid is only on the screen; the SVG file does not have it.
+- **Scraps**: each view can be drawn in several scraps, one passage or one trip each. The
+  **Scrap** button in the top bar names the scrap on the screen and opens a strip with every
+  scrap (and how many items it has), **+ New scrap**, and **Behind**. A new scrap is a clean
+  page with the centreline and stations; the walls of the other scraps show faintly behind it
+  so the new passage lines up with them. **Behind** steps through Walls (the default), All and
+  None. Only the scrap on the screen can be drawn on, erased or picked in Select. Undo and Redo
+  work on the scrap on the screen; each scrap has its own list. **Fit** shows every scrap.
+  The sketch opens on the scrap last drawn in, or on the last scrap. A new scrap that is
+  never drawn in leaves no files and is gone when the sketch closes.
 - **Change slots**: tap a slot, then choose a symbol for it. The toolbar is kept in
   `Documents/CaveSurvey/sketch-toolbar.txt`.
 
@@ -59,8 +68,15 @@ Each survey folder gets a `sketches/` folder:
 
 | File | Holds | Written |
 |---|---|---|
-| `plan-1.log`, `profile-1.log` | Every stroke and edit, one line each with a checksum | Appended and synced before the stroke counts |
-| `plan-1.svg`, `profile-1.svg` | The whole sketch | Replaced atomically every 50 changes and when the screen closes; the last 20 copies are in `backups/` |
+| `plan-1.log`, `profile-1.log` | Every stroke and edit of scrap 1, one line each with a checksum | Appended and synced before the stroke counts |
+| `plan-1.svg`, `profile-1.svg` | The whole of scrap 1 | Replaced atomically every 50 changes and when the screen closes; the last 20 copies are in `backups/` |
+| `plan-2.log`, `plan-2.svg`, … | Scrap 2 and on, the same way | The same |
+
+Each scrap is a sketch of its own: its own log, SVG, backups, item numbers and undo list, so a
+crash or a damaged file in one scrap touches no other. Scrap 1 is the sketch a survey had
+before scraps came, so older surveys open with their drawing as scrap 1 and nothing changes on
+disk. When the sketch screen closes, the scrap on the screen is written, and any other scrap
+that changed (a reshape, say).
 
 The SVG opens in any browser or Inkscape. Each item is one `<g>` element: its `cs:item`
 attribute is the app's record (symbol, weight, points and the legs they are tied to), and
@@ -71,7 +87,7 @@ Opening a sketch reads the SVG and replays the log lines made after it. A damage
 is skipped; a damaged SVG is replaced by its newest good backup, and the log keeps the lines
 since the snapshot before the newest, so nothing is lost. `SketchCrashTest` kills a
 stand-in app at random moments while it draws and rewrites the SVG, and checks that no
-saved stroke is lost.
+saved stroke is lost; a second run draws in two scraps by turns and checks both.
 
 ## When Survex closes a loop
 
@@ -80,7 +96,8 @@ along it is and how far to its side. Near a junction it is tied to up to three l
 weighted by closeness, so lines bend smoothly. Symbols keep their size and turn with their
 leg. Pit ticks and the like are redrawn from the moved line.
 
-When new station positions arrive (Survex, or the quick traverse before Survex has run):
+When new station positions arrive (Survex, or the quick traverse before Survex has run),
+every scrap of the view is checked together, and one answer covers them all:
 
 - Moves under 2 mm are ignored.
 - Moves up to 5 cm are applied once the pen is lifted.
@@ -89,7 +106,8 @@ When new station positions arrive (Survex, or the quick traverse before Survex h
   **Reshape** (the drawing follows the stations) or **Keep as drawn** (the banner closes and
   the drawing stays put, through later Survex runs too). While kept, a small **Reshape…**
   button at the top brings the banner back. The zoom buttons hide while the banner shows.
-- Applying is one change in the log, so Undo brings the old shape back.
+- Applying is one change in each scrap's log, so Undo brings the old shape back, one scrap at
+  a time (Undo works on the scrap on the screen).
 - An item whose leg was deleted is tied to the nearest remaining leg, kept where it is, and
   marked for a look. Nothing is deleted.
 
@@ -116,14 +134,19 @@ bigger one is exported as drawn, and the dialog says to open the sketch and choo
 - **Sketches (SVG)**, `<survey> <date> plan.svg` and `profile.svg`: the whole drawing on
   one page at the drawing scale, one unit to a millimetre of paper, for finishing a map in
   Inkscape or Illustrator. Layers: Grid, Splays, Centreline, Stations, Sketch, Title and
-  scale. Each drawn item is its own group named after its symbol.
+  scale. Inside Sketch each scrap is a layer of its own (Scrap 1, Scrap 2…), so scraps can be
+  shown, hidden or moved apart. Each drawn item is its own group named after its symbol.
 
-`SketchExportTest` checks the scale (20 ft is 72 points; the SVG scale bar is its true
+Both take every scrap with something in it; the PDF draws them together as one map.
+
+`SketchExportTest` checks that every scrap is exported, a layer each in the SVG with ids that
+don't repeat, and the scale (20 ft is 72 points; the SVG scale bar is its true
 length in millimetres), that sheets start and end on bold grid lines and cover every station.
 
 ## Not done yet
 
-- Cross-sections, reference images, layers (scraps), photos and audio points.
+- Cross-sections, reference images, photos and audio points.
+- Naming, joining, moving or deleting scraps (a scrap can be erased empty).
 - PNG and Therion export, and a PNG written on close.
 - Editing presets and weights on the device (the file can be edited).
 - Joining a new stroke onto the end of an existing line.
