@@ -51,7 +51,8 @@ class InstrumentPictureTest {
         val deadline = System.currentTimeMillis() + 15_000
         while (!ok()) {
             check(System.currentTimeMillis() < deadline) { "timed out waiting for $what" }
-            shadowOf(android.os.Looper.getMainLooper()).idle()
+            // Moves the main thread's clock on too, so the 1.5 s pause before Survex runs passes.
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
             Thread.sleep(20)
         }
         shadowOf(android.os.Looper.getMainLooper()).idle()
