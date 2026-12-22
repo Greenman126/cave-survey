@@ -17,8 +17,10 @@ Every survey is a folder in `Documents/CaveSurvey/`:
     3 2026-12-21T14:06:02.009Z delete shot=1 crc=b5d9202a
 
 - Each line starts with its entry number and UTC time, then the kind of entry.
-- `reading` is a measurement: `kind` (shot, scan or manual), stations, `dist` in metres,
-  `az` and `inc` in degrees, and for instrument readings `src` (which device), `idx` (its
+- `reading` is a measurement: `kind` (shot, scan or manual), stations, `dist` in the
+  survey's unit (`length=` in `survey.txt`: feet for new surveys unless metres is picked,
+  metres for surveys made before feet became the default; no `length=` means metres), `az` and `inc` in degrees
+  (`inc` negative for down), and for instrument readings `src` (which device), `idx` (its
   shot number, used to skip readings sent twice), `roll`, `dip` and `raw` (packet bytes).
 - `edit`, `delete` and `restore` point at a reading by its number with `shot=`. An empty
   value in an edit clears that field.

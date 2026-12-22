@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cavesurvey.core.plot.ExtendedProfile
 import cavesurvey.core.plot.Layout
+import cavesurvey.core.Lengths
 import cavesurvey.core.plot.Profile
 import cavesurvey.core.plot.SimpleTraverse
 import cavesurvey.core.plot.SurveyLayout
@@ -109,6 +110,8 @@ fun PlotScreen(model: AppModel, method: SurveyLayout = SimpleTraverse, initialVi
     var showLabels by remember { mutableStateOf(true) }
     var selected by remember { mutableStateOf<String?>(null) }
     val plot = data.getOrNull()
+    // Positions are in metres; lengths are shown in the survey's own unit.
+    val unit = survey.info.lengthUnit
     val drawing = remember(plot, view) { plot?.let { if (view == PlotView.PLAN) planDrawing(it.layout) else profileDrawing(it) } }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -122,7 +125,7 @@ fun PlotScreen(model: AppModel, method: SurveyLayout = SimpleTraverse, initialVi
                 Spacer(Modifier.size(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(survey.info.name, style = MaterialTheme.typography.titleLarge, color = Field.text, maxLines = 1)
-                    Text(summary(plot?.layout), style = MaterialTheme.typography.bodySmall, color = Field.muted, maxLines = 2)
+                    Text(summary(plot?.layout, unit), style = MaterialTheme.typography.bodySmall, color = Field.muted, maxLines = 2)
                 }
                 if (wide) {
                     Spacer(Modifier.size(12.dp))
@@ -141,8 +144,8 @@ fun PlotScreen(model: AppModel, method: SurveyLayout = SimpleTraverse, initialVi
                     failure != null -> Message("The plot could not be drawn (${failure.message}). Your shots are not affected.")
                     drawing == null || drawing.names.isEmpty() ->
                         Message("No shots to draw yet. Add a leg on the shot list and it shows here.")
-                    else -> PlotCanvas(drawing, view, showSplays, showLabels, selected, { selected = it },
-                        info = { InfoPanel(plot!!, view, selected) })
+                    else -> PlotCanvas(drawing, view, showSplays, showLabels, selected, { selected = it }, unit,
+                        info = { InfoPanel(plot!!, view, selected, unit) })
                 }
             }
         }
@@ -199,6 +202,7 @@ private fun PlotCanvas(
     showLabels: Boolean,
     selected: String?,
     onSelect: (String?) -> Unit,
+    unit: String,
     info: @Composable () -> Unit,
 ) {
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
@@ -322,7 +326,7 @@ private fun PlotCanvas(
                 }
             }
 
-            scaleBar(scale, px, measurer.measure(barLabel(scale, px), smallStyle))
+            scaleBar(scale, px, unit, measurer.measure(barLabel(scale, px, unit), smallStyle))
             if (view == PlotView.PLAN) northArrow(px, measurer.measure("N", labelStyle))
         }
 
@@ -341,20 +345,22 @@ private fun PlotCanvas(
 }
 
 @Composable
-private fun InfoPanel(plot: PlotData, view: PlotView, selected: String?) {
+private fun InfoPanel(plot: PlotData, view: PlotView, selected: String?, unit: String) {
     val layout = plot.layout
+    val u = Lengths.short(unit)
+    fun len(metres: Double, decimals: Int) = fmt(Lengths.fromMetres(metres, unit), decimals)
     val lines = buildList {
         val s = selected?.let { layout.stations[it] }
         if (s != null) {
             val o = layout.origin ?: ""
-            add("Station ${s.name}: ${fmt(abs(s.at.x), 1)} m ${if (s.at.x >= 0) "east" else "west"}, " +
-                "${fmt(abs(s.at.y), 1)} m ${if (s.at.y >= 0) "north" else "south"}, " +
-                "${fmt(abs(s.at.z), 1)} m ${if (s.at.z >= 0) "above" else "below"} station $o")
+            add("Station ${s.name}: ${len(abs(s.at.x), 1)} $u ${if (s.at.x >= 0) "east" else "west"}, " +
+                "${len(abs(s.at.y), 1)} $u ${if (s.at.y >= 0) "north" else "south"}, " +
+                "${len(abs(s.at.z), 1)} $u ${if (s.at.z >= 0) "above" else "below"} station $o")
         }
         val worst = layout.misclosures.maxByOrNull { it.relative }
         if (worst != null) {
             val others = layout.misclosures.size - 1
-            add("Loop ${worst.from}–${worst.to} misses by ${fmt(worst.error.length, 2)} m " +
+            add("Loop ${worst.from}–${worst.to} misses by ${len(worst.error.length, 2)} $u " +
                 "(${fmt(worst.relative * 100, 1)}%)" + if (others > 0) ", and ${plural(others, "other loop")}" else "")
         }
         addAll(layout.notes)
@@ -390,12 +396,14 @@ private class LabelSpace(private val cell: Float) {
     }
 }
 
-private fun summary(layout: Layout?): String {
+private fun summary(layout: Layout?, unit: String): String {
     if (layout == null) return ""
     val stations = layout.stations.size
     val zs = layout.stations.values.map { it.at.z }
     val depth = if (zs.isEmpty()) 0.0 else zs.max() - zs.min()
-    return "${plural(stations, "station")} · ${fmt(layout.totalLegLength, 1)} m surveyed · ${fmt(depth, 1)} m deep"
+    val u = Lengths.short(unit)
+    return "${plural(stations, "station")} · ${fmt(Lengths.fromMetres(layout.totalLegLength, unit), 1)} $u surveyed · " +
+        "${fmt(Lengths.fromMetres(depth, unit), 1)} $u deep"
 }
 
 private fun planDrawing(l: Layout): Drawing {
@@ -441,15 +449,23 @@ private fun bounds(points: List<Offset>): Rect? {
     return Rect(good.minOf { it.x }, good.minOf { it.y }, good.maxOf { it.x }, good.maxOf { it.y })
 }
 
-/** A round length (1, 2 or 5 times a power of ten) that draws about 120 dp long. */
-private fun barMetres(scale: Float, px: Float): Double {
-    val target = 120.0 * px / scale
+/**
+ * A round length in the survey's unit (1, 2 or 5 times a power of ten feet or metres) that
+ * draws about 120 dp long. Returned in metres, the unit the plot is drawn in.
+ */
+private fun barMetres(scale: Float, px: Float, unit: String): Double {
+    val target = Lengths.fromMetres(120.0 * px / scale, unit)
     val p = 10.0.pow(floor(log10(target)))
-    return listOf(1.0, 2.0, 5.0, 10.0).map { it * p }.lastOrNull { it <= target * 1.3 } ?: p
+    val round = listOf(1.0, 2.0, 5.0, 10.0).map { it * p }.lastOrNull { it <= target * 1.3 } ?: p
+    return Lengths.toMetres(round, unit)
 }
 
-private fun barLabel(scale: Float, px: Float): String {
-    val m = barMetres(scale, px)
+private fun barLabel(scale: Float, px: Float, unit: String): String {
+    val m = barMetres(scale, px, unit)
+    if (Lengths.isFeet(unit)) {
+        val ft = Lengths.fromMetres(m, unit)
+        return if (ft >= 1) "${fmt(ft, 0)} ft" else "${fmt(ft * 12, 0)} in"
+    }
     return when {
         m >= 1000 -> "${fmt(m / 1000, 0)} km"
         m >= 1 -> "${fmt(m, 0)} m"
@@ -458,8 +474,8 @@ private fun barLabel(scale: Float, px: Float): String {
     }
 }
 
-private fun DrawScope.scaleBar(scale: Float, px: Float, label: TextLayoutResult) {
-    val length = (barMetres(scale, px) * scale).toFloat()
+private fun DrawScope.scaleBar(scale: Float, px: Float, unit: String, label: TextLayoutResult) {
+    val length = (barMetres(scale, px, unit) * scale).toFloat()
     val left = 16f * px
     val y = 22f * px
     val c = Field.muted

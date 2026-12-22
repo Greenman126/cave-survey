@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import cavesurvey.core.Lengths
 import cavesurvey.core.Shot
 import cavesurvey.core.ShotFlag
 import java.util.Locale
@@ -53,6 +54,7 @@ fun ShotListScreen(model: AppModel) {
     val next = remember(model.revision) { nextStations(shots) }
     var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Shot?>(null) }
+    val unit = survey.info.lengthUnit
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 720.dp
@@ -69,7 +71,7 @@ fun ShotListScreen(model: AppModel) {
             }
             if (wide) {
                 Row(Modifier.fillMaxSize()) {
-                    ShotTable(shots, Modifier.weight(1f).fillMaxHeight(), wide = true) { editing = it }
+                    ShotTable(shots, Modifier.weight(1f).fillMaxHeight(), wide = true, unit = unit) { editing = it }
                     Column(
                         Modifier.width(320.dp).fillMaxHeight().background(Field.panel)
                             .verticalScroll(rememberScrollState()).padding(20.dp),
@@ -80,7 +82,7 @@ fun ShotListScreen(model: AppModel) {
                     }
                 }
             } else {
-                ShotTable(shots, Modifier.weight(1f).fillMaxWidth(), wide = false) { editing = it }
+                ShotTable(shots, Modifier.weight(1f).fillMaxWidth(), wide = false, unit = unit) { editing = it }
                 Column(Modifier.fillMaxWidth().background(Field.panel).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SurvexStrip(model)
@@ -93,14 +95,16 @@ fun ShotListScreen(model: AppModel) {
     if (adding) {
         ShotDialog(initial = null, suggestedFrom = next.first, suggestedTo = next.second,
             onDismiss = { adding = false },
-            onSave = { r -> adding = false; model.addManual(r.from, r.to, r.distance, r.azimuth, r.clino, r.comment) })
+            onSave = { r -> adding = false; model.addManual(r.from, r.to, r.distance, r.azimuth, r.clino, r.comment) },
+            lengthUnit = unit)
     }
     editing?.let { shot ->
         ShotDialog(initial = shot, suggestedFrom = shot.from ?: "", suggestedTo = shot.to ?: "",
             onDismiss = { editing = null },
             onSave = { r -> editing = null; changesFor(shot, r).takeIf { it.isNotEmpty() }?.let { model.edit(shot.id, it) } },
             onDelete = { editing = null; model.delete(shot.id) },
-            onRestore = { editing = null; model.restore(shot.id) })
+            onRestore = { editing = null; model.restore(shot.id) },
+            lengthUnit = unit)
     }
 }
 
@@ -135,12 +139,12 @@ private val columns = listOf(0.9f, 0.9f, 1.1f, 1.1f, 1.0f)
 private const val NOTE_WEIGHT = 2.6f
 
 @Composable
-private fun ShotTable(shots: List<Shot>, modifier: Modifier, wide: Boolean, onTap: (Shot) -> Unit) {
+private fun ShotTable(shots: List<Shot>, modifier: Modifier, wide: Boolean, unit: String, onTap: (Shot) -> Unit) {
     val state = rememberLazyListState()
     LaunchedEffect(shots.size) { if (shots.isNotEmpty()) state.scrollToItem(shots.size - 1) }
     Column(modifier) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
-            listOf("FROM", "TO", "DIST m", "AZI °", "INC °").forEachIndexed { i, h ->
+            listOf("FROM", "TO", "DIST ${Lengths.short(unit)}", "AZI °", "INC °").forEachIndexed { i, h ->
                 Text(h, Modifier.weight(columns[i]), style = MaterialTheme.typography.labelMedium, color = Field.muted,
                     textAlign = if (i >= 2) TextAlign.End else TextAlign.Start)
             }

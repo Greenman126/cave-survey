@@ -10,7 +10,7 @@ The screen only reads the shots already in memory. It never writes to the survey
   with gloves. **Fit** brings the whole survey back.
 - Tap a station to see how far it is east, north and above or below the first station.
 - The first station has a green ring. The scale bar sits top left; the plan has a north arrow.
-- A loop that doesn't close is reported under the plot with its miss in metres and percent.
+- A loop that doesn't close is reported under the plot with its miss (in the survey's unit, feet or metres) and percent.
   In the profile, the leg that closes a loop is drawn dashed from one end.
 
 ## How positions are worked out (for now)

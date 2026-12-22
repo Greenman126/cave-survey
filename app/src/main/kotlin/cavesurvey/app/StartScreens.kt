@@ -21,6 +21,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import cavesurvey.core.Lengths
 import cavesurvey.core.SurveyInfo
 import cavesurvey.core.SurveyLibrary
 import java.time.ZoneId
@@ -216,6 +219,7 @@ fun NewSurveyDialog(onDismiss: () -> Unit, onCreate: (SurveyInfo) -> Unit) {
     var name by remember { mutableStateOf("") }
     var team by remember { mutableStateOf("") }
     var declination by remember { mutableStateOf("") }
+    var unit by remember { mutableStateOf(Lengths.NEW_SURVEY_UNIT) }
     val decl = declination.replace(',', '.').toDoubleOrNull()
     val ok = name.isNotBlank() && (declination.isBlank() || (decl != null && decl in -90.0..90.0))
     Dialog(onDismissRequest = onDismiss) {
@@ -232,10 +236,24 @@ fun NewSurveyDialog(onDismiss: () -> Unit, onCreate: (SurveyInfo) -> Unit) {
             OutlinedTextField(declination, { declination = it }, label = { Text("Declination in degrees (optional)") },
                 singleLine = true, textStyle = MaterialTheme.typography.bodyLarge,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text), modifier = Modifier.fillMaxWidth())
+            // Shots are typed and saved in this unit, and survey.svx tells Survex the same.
+            Text("Tape readings in", style = MaterialTheme.typography.labelLarge, color = Field.muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                for ((choice, label) in listOf(Lengths.FEET to "Feet", Lengths.METRES to "Metres")) {
+                    Row(
+                        Modifier.heightIn(min = Field.touch).clickable { unit = choice }.padding(end = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(unit == choice, { unit = choice },
+                            colors = RadioButtonDefaults.colors(selectedColor = Field.accent))
+                        Text(label, style = MaterialTheme.typography.bodyLarge, color = Field.text)
+                    }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 BigButton("Cancel", onDismiss)
                 BigButton("Create", {
-                    onCreate(SurveyInfo(name = name.trim(), team = team.trim(), declination = decl))
+                    onCreate(SurveyInfo(name = name.trim(), team = team.trim(), declination = decl, lengthUnit = unit))
                 }, primary = true, enabled = ok)
             }
         }
