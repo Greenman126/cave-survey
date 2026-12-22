@@ -40,7 +40,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cavesurvey.core.Lengths
-import cavesurvey.app.instrument.InstrumentPanel
+import cavesurvey.app.instrument.InstrumentButton
 import cavesurvey.core.Shot
 import cavesurvey.core.ShotFlag
 import cavesurvey.core.instrument.Stations
@@ -89,7 +89,7 @@ fun ShotListScreen(model: AppModel) {
         val stats: @Composable () -> Unit = { ToolButton("Stats", { model.openSurveyStats() }) }
         Column(Modifier.fillMaxSize()) {
             Header(survey.info.name, shots, pending, onBack = { model.closeSurvey() }, onDetails = { details = true },
-                tools = if (wide) tools else stats)
+                tools = if (wide) tools else stats, instrument = { InstrumentButton(model.instrument) })
             if (!wide) {
                 // Upright the toolbar gets its own row, with the next leg at its end.
                 Row(
@@ -122,7 +122,6 @@ fun ShotListScreen(model: AppModel) {
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text("Next leg ${next.first} → ${next.second}", style = MaterialTheme.typography.titleMedium, color = Field.text)
-                        InstrumentPanel(model.instrument, compact = false)
                         SurvexStrip(model)
                     }
                 }
@@ -130,7 +129,6 @@ fun ShotListScreen(model: AppModel) {
                 ShotTable(shots, extends, onExtend, Modifier.weight(1f).fillMaxWidth(), wide = false, unit = unit) { editing = it }
                 Column(Modifier.fillMaxWidth().background(Field.panel).padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    InstrumentPanel(model.instrument, compact = true)
                     SurvexStrip(model)
                 }
             }
@@ -158,10 +156,13 @@ fun ShotListScreen(model: AppModel) {
     }
 }
 
-/** The slim bar along the top: back, the survey's name and state, and the toolbar when wide. */
+/**
+ * The slim bar along the top: back, the survey's name and state, the toolbar when wide, and
+ * the instrument button with its connected dot at the end.
+ */
 @Composable
 private fun Header(name: String, shots: List<Shot>, pending: Int, onBack: () -> Unit, onDetails: () -> Unit,
-                   tools: (@Composable () -> Unit)?) {
+                   tools: (@Composable () -> Unit)?, instrument: @Composable () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -187,6 +188,7 @@ private fun Header(name: String, shots: List<Shot>, pending: Int, onBack: () -> 
             // Cave, team and sketcher, for the survey sheet and exports.
             ToolButton("Details", onDetails, solid = false)
             tools?.invoke()
+            instrument()
         }
     }
     HorizontalDivider(color = Field.line)
@@ -215,7 +217,7 @@ private fun ShotTable(shots: List<Shot>, extends: Map<Long, ShotExtend>, onExten
                 style = MaterialTheme.typography.labelMedium, color = Field.muted)
         }
         if (shots.isEmpty()) {
-            Text("No shots yet. Connect the BRIC4, or tap By hand to type one in.", Modifier.padding(16.dp),
+            Text("No shots yet. Tap the BRIC4 button at the top right to connect, or tap By hand to type one in.", Modifier.padding(16.dp),
                 style = MaterialTheme.typography.bodyLarge, color = Field.muted)
         }
         LazyColumn(Modifier.fillMaxSize(), state = state) {
