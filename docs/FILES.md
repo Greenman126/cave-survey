@@ -1,0 +1,30 @@
+# Survey folders and files
+
+Every survey is a folder in `Documents/CaveSurvey/`:
+
+| File | Holds | Written |
+|---|---|---|
+| `survey.txt` | Name, date, team, units, declination, instrument, comment | Replaced whole on change; older copies in `backups/` |
+| `shots.log` | Every reading, edit, delete and restore, one line each | Appended and synced line by line; never rewritten |
+| `survey.svx` | The current shots as Survex data | Replaced whole after every change |
+| `backups/` | The last 20 copies of `survey.txt` and dated zips of the folder | Automatically, and a zip each time a survey is closed |
+
+## shots.log
+
+    # cave-survey shots.log v1
+    1 2026-12-21T14:03:12.345Z reading kind=manual from=0 to=1 dist=4.312 az=231.4 inc=-12.6 crc=cb1ce073
+    2 2026-12-21T14:05:40.101Z edit shot=1 to=1a comment=pit%20on%20left crc=15ff9cce
+    3 2026-12-21T14:06:02.009Z delete shot=1 crc=b5d9202a
+
+- Each line starts with its entry number and UTC time, then the kind of entry.
+- `reading` is a measurement: `kind` (shot, scan or manual), stations, `dist` in metres,
+  `az` and `inc` in degrees, and for instrument readings `src` (which device), `idx` (its
+  shot number, used to skip readings sent twice), `roll`, `dip` and `raw` (packet bytes).
+- `edit`, `delete` and `restore` point at a reading by its number with `shot=`. An empty
+  value in an edit clears that field.
+- Spaces, `%`, `=` and line breaks inside values are written as `%20`, `%25`, `%3D` and so on.
+- `crc=` is the CRC-32 of everything before ` crc=`. A line that fails it is skipped with
+  a warning and the rest of the file is read normally. Nothing is ever deleted from the file.
+
+The current shot list is worked out by reading the file from the top. Entry numbers are
+never reused, even after damage.

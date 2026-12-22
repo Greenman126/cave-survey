@@ -1,0 +1,235 @@
+package cavesurvey.core
+
+import java.io.File
+import java.io.IOException
+import java.time.Clock
+import java.time.Instant
+
+/** What opening a survey found. Anything listed in [problems] sends the app to the recovery screen. */
+data class SurveyCheck(
+    val folder: File,
+    val shotsRead: Int,
+    val damagedLines: List<DamagedLine>,
+    val endedMidLine: Boolean,
+    val infoProblem: String?,
+    val infoRestoredFrom: File?,
+    val leftoverTempFiles: List<String>,
+    val replayWarnings: List<ReplayWarning>,
+) {
+    val problems: List<String>
+        get() = buildList {
+            if (infoProblem != null) {
+                add(if (infoRestoredFrom != null) "$infoProblem; restored from backup ${infoRestoredFrom.name}"
+                    else "$infoProblem; no good backup, a new one was made from the folder name")
+            }
+            for (d in damagedLines) add("shots.log line ${d.lineNumber} is damaged (${d.reason}) and was skipped")
+            if (endedMidLine) add("shots.log ended part-way through a line, as after a power cut")
+        }
+
+    val isClean: Boolean get() = problems.isEmpty()
+}
+
+sealed class RecordResult {
+    /** Saved and synced: safe to tell the instrument it arrived. */
+    data class Saved(val shot: Shot) : RecordResult()
+    /** The instrument sent this reading before; it was not stored again. Safe to acknowledge. */
+    data class Duplicate(val key: String) : RecordResult()
+    /** Could not be saved; held in memory and retried. Do not acknowledge to the instrument. */
+    data class Pending(val shot: Shot, val error: IOException) : RecordResult()
+}
+
+/**
+ * One survey's folder, the real record of the survey:
+ *
+ *     survey.txt    name, date, team, units, declination (replaced whole on change)
+ *     shots.log     every reading, edit and delete, appended and synced line by line
+ *     survey.svx    the current shots as Survex data (replaced whole on every save)
+ *     backups/      older copies of survey.txt and survey.svx, and zips of the folder
+ *
+ * All changes go through this class, which keeps the rules: save before acknowledging, never
+ * change or erase in place, and write whole files by temporary copy and rename.
+ */
+class SurveyFolder private constructor(
+    val folder: File,
+    private val clock: Clock,
+    private val appVersion: String,
+) {
+    companion object {
+        const val LOG = "shots.log"
+        const val SVX = "survey.svx"
+        const val BACKUPS = "backups"
+
+        /** Creates a new survey folder. Fails if the folder already holds a survey. */
+        fun create(folder: File, info: SurveyInfo, clock: Clock = Clock.systemUTC(), appVersion: String = "dev"): SurveyFolder {
+            if (File(folder, LOG).exists() || File(folder, SurveyInfoFile.NAME).exists()) {
+                throw IOException("${folder.name} already holds a survey")
+            }
+            folder.mkdirs()
+            File(folder, BACKUPS).mkdirs()
+            SurveyInfoFile(folder).write(info)
+            ShotLog(File(folder, LOG)).create()
+            return open(folder, clock, appVersion)
+        }
+
+        /**
+         * Opens a survey, checking and repairing what it safely can: leftover temporary files
+         * are removed, a damaged survey.txt is restored from its newest good backup, and
+         * damaged log lines are skipped (never deleted). Read [check] to see what was found.
+         */
+        fun open(folder: File, clock: Clock = Clock.systemUTC(), appVersion: String = "dev"): SurveyFolder {
+            val s = SurveyFolder(folder, clock, appVersion)
+            s.load()
+            return s
+        }
+
+        fun isSurvey(folder: File) = File(folder, LOG).exists() || File(folder, SurveyInfoFile.NAME).exists()
+    }
+
+    private val log = ShotLog(File(folder, LOG))
+    private val infoFile = SurveyInfoFile(folder)
+    private val entries = ArrayList<LogEntry>()
+    private val pending = ArrayList<LogEntry>()
+    private var nextSeq = 1L
+    private var dedupe = HashSet<String>()
+    private var reduced: ShotReducer.Result = ShotReducer.Result(emptyList(), emptyList(), emptySet())
+
+    lateinit var info: SurveyInfo
+        private set
+    lateinit var check: SurveyCheck
+        private set
+
+    val shots: List<Shot> @Synchronized get() = reduced.shots
+    val pendingCount: Int @Synchronized get() = pending.size
+
+    private fun load() {
+        val leftovers = removeLeftoverTempFiles()
+        val loaded = infoFile.read()
+        info = loaded.info ?: SurveyInfo(name = folder.name)
+        if (loaded.problem != null) {
+            // Put a good survey.txt back. The damaged one, if any, goes to backups first.
+            infoFile.write(info)
+        }
+        if (!log.exists()) log.create()
+        val read = log.read()
+        entries.clear()
+        entries.addAll(read.entries)
+        // Never reuse a number, even one that may belong to a damaged line.
+        nextSeq = maxOf(read.maxSeq, read.lineCount.toLong()) + 1
+        recompute()
+        check = SurveyCheck(
+            folder = folder,
+            shotsRead = read.entries.count { it is LogEntry.Reading },
+            damagedLines = read.damaged,
+            endedMidLine = read.endsMidLine,
+            infoProblem = loaded.problem,
+            infoRestoredFrom = loaded.fromBackup,
+            leftoverTempFiles = leftovers,
+            replayWarnings = reduced.warnings,
+        )
+    }
+
+    private fun removeLeftoverTempFiles(): List<String> {
+        val removed = ArrayList<String>()
+        for (dir in listOf(folder, File(folder, BACKUPS))) {
+            for (f in dir.listFiles() ?: emptyArray()) {
+                if (f.isFile && Durable.TMP_MARK in f.name) {
+                    if (f.delete()) removed += f.name
+                }
+            }
+        }
+        return removed
+    }
+
+    private fun recompute() {
+        val pendingSeqs = pending.map { it.seq }.toSet()
+        reduced = ShotReducer.reduce(entries + pending, pendingSeqs)
+        dedupe = HashSet(reduced.dedupeKeys)
+    }
+
+    /**
+     * Stores a reading. Returns only once it is synced to disk, so the caller can then tell
+     * the instrument it arrived. A reading the instrument already sent is not stored twice.
+     */
+    @Synchronized
+    fun record(
+        kind: ShotKind, distance: Double, azimuth: Double, clino: Double,
+        from: String? = null, to: String? = null,
+        source: String? = null, index: Long? = null,
+        roll: Double? = null, dip: Double? = null, comment: String? = null, raw: String? = null,
+    ): RecordResult {
+        val key = if (source != null && index != null) "$source#$index" else null
+        if (key != null && key in dedupe) return RecordResult.Duplicate(key)
+        val e = LogEntry.Reading(nextSeq++, now(), kind, distance, azimuth, clino,
+            from = from?.trim()?.ifEmpty { null }, to = to?.trim()?.ifEmpty { null },
+            source = source, index = index, roll = roll, dip = dip,
+            comment = comment?.ifBlank { null }, raw = raw)
+        val err = appendOrHold(e)
+        val shot = reduced.shots.last { it.id == e.seq }
+        return if (err == null) RecordResult.Saved(shot) else RecordResult.Pending(shot, err)
+    }
+
+    @Synchronized
+    fun edit(shotId: Long, changes: Map<String, String?>): IOException? {
+        require(reduced.shots.any { it.id == shotId }) { "no shot $shotId" }
+        return appendOrHold(LogEntry.Edit(nextSeq++, now(), shotId, changes))
+    }
+
+    @Synchronized
+    fun delete(shotId: Long): IOException? = appendOrHold(LogEntry.Delete(nextSeq++, now(), shotId))
+
+    @Synchronized
+    fun restore(shotId: Long): IOException? = appendOrHold(LogEntry.Restore(nextSeq++, now(), shotId))
+
+    /** Tries again to save entries that could not be saved. Returns how many are still waiting. */
+    @Synchronized
+    fun retryPending(): Int {
+        while (pending.isNotEmpty()) {
+            val e = pending.first()
+            try {
+                log.append(e)
+            } catch (_: IOException) {
+                break
+            }
+            pending.removeAt(0)
+            entries += e
+        }
+        recompute()
+        if (pending.isEmpty()) writeSvxQuietly()
+        return pending.size
+    }
+
+    @Synchronized
+    fun updateInfo(newInfo: SurveyInfo) {
+        infoFile.write(newInfo)
+        info = newInfo
+        writeSvxQuietly()
+    }
+
+    /** Writes survey.svx now. Called after every change; failures never touch the log. */
+    @Synchronized
+    fun writeSvx() {
+        val text = SvxWriter.write(info, reduced.shots, appVersion)
+        // The .svx is worked out from shots.log, so it needs no backups of its own.
+        Durable.replace(File(folder, SVX), text.toByteArray(Charsets.UTF_8))
+    }
+
+    private fun writeSvxQuietly() {
+        try { writeSvx() } catch (_: IOException) { }
+    }
+
+    private fun appendOrHold(e: LogEntry): IOException? {
+        // Entries must reach the log in order, so a new one waits behind any that failed.
+        if (pending.isNotEmpty()) retryPending()
+        val err: IOException? = if (pending.isEmpty()) {
+            try { log.append(e); entries += e; null } catch (ex: IOException) { pending += e; ex }
+        } else {
+            pending += e
+            IOException("earlier entries are still waiting to be saved")
+        }
+        recompute()
+        if (err == null) writeSvxQuietly()
+        return err
+    }
+
+    private fun now(): Instant = clock.instant()
+}

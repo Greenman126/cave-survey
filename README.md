@@ -1,0 +1,49 @@
+# Cave Survey
+
+A cave survey app for Android tablets, built for the Samsung Galaxy Tab Active line and
+gloved hands underground. It follows the TopoDroid workflow, saves everything as readable
+files, runs survey data through Survex, and is built so that no crash can lose a reading.
+
+Status: **phase 0, data safety foundations.** Surveys can be made and shots typed in by
+hand. The BRIC4 link, Survex runs and sketching come in later phases (see the rebuild plan).
+
+## What is here
+
+| Part | What it does |
+|---|---|
+| `core/` | The data safety layer, plain Kotlin with no Android code: the append-only shot log, readable survey files, atomic file replacement, the .svx copy, start-up checks and repair, backup zips. Builds and tests on any computer with a JDK. |
+| `core/src/test` | Unit tests, cut-file and corruption tests, and kill-the-app crash tests. |
+| `app/` | The Android app: survey list, shot list, typing shots in, editing and deleting, and the recovery screen. |
+| `docs/TABLET.md` | What the Galaxy Tab Active2 can do and how the app is sized for it. |
+| `docs/FILES.md` | The survey folder and file formats. |
+
+## Building
+
+Core and its tests (any computer with JDK 17 or newer):
+
+    ./gradlew :core:test
+
+The app needs the Android SDK (Android Studio, or `ANDROID_HOME` set):
+
+    ./gradlew :app:assembleDebug
+
+GitHub Actions builds both on every push. The debug APK is attached to each run as
+`cave-survey-debug-apk`.
+
+## The safety rules
+
+1. **Save before acknowledging.** A reading is synced to storage before the app shows it or
+   tells the instrument it arrived.
+2. **Never change or erase in place.** `shots.log` is only appended to. Edits, deletes and
+   restores are new lines that point at the original reading.
+3. **Readable files are the record.** Each survey is a folder of text files in
+   `Documents/CaveSurvey`, which Android keeps if the app is removed.
+4. **Whole files are replaced atomically.** A new copy is written to a temporary file,
+   synced, then renamed over the old one; older copies are kept in `backups/`.
+5. **Open into recovery, never into a crash.** At start-up every survey is checked; damage
+   is reported on a recovery screen with what is intact, and skipped, never deleted.
+
+## Licence
+
+GPL-3.0. Later phases copy code from TopoDroid (GPL-3.0-or-later) and SexyTopo
+(GPL-3.0-only) and run Survex (GPL-2.0-or-later).

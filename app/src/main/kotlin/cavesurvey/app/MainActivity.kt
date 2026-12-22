@@ -1,0 +1,64 @@
+package cavesurvey.app
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
+
+class MainActivity : ComponentActivity() {
+
+    private val model get() = (application as CaveSurveyApp).model
+
+    private val askStorage = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) model.start() else model.needPermission()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            FieldTheme {
+                Box(Modifier.fillMaxSize().background(Field.background).safeDrawingPadding()) {
+                    AppRoot(model, onAskPermission = { askStorage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) })
+                }
+            }
+        }
+        if (savedInstanceState == null || model.screen == Screen.Loading) {
+            if (needsStoragePermission()) model.needPermission() else model.start()
+        }
+    }
+
+    /** Android 8 to 10 need permission to write in Documents/; later versions do not. */
+    private fun needsStoragePermission() =
+        Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+            PackageManager.PERMISSION_GRANTED
+}
+
+@Composable
+fun AppRoot(model: AppModel, onAskPermission: () -> Unit) {
+    when (val s = model.screen) {
+        Screen.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = Field.accent)
+        }
+        Screen.NeedPermission -> PermissionScreen(onAskPermission)
+        is Screen.Recovery -> RecoveryScreen(s.report, model)
+        Screen.Surveys -> SurveyListScreen(model)
+        Screen.Shots -> {
+            BackHandler { model.closeSurvey() }
+            ShotListScreen(model)
+        }
+    }
+}

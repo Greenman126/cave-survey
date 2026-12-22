@@ -1,0 +1,189 @@
+package cavesurvey.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import cavesurvey.core.SurveyInfo
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+@Composable
+fun PermissionScreen(onAsk: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(40.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("Allow storage to keep your surveys safe", style = MaterialTheme.typography.titleLarge, color = Field.text)
+        Spacer(Modifier.size(16.dp))
+        Text(
+            "Surveys are saved as plain files in Documents/CaveSurvey. Android keeps that folder " +
+                "if the app is removed, and you can copy it to a computer.",
+            style = MaterialTheme.typography.bodyLarge, color = Field.muted, modifier = Modifier.widthIn(max = 640.dp),
+        )
+        Spacer(Modifier.size(28.dp))
+        BigButton("Allow storage", onAsk, primary = true)
+    }
+}
+
+/** Shown after a crash or when a survey folder needed repair. Says what is intact first. */
+@Composable
+fun RecoveryScreen(report: RecoveryReport, model: AppModel) {
+    var message by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp)) {
+        val totalShots = report.checks.sumOf { it.shotsRead }
+        Text(
+            if (report.folderError == null) "Your surveys are safe" else "Some surveys need a look",
+            style = MaterialTheme.typography.titleLarge, color = Field.text,
+        )
+        Spacer(Modifier.size(8.dp))
+        Text(
+            "${report.checks.size} survey(s) and $totalShots reading(s) were read from ${report.root.path}.",
+            style = MaterialTheme.typography.bodyLarge, color = Field.muted,
+        )
+        Spacer(Modifier.size(20.dp))
+        if (report.crash != null) {
+            Notice("The app closed unexpectedly last time. Every reading it had shown was already saved.")
+        }
+        report.folderError?.let { Notice(it) }
+        for (c in report.checks) {
+            Column(
+                Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                    .background(Field.panel, RoundedCornerShape(14.dp)).padding(18.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Dot(if (c.isClean) Field.good else Field.accent)
+                    Spacer(Modifier.size(10.dp))
+                    Text(c.folder.name, style = MaterialTheme.typography.titleMedium, color = Field.text)
+                }
+                Text("${c.shotsRead} readings intact", style = MaterialTheme.typography.bodyMedium, color = Field.muted)
+                for (p in c.problems) {
+                    Text("• $p", style = MaterialTheme.typography.bodyMedium, color = Field.warnText)
+                }
+            }
+        }
+        message?.let { Spacer(Modifier.size(12.dp)); Text(it, color = Field.good, style = MaterialTheme.typography.bodyMedium) }
+        Spacer(Modifier.size(24.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            BigButton("Continue", { model.leaveRecovery() }, primary = true)
+            BigButton("Make backup zips", { model.backupAll { message = it } })
+        }
+    }
+}
+
+@Composable
+fun Notice(text: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp).background(Field.warnBg, RoundedCornerShape(14.dp)).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Dot(Field.accent)
+        Spacer(Modifier.size(12.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = Field.warnText)
+    }
+}
+
+@Composable
+fun Dot(color: androidx.compose.ui.graphics.Color) {
+    Spacer(Modifier.size(12.dp).background(color, CircleShape))
+}
+
+private val listDate = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm").withZone(ZoneId.systemDefault())
+
+@Composable
+fun SurveyListScreen(model: AppModel) {
+    var creating by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().padding(24.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Surveys", style = MaterialTheme.typography.titleLarge, color = Field.text, modifier = Modifier.weight(1f))
+            BigButton("New survey", { creating = true }, primary = true)
+        }
+        if (model.lowStorage) Notice("Storage is nearly full. Free some space before a long trip.")
+        model.notice?.let { Notice(it) }
+        Spacer(Modifier.size(12.dp))
+        if (model.surveys.isEmpty()) {
+            Text("No surveys yet.", style = MaterialTheme.typography.bodyLarge, color = Field.muted)
+        }
+        LazyColumn(Modifier.fillMaxSize()) {
+            items(model.surveys, key = { it.folder.path }) { e ->
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(vertical = 4.dp)
+                        .background(Field.surface, RoundedCornerShape(14.dp))
+                        .clickable { model.openSurvey(e) }.padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(e.name, style = MaterialTheme.typography.titleMedium, color = Field.text)
+                        Text("Changed ${listDate.format(e.modified)} · ${e.folder.name}",
+                            style = MaterialTheme.typography.bodySmall, color = Field.muted)
+                    }
+                    Text("Open", style = MaterialTheme.typography.labelLarge, color = Field.accent)
+                }
+            }
+        }
+    }
+    if (creating) NewSurveyDialog(onDismiss = { creating = false }) { info ->
+        creating = false
+        model.createSurvey(info)
+    }
+}
+
+@Composable
+fun NewSurveyDialog(onDismiss: () -> Unit, onCreate: (SurveyInfo) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var team by remember { mutableStateOf("") }
+    var declination by remember { mutableStateOf("") }
+    val decl = declination.replace(',', '.').toDoubleOrNull()
+    val ok = name.isNotBlank() && (declination.isBlank() || (decl != null && decl in -90.0..90.0))
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.widthIn(min = 420.dp, max = 640.dp).background(Field.surface, RoundedCornerShape(20.dp))
+                .verticalScroll(rememberScrollState()).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("New survey", style = MaterialTheme.typography.titleLarge, color = Field.text)
+            OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(team, { team = it }, label = { Text("Team, separated by commas") }, singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(declination, { declination = it }, label = { Text("Declination in degrees (optional)") },
+                singleLine = true, textStyle = MaterialTheme.typography.bodyLarge,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text), modifier = Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                BigButton("Cancel", onDismiss)
+                BigButton("Create", {
+                    onCreate(SurveyInfo(name = name.trim(), team = team.trim(), declination = decl))
+                }, primary = true, enabled = ok)
+            }
+        }
+    }
+}

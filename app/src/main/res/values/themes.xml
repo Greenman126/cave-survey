@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="field_background">#FF101418</color>
+    <style name="Theme.CaveSurvey" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/field_background</item>
+        <item name="android:statusBarColor">@color/field_background</item>
+        <item name="android:navigationBarColor">@color/field_background</item>
+    </style>
+</resources>
