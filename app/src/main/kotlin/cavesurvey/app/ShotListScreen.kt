@@ -2,7 +2,6 @@ package cavesurvey.app
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -67,10 +66,12 @@ fun ShotListScreen(model: AppModel) {
             ToolButton("Lineplot", { model.openPlot() })
             ToolButton("Sketch", { model.openSketch() })
             ToolButton("Export", { exporting = true })
-            ToolButton("Stats", { model.openSurveyStats() })
+            if (wide) ToolButton("Stats", { model.openSurveyStats() })
         }
+        // Upright the toolbar row is full, so Stats sits in the top bar instead.
+        val stats: @Composable () -> Unit = { ToolButton("Stats", { model.openSurveyStats() }) }
         Column(Modifier.fillMaxSize()) {
-            Header(survey.info.name, shots, pending, onBack = { model.closeSurvey() }, tools = if (wide) tools else null)
+            Header(survey.info.name, shots, pending, onBack = { model.closeSurvey() }, tools = if (wide) tools else stats)
             if (!wide) {
                 // Upright the toolbar gets its own row, with the next leg at its end.
                 Row(
@@ -78,9 +79,8 @@ fun ShotListScreen(model: AppModel) {
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // On a phone the buttons scroll sideways so the next leg stays in view.
-                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)) { tools() }
+                    tools()
+                    Spacer(Modifier.weight(1f))
                     Text("Next ${next.first} → ${next.second}", style = MaterialTheme.typography.labelLarge,
                         color = Field.text, maxLines = 1)
                 }

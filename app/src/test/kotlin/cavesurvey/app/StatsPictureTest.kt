@@ -54,7 +54,18 @@ class StatsPictureTest {
         leg("3", "4", 46.0, 160.0, -88.0)
         leg("4", "5", 27.3, 210.0, -12.0)
         leg("5", "6", 22.1, 300.0, 15.0)
-        leg("6", "3", 30.2, 25.0, 60.0)
+        // The leg back to 3 closes the loop 3-4-5-6 with a small miss, as a real loop would.
+        fun vec(d: Double, az: Double, inc: Double): DoubleArray {
+            val h = d * Math.cos(Math.toRadians(inc))
+            return doubleArrayOf(h * Math.sin(Math.toRadians(az)), h * Math.cos(Math.toRadians(az)), d * Math.sin(Math.toRadians(inc)))
+        }
+        val sum = listOf(vec(46.0, 160.0, -88.0), vec(27.3, 210.0, -12.0), vec(22.1, 300.0, 15.0))
+            .reduce { a, b -> doubleArrayOf(a[0] + b[0], a[1] + b[1], a[2] + b[2]) }
+        val back = doubleArrayOf(-sum[0], -sum[1], -sum[2])
+        val d = Math.sqrt(back[0] * back[0] + back[1] * back[1] + back[2] * back[2]) * 1.01
+        val az = (Math.toDegrees(Math.atan2(back[0], back[1])) + 360) % 360
+        val inc = Math.toDegrees(Math.asin(back[2] / Math.sqrt(back[0] * back[0] + back[1] * back[1] + back[2] * back[2])))
+        leg("6", "3", d, az, inc)
         leg("5", "4", 27.3, 30.0, 12.0, times = 1)
         leg("5", "7", 61.5, 180.0, -3.0)
         for ((st, n) in listOf("2" to 3, "4" to 4, "7" to 3)) repeat(n) {

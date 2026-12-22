@@ -75,9 +75,12 @@ fun SurveyStatsPage(st: SurveyStats, survexBusy: Boolean = false, onBack: () -> 
         }
         if (st.positionsFrom != null) {
             Section("Depth and extent") {
-                val from = st.start?.let { " from $it" } ?: ""
-                st.highest?.let { Fact("Highest", "${it.station}, ${StatsFormat.height(it.height, u)}$from") }
-                st.lowest?.let { Fact("Lowest", "${it.station}, ${StatsFormat.height(it.height, u)}$from") }
+                // Heights are measured from the start station, which Survex puts at 0.
+                fun at(h: SurveyStats.StationHeight) =
+                    if (h.station == st.start) "${h.station}, the start"
+                    else "${h.station}, ${StatsFormat.height(h.height, u)}" + (st.start?.let { " from $it" } ?: "")
+                st.highest?.let { Fact("Highest", at(it)) }
+                st.lowest?.let { Fact("Lowest", at(it)) }
                 st.verticalRange?.let { Fact("Vertical range", len(it)) }
                 st.horizontalExtent?.let { Fact("Horizontal extent", "${it.a} to ${it.b}, ${len(it.distance)}") }
                 st.northSouth?.let { Fact("North–south", len(it)) }
