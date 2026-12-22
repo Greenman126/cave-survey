@@ -1,5 +1,6 @@
 package cavesurvey.core.stats
 
+import cavesurvey.core.Backsights
 import cavesurvey.core.Lengths
 import cavesurvey.core.Shot
 import cavesurvey.core.ShotFlag
@@ -28,7 +29,8 @@ import kotlin.math.sin
  * How the length is counted:
  * - Each leg counts once, however many times it was shot. A BRIC4 leg is three readings, and
  *   a backsight is a reading the other way: all the readings between two stations make one
- *   leg, and its length is the mean of their lengths.
+ *   leg, and its length is the mean of their lengths. A BRIC4 backsight named as the next leg
+ *   forward (see [Backsights]) counts with the leg it points back along.
  * - Splays don't count. Nor do legs marked duplicate or surface, which Survex leaves out of
  *   its total too; their lengths are given on their own. Deleted and excluded shots are left out.
  * - Length is along the tape (slope length). Plan length is the same legs laid flat.
@@ -108,6 +110,10 @@ data class SurveyStats(
                 val vertical get() = readings.map { abs(it.distance * lengthFactor * sin(Math.toRadians(it.clino * angleFactor))) }.average()
             }
             val groups = LinkedHashMap<Pair<String, String>, Group>()
+            // A BRIC4 backsight is named as the next leg forward (7 to 8 when it was shot back
+            // along 6 to 7). The shot list marks it as a backsight, so it belongs to the leg it
+            // points back along and doesn't add to the length.
+            val backsights = Backsights.checks(shots, info)
             var readingCount = 0
             var splays = 0
             val stationNames = LinkedHashSet<String>()
@@ -117,10 +123,12 @@ data class SurveyStats(
                     val b = s.to!!.trim()
                     if (a == b) continue
                     readingCount++
-                    stationNames += a
-                    stationNames += b
-                    val key = if (a < b) a to b else b to a
-                    groups.getOrPut(key) { Group(a, b) }.readings += s
+                    val back = backsights[s.id]?.takeIf { setOf(it.foreFrom, it.foreTo) != setOf(a, b) }
+                    val (x, y) = if (back != null) back.foreFrom to back.foreTo else a to b
+                    stationNames += x
+                    stationNames += y
+                    val key = if (x < y) x to y else y to x
+                    groups.getOrPut(key) { Group(x, y) }.readings += s
                 } else if (s.isSplay || s.kind == ShotKind.SCAN) {
                     splays++
                 }

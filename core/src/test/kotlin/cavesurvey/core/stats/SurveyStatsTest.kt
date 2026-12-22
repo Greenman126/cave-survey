@@ -135,6 +135,22 @@ class SurveyStatsTest {
     }
 
     @Test
+    fun aBric4BacksightNamedAsTheNextLegAddsNoLength() {
+        val s = survey(Lengths.METRES)
+        s.shot("6", "7", 2.95, 247.2, -6.0)
+        val before = SurveyStats.of(s.info, s.shots)
+        // Shot back along 6 to 7, but named 7 to 8 as the BRIC4 names it, three readings.
+        repeat(3) { s.shot("7", "8", 2.96, 71.1, 6.2) }
+        val after = SurveyStats.of(s.info, s.shots)
+        assertEquals(1, after.legs)
+        assertEquals(before.length, after.length, 0.01)
+        assertEquals(4, after.legReadings)
+        // A real next leg still counts.
+        s.shot("7", "9", 4.0, 120.0, 0.0)
+        assertEquals(before.length + 4.0, SurveyStats.of(s.info, s.shots).length, 0.01)
+    }
+
+    @Test
     fun anEmptySurveyHasNoFigures() {
         val s = survey(Lengths.METRES)
         val st = SurveyStats.of(s.info, s.shots)
