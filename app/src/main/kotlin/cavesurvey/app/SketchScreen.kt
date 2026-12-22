@@ -87,6 +87,8 @@ import cavesurvey.core.sketch.SketchOp
 import cavesurvey.core.sketch.SketchRenderer
 import cavesurvey.core.sketch.DrawingScale
 import cavesurvey.core.sketch.SketchPlacement
+import cavesurvey.core.sketch.Reshape
+import cavesurvey.core.sketch.Scraps
 import cavesurvey.core.sketch.SketchScale
 import cavesurvey.core.sketch.SketchSvg
 import cavesurvey.core.sketch.SketchSymbol
@@ -123,6 +125,10 @@ class SketchUi(initial: Toolbar) {
     var editingSlots by mutableStateOf(false)
     /** A label point waiting for its text. */
     var askText by mutableStateOf<PointItem?>(null)
+    /** The strip of scraps under the top bar is showing. */
+    var scrapsOpen by mutableStateOf(false)
+    /** What the other scraps show faintly behind the one being drawn. */
+    var behind by mutableStateOf(Scraps.Behind.WALLS)
 }
 
 sealed class PickerFor {
@@ -134,14 +140,16 @@ sealed class PickerFor {
 /** Page centimetres per page metre in the screen's paths: keeps numbers moderate for the GPU. */
 private const val CM = 100f
 
+/** How strongly the other scraps show behind the one being drawn. */
+private const val BEHIND_ALPHA = 0.3f
+
 @Composable
-fun SketchScreen(model: AppModel) {
+fun SketchScreen(model: AppModel, ui: SketchUi = remember { SketchUi(Toolbar.load(model.toolbarRoot)) }) {
     val survey = model.survey ?: return
     val view = model.sketchView
     val session = remember(view, survey) { model.sketch(view) } ?: return
     // Plan and profile share the drawing scale; pick up a change made in the other view.
     LaunchedEffect(session) { session.reloadScale() }
-    val ui = remember { SketchUi(Toolbar.load(model.toolbarRoot)) }
 
     // Station positions: Survex's once it has run on these shots, the quick traverse until then.
     val survex = model.survex
@@ -201,7 +209,7 @@ private fun TopBar(model: AppModel, session: SketchSession, ui: SketchUi, wide: 
         !session.loaded -> "Opening…"
         session.unsaved > 0 -> "${plural(session.unsaved, "change")} not saved yet"
         else -> "Saved · ${plural(session.items.size, "item")}"
-    }
+    }.let { if (session.scraps.size > 1) "${Scraps.name(session.scrap)} of ${session.scraps.size} · $it" else it }
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             BackButton({ model.closeSketch() }, "Back to shots")
@@ -217,6 +225,27 @@ private fun TopBar(model: AppModel, session: SketchSession, ui: SketchUi, wide: 
             }
         }
         if (!wide) ViewAndUndo(model, session, ui, Modifier.fillMaxWidth(), fill = true)
+        if (ui.scrapsOpen) ScrapStrip(session, ui)
+    }
+}
+
+/**
+ * The scraps of this view, one button each, then New scrap and what the other scraps show
+ * behind the one being drawn. Scrolls sideways when there are many.
+ */
+@Composable
+private fun ScrapStrip(session: SketchSession, ui: SketchUi) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        for (n in session.scraps) {
+            val size = session.scrapSizes[n] ?: 0
+            ToolButton("${Scraps.name(n)} · $size", {
+                if (n != session.scrap) { ui.selected = null; session.switchScrap(n) }
+            }, on = n == session.scrap)
+        }
+        ToolButton("+ New scrap", { ui.selected = null; session.newScrap() }, enabled = session.loaded)
+        Spacer(Modifier.size(4.dp))
+        ToolButton("Behind: ${ui.behind.label}", { ui.behind = ui.behind.next() }, solid = false, on = ui.behind != Scraps.Behind.NONE)
     }
 }
 
@@ -228,6 +257,8 @@ private fun ViewAndUndo(model: AppModel, session: SketchSession, ui: SketchUi, m
                 if (model.sketchView != v) { ui.selected = null; model.sketchView = v }
             }, on = model.sketchView == v)
         }
+        // Which scrap is on the screen; opens the strip with the others and New scrap.
+        ToolButton(Scraps.name(session.scrap), { ui.scrapsOpen = !ui.scrapsOpen }, on = ui.scrapsOpen, solid = false)
         Spacer(if (fill) Modifier.weight(1f) else Modifier.size(6.dp))
         ToolButton("Undo", { ui.selected = null; session.undo() }, enabled = session.canUndo)
         ToolButton("Redo", { ui.selected = null; session.redo() }, enabled = session.canRedo)
@@ -311,6 +342,8 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
     val xdpi = androidx.compose.ui.platform.LocalContext.current.resources.displayMetrics.xdpi.takeIf { it > 50f } ?: (160f * density)
     val items = session.items
     val pending = session.pending
+    // The other scraps, faint behind this one: walls only by default.
+    val behind = remember(session.otherScraps, ui.behind) { session.otherScraps.values.flatMap { Scraps.behind(it, ui.behind) } }
 
     fun marksOf(item: SketchItem) = cache.getOrPut(item) { toScreenMarks(renderer.render(item)) }
 
@@ -318,6 +351,7 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
         if (size.width == 0) return
         var b: PageBox? = null
         for (it in items) renderer.bounds(it)?.let { ib -> b = b?.union(ib) ?: ib }
+        for (it in behind) renderer.bounds(it)?.let { ib -> b = b?.union(ib) ?: ib }
         centreline?.legs?.forEach { (p, q) -> val lb = PageBox(p.x, p.y, p.x, p.y).include(q); b = b?.union(lb) ?: lb }
         val box = b ?: PageBox(-5.0, -5.0, 5.0, 5.0)
         val w = max(box.width, 4.0); val h = max(box.height, 4.0)
@@ -438,7 +472,7 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
         ) {
             val px = density
             // Drop cached paths for items that are gone, so the cache stays the size of the sketch.
-            if (cache.size > items.size * 2 + 64) { val keep = items.toHashSet(); cache.keys.retainAll(keep) }
+            if (cache.size > (items.size + behind.size) * 2 + 64) { val keep = (items + behind).toHashSet(); cache.keys.retainAll(keep) }
             // The grid goes under everything, in the survey's own unit.
             drawGrid(SketchScale.grid(scale.toDouble(), square, 10.0 * px, 40.0 * px), scale, pan, px)
             withTransform({
@@ -457,7 +491,9 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
                     drawPoints(centreline.stations.map { Offset(it.second.x.toFloat() * k, it.second.y.toFloat() * k) },
                         PointMode.Points, Field.accent, strokeWidth = 7f * hair, cap = StrokeCap.Round)
                 }
-                val changed = pending?.changes?.associate { it.first.id to it.second }.orEmpty()
+                // The other scraps first, faint, so this scrap's lines stay clear on top.
+                for (item in behind) drawMarks(marksOf(item), alpha = BEHIND_ALPHA)
+                val changed = pending?.of(session.scrap)?.changes?.associate { it.first.id to it.second }.orEmpty()
                 for (item in items) {
                     val draw = dragged?.takeIf { it.id == item.id } ?: changed[item.id] ?: item
                     if (changed.containsKey(item.id)) drawMarks(marksOf(item), alpha = 0.3f)
@@ -485,11 +521,12 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
                 }
             }
             // Text is drawn in screen space so it stays sharp; it is skipped when too small to read.
-            for (item in items) for (m in marksOf(item)) {
+            for ((item, faint) in behind.map { it to true } + items.map { it to false }) for (m in marksOf(item)) {
                 val t = m.text ?: continue
                 val px2 = (t.size * scale).toFloat()
                 if (px2 < 6f) continue
-                val layout = measurer.measure(t.text, TextStyle(color = m.color, fontSize = (px2 / density).sp, fontWeight = FontWeight.SemiBold))
+                val colour = if (faint) m.color.copy(alpha = m.color.alpha * BEHIND_ALPHA) else m.color
+                val layout = measurer.measure(t.text, TextStyle(color = colour, fontSize = (px2 / density).sp, fontWeight = FontWeight.SemiBold))
                 val at = Offset(pan.x + t.at.x.toFloat() * scale, pan.y + t.at.y.toFloat() * scale)
                 rotate(t.angle.toFloat(), pivot = at) {
                     drawText(layout, topLeft = Offset(at.x - layout.size.width / 2f, at.y - layout.size.height / 2f))
@@ -583,14 +620,16 @@ private fun ScaleBar(scale: Float, lengthUnit: String, square: Double, ratioLabe
  * the loops closed by, and asks whether to reshape the drawing or keep it as drawn.
  */
 @Composable
-private fun RelayoutBanner(session: SketchSession, r: cavesurvey.core.sketch.Relayout.Result, lengthUnit: String,
+private fun RelayoutBanner(session: SketchSession, r: Reshape, lengthUnit: String,
     loops: List<LoopClosure>, modifier: Modifier) {
     fun d(m: Double) = SketchScale.distance(m, lengthUnit)
     val title = if (loops.isNotEmpty()) "Survex closed ${if (loops.size == 1) "the loop" else "${loops.size} loops"}"
         else "Survex moved the stations"
     val text = buildString {
         append("Stations moved up to ${d(r.maxShift)}. Reshape your drawing to follow them? ")
-        append("${plural(r.changes.size, "item")} would move; faint lines show it as drawn. Undo puts it back.")
+        append("${plural(r.moving, "item")} would move")
+        if (session.scraps.size > 1) append(" in ${plural(r.scrapsMoving, "scrap")}")
+        append("; faint lines show it as drawn. Undo puts it back.")
         if (r.retied > 0) append(" ${plural(r.retied, "item")} lost its leg and would be marked for a look.")
     }
     Column(modifier.widthIn(max = 560.dp).background(Field.warnBg, RoundedCornerShape(14.dp)).padding(12.dp),

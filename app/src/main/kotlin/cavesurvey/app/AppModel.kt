@@ -334,8 +334,13 @@ class AppModel(
 
     fun sketch(view: cavesurvey.core.sketch.SketchView): SketchSession? {
         val s = survey ?: return null
-        return sketches.getOrPut(view) { SketchSession(s.folder, s.info.name, view, lengthUnit = s.info.lengthUnit).also { it.open() } }
+        return sketches.getOrPut(view) {
+            SketchSession(s.folder, s.info.name, view, lengthUnit = s.info.lengthUnit).also { it.open(lastScrap["${s.folder.path}|${view.word}"]) }
+        }
     }
+
+    /** The scrap last drawn in each survey's plan and profile, so the sketch opens on it again. */
+    private val lastScrap = HashMap<String, Int>()
 
     fun openSketch() {
         if (survey != null) screen = Screen.Sketch
@@ -343,6 +348,7 @@ class AppModel(
 
     /** Leaves the sketch screen; each open sketch writes its SVG file on its own thread. */
     fun closeSketch() {
+        survey?.let { sv -> for ((v, s) in sketches) lastScrap["${sv.folder.path}|${v.word}"] = s.scrap }
         for (s in sketches.values) s.close()
         sketches.clear()
         screen = if (survey != null) Screen.Shots else Screen.Surveys
