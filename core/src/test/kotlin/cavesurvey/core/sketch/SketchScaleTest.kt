@@ -84,7 +84,7 @@ class SketchScaleTest {
 
     @Test
     fun drawingScaleIsKeptWithTheSurveyAndDefaultsByUnit() {
-        val dir = kotlin.io.path.createTempDirectory("scale").toFile()
+        val dir = java.nio.file.Files.createTempDirectory("scale").toFile()
         assertEquals(240, DrawingScale.load(dir, "feet"))
         assertEquals(200, DrawingScale.load(dir, "metres"))
         DrawingScale.save(dir, 480)
