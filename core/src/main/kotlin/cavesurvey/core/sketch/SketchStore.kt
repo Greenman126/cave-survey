@@ -214,8 +214,7 @@ class SketchStore private constructor(
         var err: IOException? = null
         try {
             flushPending()
-            if (!logFile.exists()) Durable.append(logFile, (HEADER + "\n").toByteArray())
-            Durable.append(logFile, lines.toString().toByteArray(Charsets.UTF_8))
+            appendLog(lines.toString())
         } catch (e: IOException) {
             pending += lines.toString()
             err = e
@@ -233,9 +232,30 @@ class SketchStore private constructor(
 
     private fun flushPending() {
         if (pending.isEmpty()) return
-        if (!logFile.exists()) Durable.append(logFile, (HEADER + "\n").toByteArray())
-        Durable.append(logFile, pending.joinToString("").toByteArray(Charsets.UTF_8))
+        appendLog(pending.joinToString(""))
         pending.clear()
+    }
+
+    /**
+     * Adds whole lines to the end of the log and syncs them. A power cut can leave the last
+     * line cut short; the new lines then start on a line of their own, so they aren't glued
+     * to the broken one and skipped with it the next time the sketch is opened.
+     */
+    private fun appendLog(text: String) {
+        val prefix = when {
+            !logFile.exists() -> HEADER + "\n"
+            endsMidLine() -> "\n"
+            else -> ""
+        }
+        Durable.append(logFile, (prefix + text).toByteArray(Charsets.UTF_8))
+    }
+
+    private fun endsMidLine(): Boolean {
+        if (logFile.length() == 0L) return false
+        java.io.RandomAccessFile(logFile, "r").use { raf ->
+            raf.seek(raf.length() - 1)
+            return raf.read() != '\n'.code
+        }
     }
 
     val snapshotDue: Boolean get() = sinceSnapshot >= SNAPSHOT_EVERY

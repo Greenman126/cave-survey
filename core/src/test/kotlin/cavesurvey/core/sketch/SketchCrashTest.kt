@@ -7,7 +7,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 import kotlin.test.Test
-import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -15,7 +14,9 @@ import kotlin.test.assertTrue
  * the SVG every 50 strokes, and prints ACK only once a stroke's log line is synced, which is
  * when the screen shows it as saved. It is killed with SIGKILL at random moments, including
  * in the middle of SVG rewrites and log trims, and every acknowledged stroke must be there
- * when the sketch is opened again.
+ * when the sketch is opened again. The stand-in also undoes and redoes now and then; it
+ * prints UNDO before undoing a stroke and ACK again after redoing it, because a stroke that
+ * was undone when the kill came is rightly gone.
  */
 class SketchCrashTest {
     private val rounds = maxOf(10, (System.getProperty("crash.rounds") ?: "40").toInt() / 2)
@@ -27,7 +28,10 @@ class SketchCrashTest {
         val acked = HashSet<Long>()
         repeat(rounds) { round ->
             val out = runAndKill(listOf(dir.path), rnd.nextLong(30, 500))
-            out.filter { it.startsWith("ACK ") }.forEach { acked += it.removePrefix("ACK ").toLong() }
+            for (l in out) {
+                if (l.startsWith("ACK ")) acked += l.removePrefix("ACK ").toLong()
+                if (l.startsWith("UNDO ")) acked -= l.removePrefix("UNDO ").toLong()
+            }
             val s = SketchStore.open(dir, SketchView.PLAN)
             val ids = s.all.map { it.id }.toSet()
             val missing = acked - ids
@@ -56,7 +60,7 @@ class SketchCrashTest {
         assertTrue(first.await(60, TimeUnit.SECONDS), "the stand-in app never saved a stroke")
         Thread.sleep(ms)
         p.destroyForcibly()
-        assertNotNull(p.waitFor(10, TimeUnit.SECONDS))
+        assertTrue(p.waitFor(10, TimeUnit.SECONDS), "the stand-in app did not stop")
         reader.join(5_000)
         return lines.toList()
     }
@@ -78,8 +82,14 @@ object SketchCrashHarness {
             val err = s.commit(listOf(SketchOp.Add(item)))
             if (err != null) { System.err.println("not saved: $err"); return }
             out.println("ACK $id"); out.flush()
-            if (k % 11 == 5) s.commit(listOf(SketchOp.Replace(item.copy(symbol = "chimney"))))
-            if (k % 17 == 9) { s.undo(); s.redo() }
+            val replaced = k % 11 == 5
+            if (replaced) s.commit(listOf(SketchOp.Replace(item.copy(symbol = "chimney"))))
+            if (k % 17 == 9) {
+                // Undo takes back the last change: the new stroke itself, unless it was just replaced.
+                if (!replaced) { out.println("UNDO $id"); out.flush() }
+                s.undo(); s.redo()
+                if (!replaced) { out.println("ACK $id"); out.flush() }
+            }
             if (s.snapshotDue) s.snapshot(r)
             k++
         }

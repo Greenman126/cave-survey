@@ -172,6 +172,22 @@ class SketchStoreTest {
     }
 
     @Test
+    fun aStrokeDrawnAfterACutShortLineIsKept() {
+        // A power cut in the middle of writing a line, then more drawing after the app starts again.
+        val dir = folder()
+        val s = SketchStore.open(dir, SketchView.PLAN)
+        repeat(3) { s.commit(listOf(SketchOp.Add(line(s.newId(), it.toDouble())))) }
+        val bytes = s.logFile.readBytes()
+        s.logFile.writeBytes(bytes.copyOf(bytes.size - 7))
+        val r = SketchStore.open(dir, SketchView.PLAN)
+        val id = r.newId()
+        r.commit(listOf(SketchOp.Add(line(id, 9.0))))
+        val again = SketchStore.open(dir, SketchView.PLAN)
+        assertEquals(3, again.all.size)
+        assertNotNull(again.item(id), "the stroke drawn after the cut was glued to the broken line and lost")
+    }
+
+    @Test
     fun svgHoldsRealShapesAndTheAppsRecord() {
         val r = SketchRenderer()
         val pit = LineItem(1, "pit", Ink(2.0), listOf(Node(P2(0.0, 0.0)), Node(P2(5.0, 0.0))))

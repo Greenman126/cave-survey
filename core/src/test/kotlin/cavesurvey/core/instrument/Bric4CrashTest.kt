@@ -22,6 +22,10 @@ import kotlin.test.assertTrue
  * Checked after every kill: the survey opens cleanly, no reading is stored twice, and every
  * reading the app said was saved is there. At the end, after one last catch-up, every shot
  * the instrument ever took is in the survey exactly once.
+ *
+ * The stand-in writes each shot number to a file before the instrument takes it, and the test
+ * counts the shots taken from that file. Lines printed just before a kill can fail to reach
+ * the test, which once made a shot the app had rightly saved look as if it was never taken.
  */
 class Bric4CrashTest {
     private val rounds = maxOf(10, (System.getProperty("crash.rounds") ?: "40").toInt() / 2)
@@ -39,6 +43,8 @@ class Bric4CrashTest {
                 if (l.startsWith("TOOK ")) took = maxOf(took, l.removePrefix("TOOK ").toLong())
                 if (l.startsWith("SAVED ")) saved += l.removePrefix("SAVED ").toLong()
             }
+            val tookFile = File(dir.parentFile, Bric4CrashHarness.TOOK_FILE)
+            if (tookFile.exists()) tookFile.readLines().mapNotNull { it.trim().toLongOrNull() }.maxOrNull()?.let { took = maxOf(took, it) }
             val s = SurveyFolder.open(dir)
             assertTrue(s.check.isClean, "round $round: ${s.check.problems}")
             val stored = s.shots.mapNotNull { it.index }
@@ -85,6 +91,9 @@ class Bric4CrashTest {
 
 /** The stand-in app that [Bric4CrashTest] kills. */
 object Bric4CrashHarness {
+    /** Each shot number, written before the instrument takes the shot. */
+    const val TOOK_FILE = "took.txt"
+
     /** Shot values follow from the shot number, so the instrument's memory can be rebuilt. */
     private fun shot(i: Long, start: java.time.LocalDateTime): SimulatedBric4.Shot {
         val leg = (i - 1) / 3
@@ -122,6 +131,8 @@ object Bric4CrashHarness {
                         // can't tell it from shots of an earlier survey (see docs/INSTRUMENTS.md).
                         if (i > 1 && rnd.nextInt(10) == 0) sim.dropOnce += i
                         // The instrument has it in memory from this moment, whatever the app does.
+                        // A file write survives the kill once it returns; printed lines may not arrive.
+                        File(dir.parentFile, TOOK_FILE).appendText("$i\n")
                         out.println("TOOK $i"); out.flush()
                         sim.takeShot(scan = false, distance = s.distance, azimuth = s.azimuth, clino = s.clino)
                         done.countDown()
