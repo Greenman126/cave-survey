@@ -13,6 +13,7 @@ import cavesurvey.core.SurveyCheck
 import cavesurvey.core.SurveyFolder
 import cavesurvey.core.SurveyInfo
 import cavesurvey.core.SurveyLibrary
+import cavesurvey.app.backup.CardBackupController
 import cavesurvey.app.instrument.InstrumentController
 import cavesurvey.core.instrument.LiveShots
 import cavesurvey.core.instrument.SaveOutcome
@@ -31,6 +32,10 @@ sealed class Screen {
     data object Plot : Screen()
     /** The sketch of the open survey, plan or profile. */
     data object Sketch : Screen()
+    /** Statistics for the open survey. */
+    data object SurveyStats : Screen()
+    /** Statistics across every survey. */
+    data object AllStats : Screen()
 }
 
 data class RecoveryReport(
@@ -81,6 +86,11 @@ class AppModel(
     private val main = Handler(Looper.getMainLooper())
     private val library get() = SurveyLibrary(app.surveyRoot, appVersion = BuildConfig.VERSION_NAME)
 
+    /** The SD card backup. It runs on its own thread and only reads the survey folders. */
+    val card: CardBackupController by lazy {
+        CardBackupController(app).also { it.onTrouble = { t -> notice = t } }
+    }
+
     private fun background(work: () -> Unit) = io.execute {
         try {
             work()
@@ -122,6 +132,7 @@ class AppModel(
             onMain {
                 loadingDetail = null
                 screen = report
+                card.start()
             }
         }
     }
@@ -176,7 +187,7 @@ class AppModel(
     /** The app is leaving the screen: bring survey.svx up to date now rather than after the pause. */
     fun onStopped() {
         val s = survey ?: return
-        background { s.flushSvx() }
+        background { s.flushSvx(); card.syncNow(s.folder) }
     }
 
     /** The person is going to Android settings to turn on All files access. */
@@ -213,6 +224,14 @@ class AppModel(
             done("Made ${plural(made.size, "backup zip")}, one in each survey's backups folder." +
                 if (missed > 0) " ${plural(missed, "survey")} could not be zipped." else "")
         }
+    }
+
+    /** Copies a survey from the SD card into a new folder; the survey list then shows it. */
+    fun restoreFromCard(dir: String, done: (String) -> Unit) = card.restore(dir) { folder, error ->
+        if (folder != null) {
+            refreshList()
+            done("Restored. It's in your survey list" + if (folder.name != dir) " as ${folder.name}." else ".")
+        } else done(error ?: "Couldn't restore $dir.")
     }
 
     private fun refreshList() = background {
@@ -256,6 +275,7 @@ class AppModel(
         s.svxDelayMs = SVX_SAVE_PAUSE_MS
         background { s.refreshSvxIfStale() }
         survey = s
+        card.watch(s.folder)
         survex = null
         revision++
         screen = Screen.Shots
@@ -357,7 +377,8 @@ class AppModel(
         // Readings go into the open survey only; the instrument keeps any later ones in memory.
         instrument.disconnect()
         val s = survey
-        if (s != null) background { s.flushSvx(); SurveyBackup.zip(s.folder) }
+        if (s != null) background { s.flushSvx(); card.syncNow(s.folder); SurveyBackup.zip(s.folder) }
+        card.watch(null)
         survey = null
         survex = null
         survexBusy = false
@@ -426,6 +447,67 @@ class AppModel(
                 runSurvex()
             }
         }
+    }
+
+    // Statistics. The all-surveys page only reads the survey folders, never changes them.
+    var allStats by mutableStateOf<List<cavesurvey.core.stats.SurveyStats>>(emptyList())
+        private set
+    var allStatsLoading by mutableStateOf(false)
+        private set
+    var allStatsUnreadable by mutableIntStateOf(0)
+        private set
+    @Volatile private var statsTicket = 0
+
+    fun openSurveyStats() {
+        if (survey != null) screen = Screen.SurveyStats
+    }
+
+    /**
+     * Reads every survey for the totals, then runs Survex on each in turn, on the Survex
+     * thread so runs never overlap, and swaps in its heights as each one finishes.
+     */
+    fun openAllStats() {
+        val ticket = ++statsTicket
+        allStats = emptyList()
+        allStatsUnreadable = 0
+        allStatsLoading = true
+        screen = Screen.AllStats
+        io.execute {
+            val read = ArrayList<Pair<SurveyInfo, List<cavesurvey.core.Shot>>>()
+            var bad = 0
+            for (e in runCatching { library.list() }.getOrDefault(emptyList())) {
+                if (ticket != statsTicket) return@execute
+                val got = if (e.problem == null) runCatching { cavesurvey.core.stats.SurveyStats.readFolder(e.folder) }.getOrNull() else null
+                if (got == null) bad++ else read += got
+            }
+            val first = read.map { (info, shots) -> cavesurvey.core.stats.SurveyStats.of(info, shots) }
+            onMain {
+                if (ticket != statsTicket) return@onMain
+                allStats = first
+                allStatsUnreadable = bad
+                allStatsLoading = read.isNotEmpty()
+            }
+            read.forEachIndexed { i, (info, shots) ->
+                survexWorker.execute {
+                    if (ticket != statsTicket) return@execute
+                    val st = runCatching {
+                        if (shots.none { it.isLeg && !it.deleted }) null
+                        else cavesurvey.core.stats.SurveyStats.of(info, shots, cavern.process(info, shots))
+                    }.getOrNull()
+                    onMain {
+                        if (ticket != statsTicket) return@onMain
+                        if (st != null && i < allStats.size) allStats = allStats.toMutableList().also { it[i] = st }
+                        if (i == read.size - 1) allStatsLoading = false
+                    }
+                }
+            }
+        }
+    }
+
+    fun closeStats() {
+        statsTicket++
+        allStatsLoading = false
+        screen = if (screen == Screen.SurveyStats && survey != null) Screen.Shots else Screen.Surveys
     }
 
     companion object {
