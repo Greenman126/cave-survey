@@ -63,6 +63,17 @@ object Backsights {
         return out
     }
 
+    /**
+     * For a leg shown as one row: null when none of its shots is a backsight, else whether the
+     * average of how far they are off is within [AGREE_DEGREES].
+     */
+    fun agree(checks: List<Check>): Boolean? {
+        if (checks.isEmpty()) return null
+        val az = checks.mapNotNull { it.azimuthOff }
+        return Check(checks[0].foreFrom, checks[0].foreTo, if (az.isEmpty()) null else az.average(),
+            checks.map { it.inclinationOff }.average()).agrees
+    }
+
     /** Ids of backsights that don't agree with their foresight: these get a red row. */
     fun disagreeing(shots: List<Shot>, info: SurveyInfo): Set<Long> =
         checks(shots, info).filterValues { !it.agrees }.keys

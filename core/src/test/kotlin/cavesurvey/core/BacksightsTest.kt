@@ -98,4 +98,13 @@ class BacksightsTest {
         val off = shot("2", "1", 7.0, 303.0, -10.0)     // 2.7° off
         assertEquals(setOf(off.id), Backsights.disagreeing(listOf(fore, ok, off), grads))
     }
+
+    @Test
+    fun aLegRowIsJudgedOnTheAverageOfItsShots() {
+        val fore = shot("1", "2", 8.0, 90.0, 0.0)
+        val backs = listOf(shot("2", "1", 8.0, 271.9, 0.0), shot("2", "1", 8.0, 272.1, 0.0), shot("2", "1", 8.0, 271.9, 0.0))
+        val checks = Backsights.checks(listOf(fore) + backs, metres)
+        assertEquals(true, Backsights.agree(backs.map { checks[it.id]!! }))
+        assertNull(Backsights.agree(emptyList()))
+    }
 }
