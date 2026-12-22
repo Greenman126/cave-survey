@@ -526,6 +526,11 @@ class AppModel(
     }
 
     fun edit(shotId: Long, changes: Map<String, String?>) = change { it.edit(shotId, changes) }
+
+    /** The same change on several shots, such as new stations for every shot of a leg. */
+    fun editAll(shotIds: List<Long>, changes: Map<String, String?>) = change { s ->
+        shotIds.map { s.edit(it, changes) }.firstOrNull { it != null }
+    }
     fun delete(shotId: Long) = change { it.delete(shotId) }
 
     /**

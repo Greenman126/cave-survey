@@ -93,6 +93,23 @@ class InstrumentPictureTest {
         m.instrument.disconnect()
     }
 
+    /** Renaming a leg taken as three shots renames all three, so they stay one row. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun renamingALegKeepsItsShotsTogether() {
+        val (m, s) = connectedWithShots()
+        val leg = cavesurvey.core.ShotRow.of(s.shots).filterIsInstance<cavesurvey.core.ShotRow.Leg>().single()
+        captureRoboImage("build/screenshots/leg-rename-phone-411dp.png") {
+            FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { LegRenameForm(leg, {}, { _, _ -> }) } }
+        }
+        m.instrument.disconnect()
+        m.editAll(leg.shots.map { it.id }, mapOf("from" to "A1", "to" to "A2"))
+        waitUntil("the rename") { s.shots.count { it.from == "A1" && it.to == "A2" } == 3 }
+        val after = cavesurvey.core.ShotRow.of(SurveyFolder.open(s.folder).shots).filterIsInstance<cavesurvey.core.ShotRow.Leg>()
+        assertEquals(1, after.size)
+        assertEquals("A1" to "A2", after[0].from to after[0].to)
+        assertEquals(3, after[0].shots.size)
+    }
+
     @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
     fun practiceBric4Sideways() {
         val (m, _) = connectedWithShots()
