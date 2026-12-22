@@ -112,7 +112,26 @@ class SketchPictureTest {
         store.snapshot(SketchRenderer())
     }
 
-    private fun show(name: String, s: SurveyFolder, model: AppModel, waitForPreview: Boolean, then: (SketchSession) -> Unit = {}) {
+    /**
+     * Draws the sample sketch in two scraps: the loop's walls in scrap 1, and the passage
+     * beyond station 3 with the symbols, pool and label in scrap 2.
+     */
+    private fun writeScraps(s: SurveyFolder, layout: Layout) {
+        val legs = LegFrames.plan(layout)
+        val all = drawAround(layout)
+        val beyond = layout.legs.filter { it.from == "3" && it.to == "6" || it.from == "6" }
+            .map { P2(it.start.x, -it.start.y) to P2(it.end.x, -it.end.y) }
+        fun nearBeyond(item: SketchItem) = item !is LineItem || item.nodes.all { n ->
+            beyond.any { (a, b) -> n.p.distance((a + b) * 0.5) < (b - a).length * 0.5 + 2.0 } }
+        for ((scrap, items) in listOf(1 to all.filterNot(::nearBeyond), 2 to all.filter(::nearBeyond))) {
+            val store = SketchStore.open(s.folder, SketchView.PLAN, scrap = scrap)
+            store.commit(items.map { SketchOp.Add(anchorItem(it, legs)) })
+            store.snapshot(SketchRenderer())
+        }
+    }
+
+    private fun show(name: String, s: SurveyFolder, model: AppModel, waitForPreview: Boolean, ui: SketchUi? = null,
+                     then: (SketchSession) -> Unit = {}) {
         model.showSurvey(s)
         idleUntil { !model.survexBusy && model.survex != null }
         model.openSketch()
@@ -125,7 +144,7 @@ class SketchPictureTest {
         idleUntil(5_000) { if (waitForPreview) session.pending != null else false }
         then(session)
         captureRoboImage("build/screenshots/$name.png") {
-            FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { SketchScreen(model) } }
+            FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { if (ui != null) SketchScreen(model, ui) else SketchScreen(model) } }
         }
     }
 
@@ -188,5 +207,89 @@ class SketchPictureTest {
         session.review()
         idleUntil(5_000) { session.pending != null }
         assertNotNull("Reshape… shows the banner again", session.pending)
+    }
+
+    /**
+     * A survey drawn in two scraps opens on the last one, scrap 2, with scrap 1's walls faint
+     * behind it and the scrap strip open.
+     */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun scrapsOnAPhone() {
+        val model = model()
+        val s = survey(feet = true)
+        model.showSurvey(s)
+        idleUntil { !model.survexBusy && model.survex != null }
+        writeScraps(s, CavernLayout(model.survex).layout(s.info, s.shots))
+        val ui = SketchUi(cavesurvey.core.sketch.Toolbar.DEFAULT).apply { scrapsOpen = true }
+        show("sketch-scraps-phone-411dp", s, model, waitForPreview = false, ui = ui) { session ->
+            assertEquals(listOf(1, 2), session.scraps)
+            assertEquals("opens on the last scrap", 2, session.scrap)
+            assertTrue("scrap 1 shows behind", session.otherScraps[1].orEmpty().any { it.symbol == "wall" })
+        }
+    }
+
+    @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
+    fun scrapsSideways() {
+        val model = model()
+        val s = survey(feet = true)
+        model.showSurvey(s)
+        idleUntil { !model.survexBusy && model.survex != null }
+        writeScraps(s, CavernLayout(model.survex).layout(s.info, s.shots))
+        show("sketch-scraps-sideways-960dp", s, model, waitForPreview = false, ui = SketchUi(cavesurvey.core.sketch.Toolbar.DEFAULT).apply { scrapsOpen = true })
+    }
+
+    /** New scrap gives a clean page; a stroke lands in it; one never drawn in leaves no files. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun newScrapStartsClean() {
+        val model = model()
+        val s = survey(feet = true)
+        model.showSurvey(s)
+        idleUntil { !model.survexBusy && model.survex != null }
+        writeSketch(s, CavernLayout(model.survex).layout(s.info, s.shots))
+        val ui = SketchUi(cavesurvey.core.sketch.Toolbar.DEFAULT).apply { scrapsOpen = true }
+        show("sketch-new-scrap-phone-411dp", s, model, waitForPreview = false, ui = ui) { session ->
+            val drawn = session.items.size
+            assertEquals(listOf(1), session.scraps)
+            session.newScrap()
+            idleUntil(5_000) { session.scrap == 2 }
+            assertEquals(2, session.scrap)
+            assertTrue("a new scrap is a clean page", session.items.isEmpty())
+            assertEquals("scrap 1 is behind it", drawn, session.otherScraps[1]?.size)
+        }
+        val session = model.sketch(SketchView.PLAN)!!
+        session.add(LineItem(0, "wall", Ink(2.0), listOf(Node(P2(0.0, 0.0)), Node(P2(2.0, 1.0)))))
+        idleUntil(5_000) { session.items.size == 1 }
+        assertEquals(1, session.items.size)
+        assertEquals("scrap 1 is untouched", drawAround(CavernLayout(model.survex).layout(s.info, s.shots)).size, session.otherScraps[1]?.size)
+        // A third scrap, left empty, is gone once the sketch closes.
+        session.newScrap()
+        idleUntil(5_000) { session.scrap == 3 }
+        model.closeSketch()
+        idleUntil(5_000) { false }
+        assertEquals(listOf(1, 2), SketchStore.scraps(s.folder, SketchView.PLAN))
+        assertEquals(1, SketchStore.read(s.folder, SketchView.PLAN, 2)?.size)
+    }
+
+    /** Survex closes the loop: one Reshape moves every scrap, and Undo puts back one scrap at a time. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun reshapeMovesEveryScrap() {
+        val model = model()
+        val s = survey(feet = true)
+        writeScraps(s, SimpleTraverse.layout(s.info, s.shots))
+        val before1 = SketchStore.read(s.folder, SketchView.PLAN, 1)!!.toSet()
+        val before2 = SketchStore.read(s.folder, SketchView.PLAN, 2)!!.toSet()
+        show("sketch-scraps-reshape-phone-411dp", s, model, waitForPreview = true) { session ->
+            val r = session.pending
+            assertNotNull("the banner shows first", r)
+            assertEquals("both scraps would move", 2, r!!.scrapsMoving)
+            session.applyPending()
+            idleUntil(5_000) { session.pending == null && session.items.toSet() != before2 }
+            assertTrue("scrap 2 moved", session.items.toSet() != before2)
+            assertTrue("scrap 1 moved too", session.otherScraps[1].orEmpty().toSet() != before1)
+            session.undo()
+            idleUntil(5_000) { session.items.toSet() == before2 }
+            assertEquals("Undo puts scrap 2 back", before2, session.items.toSet())
+            assertTrue("and leaves scrap 1 reshaped", session.otherScraps[1].orEmpty().toSet() != before1)
+        }
     }
 }

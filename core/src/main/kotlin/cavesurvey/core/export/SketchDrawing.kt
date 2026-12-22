@@ -6,7 +6,7 @@ import cavesurvey.core.sketch.Box
 import cavesurvey.core.sketch.DrawingScale
 import cavesurvey.core.sketch.Mark
 import cavesurvey.core.sketch.P2
-import cavesurvey.core.sketch.Relayout
+import cavesurvey.core.sketch.Reshape
 import cavesurvey.core.sketch.SketchItem
 import cavesurvey.core.sketch.SketchPlacement
 import cavesurvey.core.sketch.SketchRenderer
@@ -21,13 +21,17 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
+/** One scrap of a view, numbered as on the sketch screen, with its items. */
+data class SketchScrap(val number: Int, val items: List<SketchItem>)
+
 /**
- * One view of a survey's sketch (plan or profile), made ready to print or export: its drawn
- * items rendered at the survey's drawing scale, and the centreline they were drawn on.
- * Everything is in page metres, y down, as on the sketch screen.
+ * One view of a survey's sketch (plan or profile), made ready to print or export: the drawn
+ * items of all its scraps rendered at the survey's drawing scale, and the centreline they were
+ * drawn on. Everything is in page metres, y down, as on the sketch screen.
  */
 class SketchDrawing(
     val view: SketchView,
+    /** Every drawn item, all scraps together, scrap 1 first. */
     val items: List<SketchItem>,
     val centreline: SketchSvg.Centreline,
     /** The drawing scale, 1:[ratio]. */
@@ -36,6 +40,8 @@ class SketchDrawing(
     /** Something the person should know about this view's export, or null. */
     val note: String? = null,
     library: SymbolLibrary = SymbolLibrary.default,
+    /** The same items by scrap, for formats that keep scraps apart (each is its own SVG layer). */
+    val scraps: List<SketchScrap> = listOf(SketchScrap(1, items)),
 ) {
     companion object {
         /** Centreline sizes on paper, in millimetres. */
@@ -49,31 +55,38 @@ class SketchDrawing(
         const val STATION_COLOUR = 0xffb45000.toInt()
 
         /**
-         * The view as saved, on the survey's current station positions, or null if nothing has
-         * been drawn in it. A small position change from new shots or a Survex run is applied,
-         * as the sketch screen would apply it quietly; a bigger one waits for the person to see
-         * it on the sketch screen, so the view is exported as drawn and [note] says so.
+         * The view as saved, every scrap, on the survey's current station positions, or null
+         * if nothing has been drawn in it. A small position change from new shots or a Survex
+         * run is applied, as the sketch screen would apply it quietly; a bigger one waits for
+         * the person to see it on the sketch screen, so the view is exported as drawn and
+         * [note] says so. Empty scraps are left out.
          */
         fun load(folder: File, view: SketchView, info: SurveyInfo, shots: List<Shot>,
                  survex: cavesurvey.core.survex.SurvexResult?): SketchDrawing? {
-            val saved = SketchStore.read(folder, view) ?: return null
+            val saved = SketchStore.scraps(folder, view).mapNotNull { n ->
+                SketchStore.read(folder, view, n)?.takeIf { it.isNotEmpty() }?.let { n to it }
+            }.toMap()
             if (saved.isEmpty()) return null
             val placed = SketchPlacement.place(view, info, shots, survex)
-            val change = Relayout.compute(saved, placed.frames)
+            val change = Reshape.compute(saved, placed.frames)
             var note: String? = null
-            val items = when {
-                change.isEmpty -> saved
-                !change.needsPreview -> {
-                    val moved = change.changes.associate { it.first.id to it.second }
-                    saved.map { moved[it.id] ?: it }
-                }
-                else -> {
-                    note = "The ${view.label.lowercase()} was exported as drawn, though the stations have moved since. " +
-                        "Open the sketch and choose Reshape drawing to fit it to them."
-                    saved
-                }
+            val scraps = saved.map { (n, items) ->
+                val r = change.of(n)
+                SketchScrap(n, when {
+                    r == null || r.isEmpty -> items
+                    !change.needsPreview -> {
+                        val moved = r.changes.associate { it.first.id to it.second }
+                        items.map { moved[it.id] ?: it }
+                    }
+                    else -> items
+                })
             }
-            return SketchDrawing(view, items, placed.centreline, DrawingScale.load(folder, info.lengthUnit), info.lengthUnit, note)
+            if (change.needsPreview) {
+                note = "The ${view.label.lowercase()} was exported as drawn, though the stations have moved since. " +
+                    "Open the sketch and choose Reshape drawing to fit it to them."
+            }
+            return SketchDrawing(view, scraps.flatMap { it.items }, placed.centreline, DrawingScale.load(folder, info.lengthUnit),
+                info.lengthUnit, note, scraps = scraps)
         }
     }
 

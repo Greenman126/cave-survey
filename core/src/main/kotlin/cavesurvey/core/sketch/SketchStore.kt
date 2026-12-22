@@ -34,6 +34,8 @@ class SketchStore private constructor(
     val surveyFolder: File,
     val view: SketchView,
     private val clock: Clock,
+    /** Which scrap of the view: 1, 2, 3... Scrap 1 is plan-1 (or profile-1). */
+    val scrap: Int = 1,
 ) {
     companion object {
         const val DIR = "sketches"
@@ -42,16 +44,27 @@ class SketchStore private constructor(
         const val HEADER = "# cave-survey sketch log v1"
         private const val UNDO_LIMIT = 200
 
-        fun open(surveyFolder: File, view: SketchView, clock: Clock = Clock.systemUTC()): SketchStore =
-            SketchStore(surveyFolder, view, clock).also { it.load(readOnly = false) }
+        fun open(surveyFolder: File, view: SketchView, clock: Clock = Clock.systemUTC(), scrap: Int = 1): SketchStore =
+            SketchStore(surveyFolder, view, clock, scrap).also { it.load(readOnly = false) }
+
+        private val SCRAP_FILE = Regex("""^(plan|profile)-(\d{1,6})\.(svg|log)$""")
+
+        /**
+         * The scraps of [view] that have files, in order (1, 2, 5...). Empty when nothing has
+         * been drawn in the view. Reads only the folder listing; creates nothing.
+         */
+        fun scraps(surveyFolder: File, view: SketchView): List<Int> =
+            (File(surveyFolder, DIR).list() ?: emptyArray()).mapNotNull { name ->
+                SCRAP_FILE.matchEntire(name)?.takeIf { it.groupValues[1] == view.word }?.groupValues?.get(2)?.toIntOrNull()
+            }.filter { it >= 1 }.distinct().sorted()
 
         /**
          * The sketch's items as saved, for export: reads the SVG and replays the log without
          * changing, creating or tidying any file, so it is safe while the sketch screen is
          * still writing its last snapshot. Null when the view has never been drawn on.
          */
-        fun read(surveyFolder: File, view: SketchView): List<SketchItem>? {
-            val s = SketchStore(surveyFolder, view, Clock.systemUTC())
+        fun read(surveyFolder: File, view: SketchView, scrap: Int = 1): List<SketchItem>? {
+            val s = SketchStore(surveyFolder, view, Clock.systemUTC(), scrap)
             if (!s.svgFile.exists() && !s.logFile.exists()) return null
             s.load(readOnly = true)
             return s.all
@@ -59,8 +72,8 @@ class SketchStore private constructor(
     }
 
     val dir = File(surveyFolder, DIR)
-    val svgFile = File(dir, "${view.fileBase}.svg")
-    val logFile = File(dir, "${view.fileBase}.log")
+    val svgFile = File(dir, "${view.fileBase(scrap)}.svg")
+    val logFile = File(dir, "${view.fileBase(scrap)}.log")
     private val backups = File(surveyFolder, SurveyFolder.BACKUPS)
 
     private val items = LinkedHashMap<Long, SketchItem>()
@@ -273,6 +286,12 @@ class SketchStore private constructor(
     }
 
     val snapshotDue: Boolean get() = sinceSnapshot >= SNAPSHOT_EVERY
+
+    /** Whether this scrap has anything on disk yet: a new scrap has nothing until its first change. */
+    val hasFiles: Boolean get() = svgFile.exists() || logFile.exists() || pending.isNotEmpty()
+
+    /** Changes made since the SVG was last written, saved in the log or still waiting. */
+    val changedSinceSnapshot: Boolean get() = sinceSnapshot > 0 || pending.isNotEmpty()
 
     /**
      * Writes the whole sketch to its SVG file (temporary file, sync, rename; the old copy kept

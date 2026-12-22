@@ -176,6 +176,44 @@ class SketchExportTest {
         }
     }
 
+    /** Every scrap goes into the export: all together in the PDF, a layer each in the SVG. */
+    @Test
+    fun everyScrapIsExported() {
+        val s = survey("feet")
+        draw(s, SketchView.PLAN)
+        val placed = SketchPlacement.place(SketchView.PLAN, s.info, s.shots, null)
+        val at = placed.centreline.stations.toMap()
+        // Scrap 2: a boulder and a wall by A14, numbered from 1 again as every scrap is.
+        val two = SketchStore.open(s.folder, SketchView.PLAN, scrap = 2)
+        val p = at.getValue("A14")
+        two.commit(listOf(
+            SketchOp.Add(anchorItem(PointItem(two.newId(), "boulder", Ink(2.0), Node(p + P2(1.0, 1.0))), placed.frames)),
+            SketchOp.Add(anchorItem(LineItem(two.newId(), "wall", Ink(2.0), listOf(Node(p + P2(-3.0, 2.0)), Node(p + P2(3.0, 2.5)))), placed.frames)),
+        ))
+        // Scrap 3 was started and left empty: it is left out.
+        SketchStore.open(s.folder, SketchView.PLAN, scrap = 3).let { it.commit(listOf(SketchOp.Add(LineItem(it.newId(), "wall", Ink(), listOf(Node(p), Node(p + P2(1.0, 0.0))))))); it.undo() }
+        val one = SketchStore.read(s.folder, SketchView.PLAN, 1)!!
+        val plan = assertNotNull(SketchDrawing.load(s.folder, SketchView.PLAN, s.info, s.shots, null))
+        assertEquals(listOf(1, 2), plan.scraps.map { it.number })
+        assertEquals(one.size + 2, plan.items.size)
+        assertEquals(2, plan.scraps[1].items.size)
+        val svg = SketchSvgExport.write(plan, s.info, "test")
+        assertTrue(svg.contains("id=\"scrap-1\" inkscape:groupmode=\"layer\" inkscape:label=\"Scrap 1\""))
+        assertTrue(svg.contains("id=\"scrap-2\" inkscape:groupmode=\"layer\" inkscape:label=\"Scrap 2\""))
+        assertTrue(!svg.contains("Scrap 3"))
+        // Scrap 2 sits inside the Sketch layer, before the title.
+        assertTrue(svg.indexOf("inkscape:label=\"Sketch\"") < svg.indexOf("inkscape:label=\"Scrap 2\""))
+        assertTrue(svg.indexOf("inkscape:label=\"Scrap 2\"") < svg.indexOf("inkscape:label=\"Title and scale\""))
+        // Ids stay unique though both scraps have an item 1.
+        val ids = Regex("<g id=\"([^\"]+)\"").findAll(svg).map { it.groupValues[1] }.toList()
+        assertEquals(ids.size, ids.toSet().size, "ids repeat")
+        assertTrue("s1-item-1" in ids && "s2-item-1" in ids)
+        // The PDF has scrap 2's boulder as well: same sheets drawn, more ink.
+        val pdf = SketchPdf.write(listOf(plan), s.info, "test")
+        val onlyOne = SketchDrawing(SketchView.PLAN, one, placed.centreline, plan.ratio, plan.lengthUnit)
+        assertTrue(pdf.size > SketchPdf.write(listOf(onlyOne), s.info, "test").size)
+    }
+
     @Test
     fun sheetsAreNamedLikeAMapGrid() {
         assertEquals(listOf("A", "B", "Z", "AA", "AB"), listOf(0, 1, 25, 26, 27).map { colName(it) })
