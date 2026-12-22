@@ -11,15 +11,24 @@ import java.util.zip.ZipOutputStream
 /** The folder that holds every survey, one subfolder each (on the tablet, Documents/CaveSurvey). */
 class SurveyLibrary(val root: File, private val clock: Clock = Clock.systemUTC(), private val appVersion: String = "dev") {
 
-    data class Entry(val folder: File, val name: String, val modified: Instant)
+    /**
+     * One survey folder. [problem] says why its files couldn't be read, e.g. when Android
+     * won't let this install open files an earlier install made; such a folder is still listed.
+     */
+    data class Entry(val folder: File, val name: String, val modified: Instant, val problem: String? = null)
 
+    /** Every survey folder. Never throws for one bad folder: that folder is listed with its problem. */
     fun list(): List<Entry> {
         val dirs = root.listFiles() ?: return emptyList()
         return dirs.filter { it.isDirectory && SurveyFolder.isSurvey(it) }
             .map { dir ->
-                val name = SurveyInfoFile(dir).read().info?.name ?: dir.name
                 val log = File(dir, SurveyFolder.LOG)
-                Entry(dir, name, Instant.ofEpochMilli(maxOf(log.lastModified(), dir.lastModified())))
+                val modified = Instant.ofEpochMilli(maxOf(log.lastModified(), dir.lastModified()))
+                try {
+                    Entry(dir, SurveyInfoFile(dir).read().info?.name ?: dir.name, modified)
+                } catch (e: Exception) {
+                    Entry(dir, dir.name, modified, problem = describe(e))
+                }
             }
             .sortedByDescending { it.modified }
     }
@@ -36,6 +45,14 @@ class SurveyLibrary(val root: File, private val clock: Clock = Clock.systemUTC()
     fun open(folder: File) = SurveyFolder.open(folder, clock, appVersion)
 
     companion object {
+        /** A plain reason for a folder that can't be read. */
+        fun describe(e: Throwable): String {
+            val m = e.message ?: e.javaClass.simpleName
+            return if ("EACCES" in m || "Permission denied" in m || e is SecurityException) {
+                "Android won't let this copy of the app read it (permission denied)"
+            } else m
+        }
+
         /** A safe folder name from a survey name: letters, digits, `-` and `_` only. */
         fun folderName(name: String): String {
             val s = name.trim().map { if (it.isLetterOrDigit() || it == '-' || it == '_') it else '-' }

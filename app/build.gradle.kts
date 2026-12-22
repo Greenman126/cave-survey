@@ -21,7 +21,23 @@ android {
         versionName = "0.1.0"
     }
 
+    // One fixed debug key, kept in the repository, so every build from GitHub installs over
+    // the last one. A new key each build made Android refuse the update, and removing the app
+    // to install it cut the new copy off from the survey files the old one made.
+    // It is a debug key only: never use it for a release.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = false
         }

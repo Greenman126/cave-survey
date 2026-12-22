@@ -9,13 +9,21 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 
 class MainActivity : ComponentActivity() {
@@ -50,8 +58,16 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AppRoot(model: AppModel, onAskPermission: () -> Unit) {
     when (val s = model.screen) {
-        Screen.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Screen.Loading -> Column(
+            Modifier.fillMaxSize().padding(32.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             CircularProgressIndicator(color = Field.accent)
+            model.loadingDetail?.let {
+                Spacer(Modifier.size(20.dp))
+                Text(it, style = MaterialTheme.typography.bodyLarge, color = Field.muted)
+            }
         }
         Screen.NeedPermission -> PermissionScreen(onAskPermission)
         is Screen.Recovery -> RecoveryScreen(s.report, model)

@@ -148,6 +148,7 @@ fun SurveyListScreen(model: AppModel) {
                         val folderNote = if (e.folder.name == SurveyLibrary.folderName(e.name)) "" else " · ${e.folder.name}"
                         Text("Changed ${listDate.format(e.modified)}$folderNote",
                             style = MaterialTheme.typography.bodySmall, color = Field.muted)
+                        e.problem?.let { Text("Can't open: $it", style = MaterialTheme.typography.bodySmall, color = Field.warnText) }
                     }
                     Text("Open", Modifier.padding(start = 16.dp), style = MaterialTheme.typography.labelLarge,
                         color = Field.accent, maxLines = 1)

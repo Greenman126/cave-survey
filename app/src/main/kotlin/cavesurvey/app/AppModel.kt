@@ -67,32 +67,68 @@ class AppModel(private val app: CaveSurveyApp) {
 
     fun needPermission() { screen = Screen.NeedPermission }
 
-    /** Checks every survey folder at start-up. Any problem opens the recovery screen. */
+    /** What the start-up check is doing, shown under the spinner so a slow step is visible. */
+    var loadingDetail by mutableStateOf<String?>(null)
+        private set
+
+    /**
+     * Checks every survey folder at start-up. Any problem opens the recovery screen, and so
+     * does anything going wrong in the check itself: start-up never stays on the spinner.
+     * The check only reads, apart from the repairs SurveyFolder.open makes to damaged files.
+     */
     fun start() {
         screen = Screen.Loading
-        background {
-            val root = app.surveyRoot
-            val crash = app.crashMarker.takeIf { it.exists() }?.readText()
-            if (!root.exists() && !root.mkdirs()) {
-                onMain { screen = Screen.Recovery(RecoveryReport(crash, emptyList(), "Can't create ${root.path}", root)) }
-                return@background
+        loadingDetail = null
+        val root = app.surveyRoot
+        io.execute {
+            val report: Screen = try {
+                checkAll(root)
+            } catch (e: Throwable) {
+                Screen.Recovery(RecoveryReport(null, emptyList(),
+                    "The start-up check stopped with an error: ${SurveyLibrary.describe(e)}. " +
+                        "Nothing was changed. Survey folders are in ${root.path}.", root))
             }
-            val entries = library.list()
-            val checks = entries.mapNotNull { e ->
-                try { library.open(e.folder).check } catch (ex: Exception) { null }
-            }
-            val unreadable = entries.size - checks.size
-            val low = root.usableSpace in 0 until LOW_STORAGE_BYTES
             onMain {
-                surveys = entries
-                lowStorage = low
-                val bad = checks.filter { !it.isClean }
-                screen = if (crash != null || bad.isNotEmpty() || unreadable > 0) {
-                    Screen.Recovery(RecoveryReport(crash, checks,
-                        if (unreadable > 0) "${plural(unreadable, "survey folder")} could not be opened" else null, root))
-                } else Screen.Surveys
+                loadingDetail = null
+                screen = report
             }
         }
+    }
+
+    private fun checkAll(root: File): Screen {
+        val crash = app.crashMarker.takeIf { it.exists() }?.readText()
+        if (!root.exists() && !root.mkdirs()) {
+            return Screen.Recovery(RecoveryReport(crash, emptyList(), "Can't create ${root.path}", root))
+        }
+        val entries = library.list()
+        val checks = ArrayList<SurveyCheck>()
+        val failed = ArrayList<String>()
+        for (e in entries) {
+            onMain { loadingDetail = "Checking ${e.name}" }
+            if (e.problem != null) { failed += "${e.folder.name}: ${e.problem}"; continue }
+            try {
+                checks += library.open(e.folder).check
+            } catch (ex: Exception) {
+                failed += "${e.folder.name}: ${SurveyLibrary.describe(ex)}"
+            }
+        }
+        val low = root.usableSpace in 0 until LOW_STORAGE_BYTES
+        onMain {
+            surveys = entries
+            lowStorage = low
+        }
+        val bad = checks.filter { !it.isClean }
+        if (crash == null && bad.isEmpty() && failed.isEmpty()) return Screen.Surveys
+        val folderError = if (failed.isEmpty()) null else buildString {
+            append(plural(failed.size, "survey folder")).append(" could not be opened. ")
+            append(failed.joinToString("; ")).append(". ")
+            if (failed.any { "permission denied" in it }) {
+                append("Android lets an app read only the files it made itself, so folders made by an " +
+                    "earlier install of Cave Survey (before it was removed and put back) can't be opened by this one. ")
+            }
+            append("Their files are still in ${root.path} and have not been changed.")
+        }
+        return Screen.Recovery(RecoveryReport(crash, checks, folderError, root))
     }
 
     fun leaveRecovery() {
@@ -102,8 +138,13 @@ class AppModel(private val app: CaveSurveyApp) {
     }
 
     fun backupAll(done: (String) -> Unit) = background {
-        val made = library.list().map { SurveyBackup.zip(it.folder).name }
-        onMain { done("Made ${plural(made.size, "backup zip")}, one in each survey's backups folder.") }
+        val readable = library.list().filter { it.problem == null }
+        val made = readable.mapNotNull { runCatching { SurveyBackup.zip(it.folder) }.getOrNull() }
+        val missed = readable.size - made.size
+        onMain {
+            done("Made ${plural(made.size, "backup zip")}, one in each survey's backups folder." +
+                if (missed > 0) " ${plural(missed, "survey")} could not be zipped." else "")
+        }
     }
 
     private fun refreshList() = background {
@@ -117,7 +158,12 @@ class AppModel(private val app: CaveSurveyApp) {
     }
 
     fun openSurvey(entry: SurveyLibrary.Entry) = background {
-        val s = library.open(entry.folder)
+        val s = try {
+            library.open(entry.folder)
+        } catch (e: Exception) {
+            onMain { notice = "Can't open ${entry.name}: ${SurveyLibrary.describe(e)}. Its files were not changed." }
+            return@background
+        }
         onMain {
             if (!s.check.isClean) {
                 screen = Screen.Recovery(RecoveryReport(null, listOf(s.check), null, app.surveyRoot))
