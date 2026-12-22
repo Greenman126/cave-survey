@@ -2,6 +2,7 @@ package cavesurvey.app
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -165,8 +166,11 @@ fun SurveyListScreen(
     model: AppModel, onAllowAccess: () -> Unit = {},
     sideways: Boolean = false, onSideways: (Boolean) -> Unit = {},
     onPickCard: () -> Unit = {},
+    startShowArchived: Boolean = false,
 ) {
     var creating by remember { mutableStateOf(false) }
+    var showArchived by remember { mutableStateOf(startShowArchived) }
+    var asking by remember { mutableStateOf<Pair<SurveyLibrary.Entry, SurveyAsk>?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
     // Survex and Compass files have no proper file type on Android, so the picker shows every file.
     val pick = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -211,38 +215,100 @@ fun SurveyListScreen(
             }
         }
         Spacer(Modifier.size(12.dp))
-        if (model.surveys.isEmpty()) {
-            Text("No surveys yet.", style = MaterialTheme.typography.bodyLarge, color = Field.muted)
+        val active = model.surveys.filter { !it.archived }
+        val archived = model.surveys.filter { it.archived }
+        if (active.isEmpty()) {
+            Text(if (archived.isEmpty()) "No surveys yet." else "No surveys in the list.",
+                style = MaterialTheme.typography.bodyLarge, color = Field.muted)
         }
-        LazyColumn(Modifier.fillMaxSize()) {
-            items(model.surveys, key = { it.folder.path }) { e ->
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 3.dp)
-                        .background(Field.surface, RoundedCornerShape(Field.corner))
-                        .clickable { model.openSurvey(e) }.padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(e.name, style = MaterialTheme.typography.titleMedium, color = Field.text)
-                        // The folder name only helps when it differs from the survey's name.
-                        val folderNote = if (e.folder.name == SurveyLibrary.folderName(e.name)) "" else " · ${e.folder.name}"
-                        Text("Changed ${listDate.format(e.modified)}$folderNote",
-                            style = MaterialTheme.typography.bodySmall, color = Field.muted)
-                        e.problem?.let { Text("Can't open: $it", style = MaterialTheme.typography.bodySmall, color = Field.warnText) }
-                    }
-                    Text("Open", Modifier.padding(start = 16.dp), style = MaterialTheme.typography.labelLarge,
-                        color = Field.accent, maxLines = 1)
-                }
-            }
-        }
+        SurveyList(active, archived, showArchived, { showArchived = it },
+            onOpen = { model.openSurvey(it) },
+            onLongPress = { e -> asking = e to if (e.archived) SurveyAsk.ARCHIVED else SurveyAsk.ARCHIVE })
+    }
+    asking?.let { (e, ask) ->
+        SurveyAskDialog(e, ask, cardOn = model.card.status.state != cavesurvey.app.backup.CardBackupController.State.OFF,
+            onDismiss = { asking = null },
+            onArchive = { asking = null; model.archiveSurvey(e) },
+            onUnarchive = { asking = null; model.unarchiveSurvey(e) },
+            onAskDelete = { asking = e to SurveyAsk.DELETE },
+            onDelete = { asking = null; model.deleteSurvey(e) })
     }
     if (creating) NewSurveyDialog(onDismiss = { creating = false }) { info ->
         creating = false
         model.createSurvey(info)
     }
     model.importing?.let { r ->
-        ImportDialog(r, model.surveys.map { it.name }.toSet(), model.importBusy,
+        ImportDialog(r, model.surveys.filter { !it.archived }.map { it.name }.toSet(), model.importBusy,
+            archived = model.surveys.filter { it.archived }.map { it.name }.toSet(),
             onDismiss = { model.cancelImport() }, onImport = { model.importSurveys() })
+    }
+}
+
+/**
+ * The surveys, newest first. A long press asks to archive one. Archived surveys sit behind one
+ * quiet line at the bottom; opened, they show dimmed, and a long press there brings one back.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun SurveyList(
+    active: List<SurveyLibrary.Entry>,
+    archived: List<SurveyLibrary.Entry>,
+    showArchived: Boolean,
+    onShowArchived: (Boolean) -> Unit,
+    onOpen: (SurveyLibrary.Entry) -> Unit,
+    onLongPress: (SurveyLibrary.Entry) -> Unit,
+) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    @Composable
+    fun row(e: SurveyLibrary.Entry) {
+        val dim = e.archived
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 3.dp)
+                .background(if (dim) Field.panel else Field.surface, RoundedCornerShape(Field.corner))
+                .combinedClickable(
+                    onLongClickLabel = if (dim) "Unarchive or delete" else "Archive",
+                    onLongClick = {
+                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                        onLongPress(e)
+                    },
+                ) { onOpen(e) }
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(e.name, style = MaterialTheme.typography.titleMedium, color = if (dim) Field.muted else Field.text)
+                // The folder name only helps when it differs from the survey's name.
+                val folderNote = if (e.folder.name == SurveyLibrary.folderName(e.name)) "" else " · ${e.folder.name}"
+                Text("Changed ${listDate.format(e.modified)}$folderNote",
+                    style = MaterialTheme.typography.bodySmall, color = Field.muted)
+                e.problem?.let { Text("Can't open: $it", style = MaterialTheme.typography.bodySmall, color = Field.warnText) }
+            }
+            Text(if (dim) "Archived" else "Open", Modifier.padding(start = 16.dp), style = MaterialTheme.typography.labelLarge,
+                color = if (dim) Field.muted else Field.accent, maxLines = 1)
+        }
+    }
+    LazyColumn(Modifier.fillMaxSize()) {
+        items(active, key = { it.folder.path }) { row(it) }
+        if (archived.isNotEmpty()) {
+            item(key = "archived-line") {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = Field.touch).clickable { onShowArchived(!showArchived) }
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Archived (${archived.size})", Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelLarge, color = Field.muted)
+                    Text(if (showArchived) "Hide" else "Show", style = MaterialTheme.typography.labelLarge, color = Field.accent)
+                }
+            }
+            if (showArchived) {
+                item(key = "archived-hint") {
+                    Text("Press and hold one to bring it back.", Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.bodySmall, color = Field.muted)
+                }
+                items(archived, key = { it.folder.path }) { row(it) }
+            }
+        }
     }
 }
 

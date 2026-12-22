@@ -4,7 +4,7 @@ Every survey is a folder in `Documents/CaveSurvey/`:
 
 | File | Holds | Written |
 |---|---|---|
-| `survey.txt` | Name, date, team, units, declination, instrument, comment | Replaced whole on change; older copies in `backups/` |
+| `survey.txt` | Name, date, team, units, declination, instrument, comment, and `archived=yes` for an archived survey | Replaced whole on change; older copies in `backups/` |
 | `shots.log` | Every reading, edit, delete and restore, one line each | Appended and synced line by line; never rewritten |
 | `survey.svx` | The current shots as Survex data | Replaced whole 2 seconds after the last change (at most 10 seconds behind), when the app leaves the screen, and when a survey is closed or opened behind `shots.log` |
 | `sketches/plan-1.log`, `profile-1.log` | Every sketch stroke and edit, one line each | Appended and synced line by line; trimmed after each SVG snapshot |
@@ -35,3 +35,15 @@ With SD card backup on, a copy of each survey folder (without `backups/`) is kep
 
 The current shot list is worked out by reading the file from the top. Entry numbers are
 never reused, even after damage.
+
+## Archived surveys
+
+Press and hold a survey on the Surveys screen to archive it. Archiving only writes
+`archived=yes` into `survey.txt` (its old copy goes to `backups/` as usual); the folder, its
+shots and sketches stay where they are. Archived surveys are hidden from the list and left
+out of the all-surveys stats, but they are still checked at start-up and still copied to
+the SD card, and the card copy carries the flag (a restored archived survey comes back
+archived). **Archived (n)** at the bottom of the list shows them; press and hold one to
+unarchive it, or to delete it for good after a second question. Only an archived survey can
+be deleted: its folder is renamed to a hidden `.deleting-…` name in one step, then removed.
+The SD card copy is never deleted.
