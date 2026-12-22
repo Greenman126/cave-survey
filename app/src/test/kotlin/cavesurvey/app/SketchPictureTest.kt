@@ -292,4 +292,42 @@ class SketchPictureTest {
             assertTrue("and leaves scrap 1 reshaped", session.otherScraps[1].orEmpty().toSet() != before1)
         }
     }
+
+    /**
+     * The Edit tool: a wall picked, its points shown with the current one ringed. A drag of
+     * that point with Near reach is committed, the neighbours follow, and one Undo puts it back.
+     */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun editToolOnAPhone() {
+        val model = model()
+        val s = survey(feet = true)
+        model.showSurvey(s)
+        idleUntil { !model.survexBusy && model.survex != null }
+        writeSketch(s, CavernLayout(model.survex).layout(s.info, s.shots))
+        val ui = SketchUi(cavesurvey.core.sketch.Toolbar.DEFAULT)
+        show("sketch-edit-phone-411dp", s, model, waitForPreview = false, ui = ui) { session ->
+            val wall = session.items.first { it is LineItem && it.symbol == "wall" } as LineItem
+            val before = session.items
+            val moved = cavesurvey.core.sketch.LineEdit.move(wall, 5, P2(0.0, -1.2), reach = 2.0) as LineItem
+            commitEdit(session, moved)
+            idleUntil { session.items != before }
+            val now = session.items.first { it.id == wall.id } as LineItem
+            assertEquals(wall.nodes[5].p.y - 1.2, now.nodes[5].p.y, 0.002)
+            assertTrue("a neighbour follows part way", now.nodes[4].p.y < wall.nodes[4].p.y - 0.1 && now.nodes[4].p.y > wall.nodes[4].p.y - 1.2)
+            assertEquals("the far end stays", wall.nodes[0].p, now.nodes[0].p)
+            assertTrue("moved points are tied to the legs again", now.nodes[5].anchors.isNotEmpty())
+            assertEquals("untouched points keep their ties", wall.nodes[0].anchors, now.nodes[0].anchors)
+            val edited = session.items
+            session.undo()
+            idleUntil { session.items != edited }
+            assertEquals("one Undo puts it back", before.map { cavesurvey.core.sketch.ItemCodec.encode(it) },
+                session.items.map { cavesurvey.core.sketch.ItemCodec.encode(it) })
+            session.redo()
+            idleUntil { session.items == edited }
+            ui.mode = SketchMode.EDIT
+            ui.selected = wall.id
+            ui.editPoint = 5
+            ui.reach = 1
+        }
+    }
 }
