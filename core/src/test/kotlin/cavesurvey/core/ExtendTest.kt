@@ -74,6 +74,17 @@ class ExtendTest {
     }
 
     @Test
+    fun theProfileStartsWhereTheShotsStartWhateverOrderSurvexListsStations() {
+        val shots = listOf(shot("4", "5", 6.0, 190.0, 0.0), shot("5", "6", 3.0, 200.0, 0.0), shot("6", "2", 5.0, 10.0, 0.0))
+        val l = SimpleTraverse.layout(info, shots)
+        // Survex may list "2" first.
+        val shuffled = l.copy(stations = l.stations.entries.sortedBy { it.key }.associate { it.key to it.value })
+        val p = ExtendedProfile.unfold(shuffled, shots)
+        near(0.0, p.stations["4"]!!.s)
+        assertTrue(ExtendedProfile.shotDirections(p, shots).values.all { it.extend == Extend.RIGHT && !it.chosen })
+    }
+
+    @Test
     fun splaysHaveNoDirection() {
         val shots = listOf(shot("0", "1", 10.0, 0.0, 0.0), shot("1", null, 2.0, 90.0, 0.0))
         assertNull(ExtendedProfile.shotDirections(profile(shots), shots)[shots[1].id])

@@ -1,6 +1,7 @@
 package cavesurvey.core.plot
 
 import cavesurvey.core.Shot
+import cavesurvey.core.ShotFlag
 
 /** A point on the extended profile: [s] metres along the unrolled passage, [z] metres up. */
 data class Sz(val s: Double, val z: Double)
@@ -29,7 +30,8 @@ data class Profile(
 
 /**
  * Unrolls the survey into an extended elevation: each leg keeps its true height change and is
- * laid flat by its horizontal length. The first leg runs right; a shot's extend ([Extend],
+ * laid flat by its horizontal length, starting from the first station the shots name. The
+ * first leg runs right; a shot's extend ([Extend],
  * seen from the shot's from-station) turns its leg left, right or vertical, and legs with no
  * extend carry on the way the passage before them went. A leg that closes a loop is drawn
  * from its first station only, dashed, since one station can't sit in two places on the page.
@@ -53,7 +55,17 @@ object ExtendedProfile {
         val legs = ArrayList<ProfileLeg>()
         var nextStart = 0.0
 
-        for (start in layout.stations.keys) {
+        // Start where the survey starts: stations in the order the shots first name them, then
+        // any others. Survex lists its stations in its own order, which could start mid-cave.
+        val starts = LinkedHashSet<String>()
+        for (s in shots) {
+            if (s.deleted || ShotFlag.EXCLUDED in s.flags) continue
+            s.from?.trim()?.takeIf { it in layout.stations }?.let { starts += it }
+            if (s.isLeg) s.to!!.trim().takeIf { it in layout.stations }?.let { starts += it }
+        }
+        starts += layout.stations.keys
+
+        for (start in starts) {
             if (start in place) continue
             val z0 = layout.stations[start]!!.at.z
             place[start] = Sz(nextStart, z0)
