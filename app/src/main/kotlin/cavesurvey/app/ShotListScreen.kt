@@ -93,12 +93,12 @@ fun ShotListScreen(model: AppModel) {
             IconTool(ShotListIcons.sketch, "Sketch", { model.openSketch() })
             IconTool(ShotListIcons.export, "Export", { exporting = true })
             if (wide) IconTool(ShotListIcons.stats, "Statistics", { model.openSurveyStats() })
-            SplayToggle(model.showSplays) { model.toggleSplays() }
+            SplayToggle(model.showSplays, shots.count { it.isSplay && !it.deleted }) { model.toggleSplays() }
         }
         // Upright Stats sits in the top bar, beside Details.
         val stats: @Composable () -> Unit = { IconTool(ShotListIcons.stats, "Statistics", { model.openSurveyStats() }) }
         Column(Modifier.fillMaxSize()) {
-            Header(survey.info.name, shots, pending, model.showSplays, onBack = { model.closeSurvey() }, onDetails = { details = true },
+            Header(survey.info.name, shots, pending, onBack = { model.closeSurvey() }, onDetails = { details = true },
                 tools = if (wide) tools else stats, instrument = { InstrumentButton(model.instrument) })
             if (!wide) {
                 // Upright the toolbar gets its own row, with the next leg at its end.
@@ -177,7 +177,7 @@ fun ShotListScreen(model: AppModel) {
  * the instrument button with its connected dot at the end.
  */
 @Composable
-private fun Header(name: String, shots: List<Shot>, pending: Int, splaysShown: Boolean, onBack: () -> Unit, onDetails: () -> Unit,
+private fun Header(name: String, shots: List<Shot>, pending: Int, onBack: () -> Unit, onDetails: () -> Unit,
                    tools: (@Composable () -> Unit)?, instrument: @Composable () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp),
@@ -194,9 +194,7 @@ private fun Header(name: String, shots: List<Shot>, pending: Int, splaysShown: B
                 val legs = shots.filter { it.isLeg && !it.deleted }.map { setOf(it.from, it.to) }.distinct().size
                 val splays = shots.count { it.isSplay && !it.deleted }
                 Text(
-                    (if (pending == 0) "All saved" else "$pending not saved") + " · ${plural(legs, "leg")} · ${plural(splays, "splay")}" +
-                        // While the list hides them, say so, so they aren't forgotten.
-                        (if (splaysShown || splays == 0) "" else " hidden"),
+                    (if (pending == 0) "All saved" else "$pending not saved") + " · ${plural(legs, "leg")} · ${plural(splays, "splay")}",
                     style = MaterialTheme.typography.bodySmall, color = Field.muted,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
@@ -213,13 +211,14 @@ private fun Header(name: String, shots: List<Shot>, pending: Int, splaysShown: B
 }
 
 /**
- * Shows or hides the splay rows. Shown is the plain icon; hidden strikes it through and
- * outlines it in the accent colour, so a list without its splays is easy to notice.
+ * Shows or hides the splay rows. Shown is the plain icon; hidden strikes it through, outlines
+ * it in the accent colour and counts the hidden splays in its corner, so they aren't forgotten.
  */
 @Composable
-private fun SplayToggle(shown: Boolean, onToggle: () -> Unit) {
+private fun SplayToggle(shown: Boolean, splays: Int, onToggle: () -> Unit) {
     if (shown) IconTool(ShotListIcons.splays, "Splays shown: tap to hide", onToggle)
-    else IconTool(ShotListIcons.splaysHidden, "Splays hidden: tap to show", onToggle, on = true, solid = false)
+    else IconTool(ShotListIcons.splaysHidden, "${plural(splays, "splay")} hidden: tap to show", onToggle,
+        on = true, solid = false, badge = if (splays == 0) null else if (splays > 99) "99+" else "$splays")
 }
 
 /**

@@ -102,7 +102,8 @@ class ShotListToolbarTest {
         // Legs stay, still grouped as one row of three shots.
         compose.textNode("6.02").assertIsDisplayed()
         compose.textNode("×3 ▸").assertIsDisplayed()
-        compose.textNode("All saved · 2 legs · 2 splays hidden").assertExists()
+        compose.onNodeWithContentDescription("2 splays hidden: tap to show").assertExists()
+        compose.textNode("All saved · 2 legs · 2 splays").assertExists()
 
         // A splay arriving while they are hidden is saved and counted, just not listed.
         s.record(ShotKind.SCAN, 4.56, 270.0, 1.0, from = "6")
@@ -110,13 +111,13 @@ class ShotListToolbarTest {
         shadowOf(Looper.getMainLooper()).idle()
         compose.waitForIdle()
         assertEquals(3, s.shots.count { it.isSplay })
-        compose.textNode("All saved · 2 legs · 3 splays hidden").assertExists()
+        compose.textNode("All saved · 2 legs · 3 splays").assertExists()
         compose.textNode("4.56").assertDoesNotExist()
 
         // The choice outlasts the screen and the app's restart.
         assertFalse(AppModel(app).showSplays)
 
-        compose.onNodeWithContentDescription("Splays hidden: tap to show").performClick()
+        compose.onNodeWithContentDescription("3 splays hidden: tap to show").performClick()
         compose.waitForIdle()
         compose.textNode("4.56").assertIsDisplayed()
         compose.textNode("All saved · 2 legs · 3 splays").assertExists()

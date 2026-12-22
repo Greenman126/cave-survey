@@ -92,9 +92,9 @@ object ShotListIcons {
         for ((deg, len) in splayRays) ray(SPLAY_X, SPLAY_Y, deg, 4f, len + 1f)
     }, { dot(SPLAY_X, SPLAY_Y, 2.4f) })
 
-    /** Splays hidden: the same station and splays, struck through. */
+    /** Splays hidden: the same station and splays, struck through between the splays. */
     val splaysHidden = icon("splaysHidden", {
         for ((deg, len) in splayRays) ray(SPLAY_X, SPLAY_Y, deg, 4f, len + 1f)
-        moveTo(3.5f, 3.5f); lineTo(20.5f, 20.5f)
+        moveTo(20.5f, 3.5f); lineTo(3.5f, 20.5f)
     }, { dot(SPLAY_X, SPLAY_Y, 2.4f) })
 }
