@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -210,6 +212,8 @@ private val columns = listOf(0.9f, 0.9f, 1.1f, 1.1f, 1.0f)
 private const val NOTE_WEIGHT = 2.6f
 /** The extended profile arrow's column: narrow, but wide enough to tap with gloves. */
 private val EXTEND_WIDTH = 44.dp
+/** The numbers' height when a note follows on the line below. */
+private val NOTE_ROW = 28.dp
 
 @Composable
 private fun ShotTable(shots: List<Shot>, backsights: Map<Long, Backsights.Check>, extends: Map<Long, ShotExtend>,
@@ -221,7 +225,7 @@ private fun ShotTable(shots: List<Shot>, backsights: Map<Long, Backsights.Check>
     var open by remember { mutableStateOf(setOf<Long>()) }
     LaunchedEffect(shots.size) { if (rows.isNotEmpty()) state.scrollToItem(rows.size - 1) }
     Column(modifier) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
             listOf("FROM", "TO", "DIST ${Lengths.short(unit)}", "AZI °", "INC °").forEachIndexed { i, h ->
                 Text(h, Modifier.weight(columns[i]), style = MaterialTheme.typography.labelMedium, color = Field.muted,
                     textAlign = if (i >= 2) TextAlign.End else TextAlign.Start)
@@ -250,7 +254,7 @@ private fun ShotTable(shots: List<Shot>, backsights: Map<Long, Backsights.Check>
                     if (expanded) {
                         items(r.shots, key = { -it.id }) { s -> ShotLine(s, wide, backsights[s.id]?.agrees, inLeg = true) { onTap(s) } }
                         item(key = "rename-${r.key}") {
-                            Row(Modifier.fillMaxWidth().background(Field.panel).padding(start = 28.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)) {
+                            Row(Modifier.fillMaxWidth().background(Field.panel).padding(start = 28.dp, end = 16.dp, top = 2.dp, bottom = 6.dp)) {
                                 BigButton("Rename leg", { onRenameLeg(r) })
                             }
                         }
@@ -278,10 +282,8 @@ private fun LegLine(leg: ShotRow.Leg, wide: Boolean, unit: String, expanded: Boo
     val rowBg = backsightBackground(backsight)
     Column(Modifier.fillMaxWidth().then(rowBg).clickable(onClick = onTap)) {
         HorizontalDivider(color = Field.line)
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = Field.row).padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        ShotRowLayout(wide, note, noteColor, Field.row, Modifier.padding(horizontal = 16.dp),
+            extend = { ExtendCell(leg.shots.first(), extend, onExtend) }) {
             val values = listOf(leg.from, leg.to, fmt(leg.distance, 2), fmt(leg.azimuth, 1), fmt(leg.clino, 1))
             values.forEachIndexed { i, v ->
                 Row(Modifier.weight(columns[i]), verticalAlignment = Alignment.CenterVertically,
@@ -297,13 +299,6 @@ private fun LegLine(leg: ShotRow.Leg, wide: Boolean, unit: String, expanded: Boo
                     }
                 }
             }
-            ExtendCell(leg.shots.first(), extend, onExtend)
-            if (wide) Text(note, Modifier.weight(NOTE_WEIGHT).padding(start = 20.dp), color = noteColor,
-                style = MaterialTheme.typography.bodySmall, maxLines = 2)
-        }
-        if (!wide && note.isNotEmpty()) {
-            Text(note, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
-                style = MaterialTheme.typography.bodySmall, color = noteColor)
         }
     }
 }
@@ -328,12 +323,11 @@ private fun ShotLine(s: Shot, wide: Boolean, backsight: Boolean?, inLeg: Boolean
     val rowBg = backsightBackground(backsight)
     Column(Modifier.fillMaxWidth().then(rowBg).clickable(onClick = onTap)) {
         HorizontalDivider(color = Field.line)
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = if (s.isSplay || inLeg) Field.splayRow else Field.row)
-                .background(if (inLeg && backsight == null) Field.panel else androidx.compose.ui.graphics.Color.Transparent)
+        ShotRowLayout(wide, note, noteColor, if (s.isSplay || inLeg) Field.splayRow else Field.row,
+            Modifier.background(if (inLeg && backsight == null) Field.panel else androidx.compose.ui.graphics.Color.Transparent)
                 .padding(start = if (inLeg) 28.dp else 16.dp, end = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+            // The shots under an opened leg share its arrow, so they show none.
+            extend = { ExtendCell(s, if (inLeg) null else extend, onExtend) }) {
             val values = listOf(s.from ?: "?", if (s.isSplay) "–" else s.to ?: "?",
                 fmt(s.distance, 2), fmt(s.azimuth, 1), fmt(s.clino, 1))
             values.forEachIndexed { i, v ->
@@ -343,15 +337,30 @@ private fun ShotLine(s: Shot, wide: Boolean, backsight: Boolean?, inLeg: Boolean
                         textDecoration = deco),
                     textAlign = if (i >= 2) TextAlign.End else TextAlign.Start)
             }
-            // The shots under an opened leg share its arrow, so they show none.
-            ExtendCell(s, if (inLeg) null else extend, onExtend)
-            if (wide) Text(note, Modifier.weight(NOTE_WEIGHT).padding(start = 20.dp), color = noteColor,
-                style = MaterialTheme.typography.bodySmall, maxLines = 2)
         }
-        if (!wide && note.isNotEmpty()) {
-            Text(note, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+    }
+}
+
+/**
+ * One row of the shot list: the numbers, the EXT arrow, and the note. Sideways the note sits
+ * in its own column; upright it goes straight under the numbers, and the arrow's tap area
+ * runs the full height of both so it stays easy to hit with gloves.
+ */
+@Composable
+private fun ShotRowLayout(wide: Boolean, note: String, noteColor: androidx.compose.ui.graphics.Color, minHeight: androidx.compose.ui.unit.Dp,
+                          modifier: Modifier, extend: @Composable () -> Unit, numbers: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    val noteBelow = !wide && note.isNotEmpty()
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).then(modifier), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(columns.sum()), verticalArrangement = Arrangement.Center) {
+            // With a note under them the numbers need less height; the note makes up the rest.
+            Row(Modifier.fillMaxWidth().heightIn(min = if (noteBelow) NOTE_ROW else minHeight),
+                verticalAlignment = Alignment.CenterVertically, content = numbers)
+            if (noteBelow) Text(note, Modifier.padding(bottom = 5.dp),
                 style = MaterialTheme.typography.bodySmall, color = noteColor)
         }
+        extend()
+        if (wide) Text(note, Modifier.weight(NOTE_WEIGHT).padding(start = 20.dp), color = noteColor,
+            style = MaterialTheme.typography.bodySmall, maxLines = 2)
     }
 }
 
@@ -374,7 +383,7 @@ private fun ExtendCell(s: Shot, extend: ShotExtend?, onExtend: (Extend?) -> Unit
         return
     }
     var open by remember { mutableStateOf(false) }
-    Box(Modifier.width(EXTEND_WIDTH).heightIn(min = Field.row).clickable { open = true },
+    Box(Modifier.width(EXTEND_WIDTH).fillMaxHeight().heightIn(min = Field.row).clickable { open = true },
         contentAlignment = Alignment.Center) {
         Text(arrow(extend.extend), style = MaterialTheme.typography.titleLarge.copy(
             fontWeight = if (extend.chosen) FontWeight.Bold else FontWeight.Normal),
