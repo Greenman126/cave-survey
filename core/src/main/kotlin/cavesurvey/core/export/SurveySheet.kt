@@ -186,15 +186,15 @@ object SurveySheet {
             fitText(p, xDist + NUM_W / 2, slotsBottom + 19, fmt(total, 2) + " " + unit, 10.5, NUM_W - 6, Pdf.Font.BOLD, Pdf.Align.CENTRE)
         }
 
-        // Footer: date, cave and sketcher, as on the paper sheet. The app keeps no cave name or
-        // sketcher, so those stay blank to write in.
+        // Footer: date, cave and sketcher, as on the paper sheet. Ones the survey leaves empty
+        // (surveys made before the app asked) stay blank lines to write on.
         val fy = tableBottom + 26
         p.text(L, fy, "Date:", 12.0, colour = BLUE)
         blank(p, L + 34, L + 160, fy, info.date.format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)))
         p.text(L + 178, fy, "Cave:", 12.0, colour = BLUE)
-        blank(p, L + 212, L + 356, fy, "")
+        blank(p, L + 212, L + 356, fy, info.cave.trim())
         p.text(L + 372, fy, "Sketcher:", 12.0, colour = BLUE)
-        blank(p, L + 426, R, fy, "")
+        blank(p, L + 426, R, fy, info.sketcher.trim())
         val small = buildList {
             if (info.team.isNotBlank()) add("Team: " + info.team.trim())
             if (info.instrument.isNotBlank()) add("Instrument: " + info.instrument.trim())

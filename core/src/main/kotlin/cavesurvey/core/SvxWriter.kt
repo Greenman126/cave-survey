@@ -26,14 +26,21 @@ object SvxWriter {
         fun appendLine(text: String) { sb.append(text).append('\n'); line++ }
         if (!legsOnly) {
             appendLine("; " + info.name.replace('\n', ' '))
+            if (info.cave.isNotBlank()) appendLine("; Cave: " + info.cave.trim().replace('\n', ' '))
             appendLine("; Written by Cave Survey $appVersion. The app rewrites this file on every save; edit the survey in the app.")
         }
         // Survex makes names lower case unless told otherwise; keep them as typed.
         appendLine("*case preserve")
         appendLine("*begin $block")
         appendLine("*date " + info.date.toString().replace('-', '.'))
-        for (person in info.team.split(',').map { it.trim() }.filter { it.isNotEmpty() && !legsOnly }) {
-            appendLine("*team \"" + person.replace("\"", "'") + "\"")
+        if (!legsOnly) {
+            // Survex's role for whoever draws the sketches is "pictures".
+            val sketcher = info.sketcher.trim()
+            val team = info.team.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+            fun teamLine(person: String, role: String) =
+                appendLine("*team \"" + person.replace("\"", "'").replace('\n', ' ') + "\"" + role)
+            for (person in team) teamLine(person, if (person.equals(sketcher, ignoreCase = true)) " pictures" else "")
+            if (sketcher.isNotEmpty() && team.none { it.equals(sketcher, ignoreCase = true) }) teamLine(sketcher, " pictures")
         }
         val tape = if (info.lengthUnit == "feet") "feet" else "metres"
         val angle = if (info.angleUnit == "grads") "grads" else "degrees"

@@ -215,6 +215,21 @@ class SketchExportTest {
     }
 
     @Test
+    fun sketchTitlesNameTheCaveAndSketcher() {
+        val s = survey("feet")
+        draw(s, SketchView.PLAN)
+        val info = s.info.copy(cave = "Spring Hollow Cave", sketcher = "Lee Park")
+        val plan = assertNotNull(SketchDrawing.load(s.folder, SketchView.PLAN, info, s.shots, null))
+        assertTrue(SketchSvgExport.write(plan, info, "test").contains("Cave: Spring Hollow Cave · Sketcher: Lee Park · 2026-12-21"))
+        val pdf = String(SketchPdf.write(listOf(plan), info, "test"), Charsets.ISO_8859_1)
+        assertTrue(pdf.contains("Cave: Spring Hollow Cave"), "sketch PDF title strip")
+        assertTrue(pdf.contains("Sketcher: Lee Park"), "sketch PDF title strip")
+        // A survey made before the app asked has neither, and the line starts at the date.
+        val old = assertNotNull(SketchDrawing.load(s.folder, SketchView.PLAN, s.info, s.shots, null))
+        assertTrue(SketchSvgExport.write(old, s.info, "test").contains(">2026-12-21 · Cave Survey test<"))
+    }
+
+    @Test
     fun sheetsAreNamedLikeAMapGrid() {
         assertEquals(listOf("A", "B", "Z", "AA", "AB"), listOf(0, 1, 25, 26, 27).map { colName(it) })
         val box = cavesurvey.core.sketch.Box(0.0, 0.0, 1.0, 1.0)

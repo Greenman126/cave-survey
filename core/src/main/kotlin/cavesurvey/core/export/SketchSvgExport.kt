@@ -101,7 +101,7 @@ object SketchSvgExport {
             sb.append("""<line x1="0" y1="${n(drawH)}" x2="${n(w)}" y2="${n(drawH)}" stroke="#000000" stroke-width="0.3"/>""").append('\n')
             text(sb, MARGIN_MM / 2, y, "${info.name} — $view", 5.0, bold = true)
             text(sb, MARGIN_MM / 2, y + 7, "${d.scaleLabel} · grid ${SketchScale.length(d.fineSquare, d.lengthUnit)}, bold ${SketchScale.length(d.boldSquare, d.lengthUnit)}", 3.2)
-            text(sb, MARGIN_MM / 2, y + 12.5, "${info.date} · Cave Survey $appVersion", 2.6)
+            text(sb, MARGIN_MM / 2, y + 12.5, (info.caveAndSketcher() + listOf("${info.date}", "Cave Survey $appVersion")).joinToString(" · "), 2.6)
             // Scale bar at the right, its length true on paper.
             val bar = SketchScale.bar(k, d.lengthUnit, 55.0)
             val len = bar.metres * k
