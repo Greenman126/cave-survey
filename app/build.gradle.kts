@@ -103,6 +103,11 @@ android {
                 it.dependsOn(":lib:survex:buildHostCavern")
                 it.systemProperty("cavern.exe", rootProject.file("lib/survex/build/cavern-host/cavern").path)
                 it.systemProperty("survex.lib", rootProject.file("survex/assets/survex").path)
+                // A failed check's whole message in the build log, since the reports are hard to reach.
+                it.testLogging {
+                    events("failed")
+                    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                }
             }
         }
     }
