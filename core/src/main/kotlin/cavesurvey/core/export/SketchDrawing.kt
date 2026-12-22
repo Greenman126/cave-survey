@@ -7,6 +7,8 @@ import cavesurvey.core.sketch.DrawingScale
 import cavesurvey.core.sketch.Mark
 import cavesurvey.core.sketch.P2
 import cavesurvey.core.sketch.Reshape
+import cavesurvey.core.sketch.ScrapIndex
+import cavesurvey.core.sketch.Scraps
 import cavesurvey.core.sketch.SketchItem
 import cavesurvey.core.sketch.SketchPlacement
 import cavesurvey.core.sketch.SketchRenderer
@@ -22,7 +24,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** One scrap of a view, numbered as on the sketch screen, with its items. */
-data class SketchScrap(val number: Int, val items: List<SketchItem>)
+data class SketchScrap(val number: Int, val items: List<SketchItem>, val name: String = Scraps.name(number))
 
 /**
  * One view of a survey's sketch (plan or profile), made ready to print or export: the drawn
@@ -63,7 +65,8 @@ class SketchDrawing(
          */
         fun load(folder: File, view: SketchView, info: SurveyInfo, shots: List<Shot>,
                  survex: cavesurvey.core.survex.SurvexResult?): SketchDrawing? {
-            val saved = SketchStore.scraps(folder, view).mapNotNull { n ->
+            val index = ScrapIndex.load(folder)
+            val saved = SketchStore.scraps(folder, view, index).mapNotNull { n ->
                 SketchStore.read(folder, view, n)?.takeIf { it.isNotEmpty() }?.let { n to it }
             }.toMap()
             if (saved.isEmpty()) return null
@@ -72,7 +75,7 @@ class SketchDrawing(
             var note: String? = null
             val scraps = saved.map { (n, items) ->
                 val r = change.of(n)
-                SketchScrap(n, when {
+                SketchScrap(n, name = index.name(view, n), items = when {
                     r == null || r.isEmpty -> items
                     !change.needsPreview -> {
                         val moved = r.changes.associate { it.first.id to it.second }

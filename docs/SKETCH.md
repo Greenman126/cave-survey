@@ -59,6 +59,16 @@ standard lines are 3 cm wide and pit ticks, stamps and arrows grow with the weig
   work on the scrap on the screen; each scrap has its own list. **Fit** shows every scrap.
   The sketch opens on the scrap last drawn in, or on the last scrap. A new scrap that is
   never drawn in leaves no files and is gone when the sketch closes.
+- **Name, join, delete**: **Name, join, delete…** on the scrap strip works on the scrap on the
+  screen. A name (up to 40 characters) shows on the strip, the top bar, the SVG's title and the
+  exported layer; a blank name goes back to "Scrap 2". **Join into** another scrap moves every
+  item there as drawn, ties to the legs and all, and the joined scrap goes. **Delete scrap…**
+  asks first. Straight after a join or a delete, the strip shows what happened with an
+  **Undo**, and the top bar's Undo does the same, putting both scraps back exactly; drawing
+  anything after that ends it, so Undo never takes away lines drawn over a join. The only
+  scrap can't be deleted (erase it instead). **Deleted (n)** on the strip lists deleted scraps
+  and brings one back from its files. One that was joined comes back as its own scrap; its
+  copy in the other scrap stays.
 - **Change slots**: tap a slot, then choose a symbol for it. The toolbar is kept in
   `Documents/CaveSurvey/sketch-toolbar.txt`.
 
@@ -71,9 +81,18 @@ Each survey folder gets a `sketches/` folder:
 | `plan-1.log`, `profile-1.log` | Every stroke and edit of scrap 1, one line each with a checksum | Appended and synced before the stroke counts |
 | `plan-1.svg`, `profile-1.svg` | The whole of scrap 1 | Replaced atomically every 50 changes and when the screen closes; the last 20 copies are in `backups/` |
 | `plan-2.log`, `plan-2.svg`, … | Scrap 2 and on, the same way | The same |
+| `scraps.txt` | Scrap names, and which scraps are deleted (and what each was joined into) | Replaced whole, atomically, on each rename, delete, join, undo or bring-back |
 
 Each scrap is a sketch of its own: its own log, SVG, backups, item numbers and undo list, so a
-crash or a damaged file in one scrap touches no other. Scrap 1 is the sketch a survey had
+crash or a damaged file in one scrap touches no other.
+
+Deleting a scrap only marks it in `scraps.txt`: its log and SVG stay, so there is no moment in
+a delete when a crash can lose anything, and an SD card backup copies the mark along with the
+files (a card restore shows the same scraps). A deleted scrap's number is never given to a new
+scrap, so its files and backups are never mixed up with another's. A join first adds the
+copies to the other scrap's log, synced, and only then marks the joined scrap deleted, so a
+crash between the two leaves both scraps whole (the drawing twice), never neither. Undoing a
+join brings the joined scrap back first, then takes the copies out, in the same spirit. Scrap 1 is the sketch a survey had
 before scraps came, so older surveys open with their drawing as scrap 1 and nothing changes on
 disk. When the sketch screen closes, the scrap on the screen is written, and any other scrap
 that changed (a reshape, say).
@@ -146,7 +165,7 @@ length in millimetres), that sheets start and end on bold grid lines and cover e
 ## Not done yet
 
 - Cross-sections, reference images, photos and audio points.
-- Naming, joining, moving or deleting scraps (a scrap can be erased empty).
+- Moving a scrap, or joining only part of one.
 - PNG and Therion export, and a PNG written on close.
 - Editing presets and weights on the device (the file can be edited).
 - Joining a new stroke onto the end of an existing line.

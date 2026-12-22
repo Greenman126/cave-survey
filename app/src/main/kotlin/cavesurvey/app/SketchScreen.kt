@@ -134,6 +134,10 @@ class SketchUi(initial: Toolbar) {
     var scrapsOpen by mutableStateOf(false)
     /** What the other scraps show faintly behind the one being drawn. */
     var behind by mutableStateOf(Scraps.Behind.WALLS)
+    /** The dialog to name, join or delete the scrap on the screen is open. */
+    var scrapDialog by mutableStateOf(false)
+    /** The list of deleted scraps, to bring one back, is open. */
+    var deletedDialog by mutableStateOf(false)
 }
 
 sealed class PickerFor {
@@ -203,6 +207,8 @@ fun SketchScreen(model: AppModel, ui: SketchUi = remember { SketchUi(Toolbar.loa
         }
         ui.picker?.let { SymbolPicker(session, ui, it) }
         ui.askText?.let { LabelDialog(session, ui, it) }
+        if (ui.scrapDialog) ScrapDialog(session) { ui.scrapDialog = false; ui.selected = null }
+        if (ui.deletedDialog) DeletedScrapsDialog(session) { ui.deletedDialog = false; ui.selected = null }
     }
 }
 
@@ -214,7 +220,7 @@ private fun TopBar(model: AppModel, session: SketchSession, ui: SketchUi, wide: 
         !session.loaded -> "Opening…"
         session.unsaved > 0 -> "${plural(session.unsaved, "change")} not saved yet"
         else -> "Saved · ${plural(session.items.size, "item")}"
-    }.let { if (session.scraps.size > 1) "${Scraps.name(session.scrap)} of ${session.scraps.size} · $it" else it }
+    }.let { if (session.scraps.size > 1) "${session.nameOf(session.scrap)} · ${session.scraps.indexOf(session.scrap) + 1} of ${session.scraps.size} · $it" else it }
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             BackButton({ model.closeSketch() }, "Back to shots")
@@ -244,11 +250,19 @@ private fun ScrapStrip(session: SketchSession, ui: SketchUi) {
         verticalAlignment = Alignment.CenterVertically) {
         for (n in session.scraps) {
             val size = session.scrapSizes[n] ?: 0
-            ToolButton("${Scraps.name(n)} · $size", {
+            ToolButton("${shortName(session.nameOf(n))} · $size", {
                 if (n != session.scrap) { ui.selected = null; session.switchScrap(n) }
             }, on = n == session.scrap)
         }
         ToolButton("+ New scrap", { ui.selected = null; session.newScrap() }, enabled = session.loaded)
+        ToolButton("Name, join, delete…", { ui.scrapDialog = true }, solid = false, enabled = session.loaded)
+        if (session.deletedScraps.isNotEmpty()) {
+            ToolButton("Deleted (${session.deletedScraps.size})", { ui.deletedDialog = true }, solid = false)
+        }
+        session.scrapUndo?.let { words ->
+            Text(words, color = Field.muted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+            ToolButton("Undo", { ui.selected = null; session.undo() })
+        }
         Spacer(Modifier.size(4.dp))
         ToolButton("Behind: ${ui.behind.label}", { ui.behind = ui.behind.next() }, solid = false, on = ui.behind != Scraps.Behind.NONE)
     }
@@ -263,7 +277,7 @@ private fun ViewAndUndo(model: AppModel, session: SketchSession, ui: SketchUi, m
             }, on = model.sketchView == v)
         }
         // Which scrap is on the screen; opens the strip with the others and New scrap.
-        ToolButton(Scraps.name(session.scrap), { ui.scrapsOpen = !ui.scrapsOpen }, on = ui.scrapsOpen, solid = false)
+        ToolButton(shortName(session.nameOf(session.scrap)), { ui.scrapsOpen = !ui.scrapsOpen }, on = ui.scrapsOpen, solid = false)
         Spacer(if (fill) Modifier.weight(1f) else Modifier.size(6.dp))
         ToolButton("Undo", { ui.selected = null; session.undo() }, enabled = session.canUndo)
         ToolButton("Redo", { ui.selected = null; session.redo() }, enabled = session.canRedo)
