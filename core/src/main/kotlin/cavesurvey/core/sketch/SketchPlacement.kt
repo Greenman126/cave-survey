@@ -35,7 +35,7 @@ object SketchPlacement {
             val legs = p.legs.map { P2(it.start.s, -it.start.z) to P2(it.end.s, -it.end.z) }
             val splays = p.splays.map { P2(it.start.s, -it.start.z) to P2(it.end.s, -it.end.z) }
             val stations = p.stations.map { (n, sz) -> n to P2(sz.s, -sz.z) }
-            Placed(LegFrames.profile(p), SketchSvg.Centreline(legs, splays, stations), layout)
+            Placed(LegFrames.profile(p, mirror = view != SketchView.PROJECTED), SketchSvg.Centreline(legs, splays, stations), layout)
         }
     }
 }

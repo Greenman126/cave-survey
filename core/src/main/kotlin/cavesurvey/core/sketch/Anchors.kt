@@ -71,9 +71,13 @@ class LegFrames(val frames: List<LegFrame>) {
             LegFrame(shot, P2(l.start.x, -l.start.y), P2(l.end.x, -l.end.y)).takeIf { it.length > 1e-6 }
         }.distinctBy { it.shot })
 
-        fun profile(profile: Profile) = LegFrames(profile.legs.filter { !it.closesLoop }.mapNotNull { l ->
+        /**
+         * [mirror] marks right-to-left legs as mirrored: on the extended profile a leg only runs
+         * left because its extend was turned round. The projected profile leaves it off.
+         */
+        fun profile(profile: Profile, mirror: Boolean = true) = LegFrames(profile.legs.filter { !it.closesLoop }.mapNotNull { l ->
             val shot = l.shotIds.minOrNull() ?: return@mapNotNull null
-            LegFrame(shot, P2(l.start.s, -l.start.z), P2(l.end.s, -l.end.z), mirrored = l.end.s < l.start.s)
+            LegFrame(shot, P2(l.start.s, -l.start.z), P2(l.end.s, -l.end.z), mirrored = mirror && l.end.s < l.start.s)
                 .takeIf { it.length > 1e-6 }
         }.distinctBy { it.shot })
     }
