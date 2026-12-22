@@ -184,15 +184,15 @@ fun SketchScreen(model: AppModel) {
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     Box(Modifier.weight(1f).fillMaxHeight()) { SketchCanvas(session, ui, placed?.centreline, survey.info.lengthUnit, loops) }
                     Column(
-                        Modifier.width(320.dp).fillMaxHeight().background(Field.panel).verticalScroll(rememberScrollState()).padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        Modifier.width(280.dp).fillMaxHeight().background(Field.panel).verticalScroll(rememberScrollState()).padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) { ToolPanel(session, ui) }
                 }
             } else {
                 Box(Modifier.weight(1f).fillMaxWidth()) { SketchCanvas(session, ui, placed?.centreline, survey.info.lengthUnit, loops) }
                 Column(
-                    Modifier.fillMaxWidth().heightIn(max = 300.dp).background(Field.panel).verticalScroll(rememberScrollState()).padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    Modifier.fillMaxWidth().heightIn(max = 260.dp).background(Field.panel).verticalScroll(rememberScrollState()).padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) { ToolPanel(session, ui) }
             }
         }
@@ -210,10 +210,10 @@ private fun TopBar(model: AppModel, session: SketchSession, ui: SketchUi, wide: 
         session.unsaved > 0 -> "${plural(session.unsaved, "change")} not saved yet"
         else -> "Saved · ${plural(session.items.size, "item")}"
     }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BigButton("‹ Shots", { model.closeSketch() })
-            Spacer(Modifier.size(12.dp))
+            BackButton({ model.closeSketch() }, "Back to shots")
+            Spacer(Modifier.size(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(model.survey?.info?.name ?: "", style = MaterialTheme.typography.titleMedium, color = Field.text, maxLines = 1)
                 Text(status, style = MaterialTheme.typography.bodySmall,
@@ -221,42 +221,43 @@ private fun TopBar(model: AppModel, session: SketchSession, ui: SketchUi, wide: 
             }
             if (wide) {
                 Spacer(Modifier.size(8.dp))
-                ViewAndUndo(model, session, ui, Modifier.widthIn(max = 560.dp))
+                ViewAndUndo(model, session, ui, Modifier, fill = false)
             }
         }
-        if (!wide) ViewAndUndo(model, session, ui, Modifier.fillMaxWidth())
+        if (!wide) ViewAndUndo(model, session, ui, Modifier.fillMaxWidth(), fill = true)
     }
 }
 
 @Composable
-private fun ViewAndUndo(model: AppModel, session: SketchSession, ui: SketchUi, modifier: Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun ViewAndUndo(model: AppModel, session: SketchSession, ui: SketchUi, modifier: Modifier, fill: Boolean) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         for (v in SketchView.entries) {
-            Chip(v.label, model.sketchView == v, Modifier.weight(1f)) {
+            ToolButton(v.label, {
                 if (model.sketchView != v) { ui.selected = null; model.sketchView = v }
-            }
+            }, on = model.sketchView == v)
         }
-        BigButton("Undo", { ui.selected = null; session.undo() }, Modifier.weight(1f), enabled = session.canUndo)
-        BigButton("Redo", { ui.selected = null; session.redo() }, Modifier.weight(1f), enabled = session.canRedo)
+        Spacer(if (fill) Modifier.weight(1f) else Modifier.size(6.dp))
+        ToolButton("Undo", { ui.selected = null; session.undo() }, enabled = session.canUndo)
+        ToolButton("Redo", { ui.selected = null; session.redo() }, enabled = session.canRedo)
     }
 }
 
-/** A glove-sized choice button: amber when chosen. */
+/** A choice button in the tool panel: amber when chosen. */
 @Composable
 private fun Chip(label: String, on: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.heightIn(min = Field.touch),
-        shape = RoundedCornerShape(14.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+        modifier = modifier.heightIn(min = Field.button),
+        shape = RoundedCornerShape(8.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 4.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = if (on) Field.accent else Field.surface,
             contentColor = if (on) Field.onAccent else Field.text,
             disabledContainerColor = Field.surface, disabledContentColor = Field.muted.copy(alpha = 0.6f),
         ),
     ) {
-        Text(label, style = MaterialTheme.typography.labelLarge.copy(fontSize = 17.sp), maxLines = 1, softWrap = false)
+        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
     }
 }
 
@@ -517,11 +518,11 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
                 verticalAlignment = Alignment.CenterVertically) {
                 Text("Kept as drawn", color = Field.warnText, style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.size(10.dp))
-                BigButton("Reshape…", { session.review() })
+                ToolButton("Reshape…", { session.review() })
             }
         }
         session.notice?.let { msg ->
-            Row(Modifier.align(Alignment.BottomStart).padding(10.dp).padding(end = 100.dp)
+            Row(Modifier.align(Alignment.BottomStart).padding(10.dp).padding(end = 64.dp)
                 .background(Field.warnBg, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(msg, Modifier.weight(1f, fill = false), color = Field.warnText, style = MaterialTheme.typography.bodySmall)
@@ -530,11 +531,9 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
             }
         }
         // Hidden while the Survex banner is up, so they never cover its buttons; two fingers still zoom.
-        if (pending == null) Column(Modifier.align(Alignment.BottomEnd).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (pending == null) Column(Modifier.align(Alignment.BottomEnd).padding(8.dp)) {
             val centre = Offset(size.width / 2f, size.height / 2f)
-            BigButton("+", { zoomBy(1.6f, centre) }, Modifier.width(76.dp))
-            BigButton("−", { zoomBy(1 / 1.6f, centre) }, Modifier.width(76.dp))
-            BigButton("Fit", { fit() }, Modifier.width(76.dp))
+            ZoomButtons({ zoomBy(1.6f, centre) }, { zoomBy(1 / 1.6f, centre) }, { fit() })
         }
     }
 }
@@ -804,16 +803,16 @@ private fun Label(text: String) {
 private fun SlotButton(sym: SketchSymbol?, slot: Slot?, on: Boolean, renderer: SketchRenderer, onClick: () -> Unit) {
     Button(
         onClick = onClick,
-        modifier = Modifier.width(92.dp).heightIn(min = 84.dp),
-        shape = RoundedCornerShape(14.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp),
-        border = if (on) BorderStroke(3.dp, Field.accent) else null,
+        modifier = Modifier.width(68.dp).heightIn(min = 58.dp),
+        shape = RoundedCornerShape(8.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(3.dp),
+        border = if (on) BorderStroke(2.dp, Field.accent) else null,
         colors = ButtonDefaults.buttonColors(containerColor = Field.surface, contentColor = Field.text),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (sym != null) SymbolIcon(sym, renderer, Modifier.size(width = 76.dp, height = 44.dp))
+            if (sym != null) SymbolIcon(sym, renderer, Modifier.size(width = 58.dp, height = 32.dp))
             else Text("+", style = MaterialTheme.typography.titleLarge, color = Field.accent)
-            Text(sym?.label ?: slot?.thName ?: "Add", style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+            Text(sym?.label ?: slot?.thName ?: "Add", style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
                 maxLines = 1, softWrap = false, color = if (on) Field.accent else Field.text)
         }
     }

@@ -145,6 +145,64 @@ class Bric4DriverTest {
     }
 
     @Test
+    fun aLongDropWaitsInTheBackgroundAndReconnectsWhenBackInRange() {
+        connect()
+        repeat(3) { shoot() }
+        sim.dropLink()
+        loop.runDue()
+        sim.failOpens = 1_000        // out of range for a long time
+        loop.advance(20_000)
+        // The quick tries were made, then the driver waits for the BRIC4 in the background.
+        assertEquals(1 + Bric4Driver.RETRY_MS.size, sim.directOpens, "first connect plus the quick tries")
+        assertTrue(sim.isWaiting, "waiting in the background")
+        assertTrue(driver.state is LinkState.Reconnecting)
+        repeat(2) { sim.takeShot() } // taken on the instrument meanwhile
+        sim.backInRange()
+        loop.runDue()
+        assertEquals(LinkState.Connected("BRIC4_1234"), driver.state)
+        assertEquals((1L..5L).toList(), reopened().shots.mapNotNull { it.index }.sorted(), "shots taken while away arrive")
+    }
+
+    @Test
+    fun aStalledBackgroundWaitIsFollowedByAQuickTry() {
+        connect()
+        sim.dropLink()
+        loop.runDue()
+        sim.failOpens = 1_000
+        loop.advance(20_000)
+        val direct = sim.directOpens
+        val waits = sim.waitingOpens
+        assertTrue(waits >= 1)
+        // The background wait never connects (as when it stalls); a quick try follows within WAIT_MS.
+        loop.advance(Bric4Driver.WAIT_MS + 1_000)
+        assertEquals(direct + 1, sim.directOpens, "one quick try after the wait")
+        assertTrue(sim.waitingOpens > waits, "then back to waiting")
+        // And it connects once the BRIC4 answers.
+        sim.failOpens = 0
+        loop.advance(Bric4Driver.WAIT_MS + 5_000)
+        sim.backInRange()
+        loop.runDue()
+        assertEquals(LinkState.Connected("BRIC4_1234"), driver.state)
+    }
+
+    @Test
+    fun disconnectingEndsABackgroundWait() {
+        connect()
+        sim.dropLink()
+        loop.runDue()
+        sim.failOpens = 1_000
+        loop.advance(20_000)
+        assertTrue(sim.isWaiting)
+        driver.disconnect()
+        loop.runDue()
+        assertFalse(sim.isWaiting, "the wait is closed")
+        val opens = sim.directOpens + sim.waitingOpens
+        loop.advance(5 * Bric4Driver.WAIT_MS)
+        assertEquals(opens, sim.directOpens + sim.waitingOpens, "no more tries after Disconnect")
+        assertEquals(LinkState.Off, driver.state)
+    }
+
+    @Test
     fun aGapTheMemoryCannotFillIsReported() {
         connect()
         repeat(2) { shoot() }

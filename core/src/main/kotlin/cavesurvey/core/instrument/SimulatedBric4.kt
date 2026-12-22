@@ -28,8 +28,19 @@ class SimulatedBric4(
     private val subscribed = HashSet<UUID>()
     val writes = ArrayList<Pair<UUID, ByteArray>>()
 
-    /** Refuse the next [failOpens] connection attempts, as a BRIC4 out of range does. */
+    /**
+     * Refuse the next [failOpens] connection attempts, as a BRIC4 out of range does. A
+     * waiting open (see [GattLink.open]) is not refused: it waits until [backInRange].
+     */
     var failOpens = 0
+    /** A waiting open, held until the BRIC4 is back in range. */
+    private var waiting: GattCallback? = null
+    /** How many opens were direct tries and how many waited in the background. */
+    var directOpens = 0
+        private set
+    var waitingOpens = 0
+        private set
+    val isWaiting: Boolean get() = waiting != null
     /** Shot numbers whose packets are lost on the way, once each. */
     val dropOnce = HashSet<Long>()
     /** Send every primary packet twice, as the BRIC4 sometimes does. */
@@ -41,7 +52,12 @@ class SimulatedBric4(
     /** The BRIC4 numbers shots itself and never reuses a number, even after its memory is cleared. */
     private var lastIndex = memory.maxOfOrNull { it.index } ?: 0L
 
-    override fun open(callback: GattCallback) {
+    override fun open(callback: GattCallback, waitForDevice: Boolean) {
+        if (waitForDevice) waitingOpens++ else directOpens++
+        if (failOpens > 0 && waitForDevice) {
+            waiting = callback
+            return
+        }
         if (failOpens > 0) {
             failOpens--
             callback.onLost("$name is out of range")
@@ -73,6 +89,17 @@ class SimulatedBric4(
 
     override fun close() {
         callback = null
+        waiting = null
+    }
+
+    /** The BRIC4 is in range again: a waiting open connects, and direct tries work again. */
+    fun backInRange() {
+        failOpens = 0
+        val w = waiting ?: return
+        waiting = null
+        this.callback = w
+        subscribed.clear()
+        w.onReady(setOf(Bric4.PRIMARY, Bric4.METADATA, Bric4.ERRORS, Bric4.LAST_TIME, Bric4.CTRL))
     }
 
     /** The link drops, as when the surveyor walks out of range. */

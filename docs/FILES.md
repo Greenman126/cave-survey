@@ -6,7 +6,7 @@ Every survey is a folder in `Documents/CaveSurvey/`:
 |---|---|---|
 | `survey.txt` | Name, date, team, units, declination, instrument, comment | Replaced whole on change; older copies in `backups/` |
 | `shots.log` | Every reading, edit, delete and restore, one line each | Appended and synced line by line; never rewritten |
-| `survey.svx` | The current shots as Survex data | Replaced whole after every change |
+| `survey.svx` | The current shots as Survex data | Replaced whole 2 seconds after the last change (at most 10 seconds behind), when the app leaves the screen, and when a survey is closed or opened behind `shots.log` |
 | `sketches/plan-1.log`, `profile-1.log` | Every sketch stroke and edit, one line each | Appended and synced line by line; trimmed after each SVG snapshot |
 | `sketches/plan-1.svg`, `profile-1.svg` | The whole sketch, viewable in any browser | Replaced whole every 50 changes and on close (see `docs/SKETCH.md`) |
 | `backups/` | The last 20 copies of `survey.txt` and of each sketch SVG, and dated zips of the folder | Automatically, and a zip each time a survey is closed |
@@ -19,8 +19,10 @@ Every survey is a folder in `Documents/CaveSurvey/`:
     3 2026-12-21T14:06:02.009Z delete shot=1 crc=b5d9202a
 
 - Each line starts with its entry number and UTC time, then the kind of entry.
-- `reading` is a measurement: `kind` (shot, scan or manual), stations, `dist` in metres,
-  `az` and `inc` in degrees, and for instrument readings `src` (which device), `idx` (its
+- `reading` is a measurement: `kind` (shot, scan or manual), stations, `dist` in the
+  survey's unit (`length=` in `survey.txt`: feet for new surveys unless metres is picked,
+  metres for surveys made before feet became the default; no `length=` means metres), `az` and `inc` in degrees
+  (`inc` negative for down), and for instrument readings `src` (which device), `idx` (its
   shot number, used to skip readings sent twice), `roll`, `dip` and `raw` (packet bytes).
 - `edit`, `delete` and `restore` point at a reading by its number with `shot=`. An empty
   value in an edit clears that field.

@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import cavesurvey.core.Lengths
 import cavesurvey.core.Shot
 import cavesurvey.core.survex.CavernMessage
 import cavesurvey.core.survex.LoopClosure
@@ -62,9 +63,18 @@ fun survexLine(r: SurvexResult?, busy: Boolean, current: Boolean): SurvexLine {
 }
 
 private fun pct(p: Double) = String.format(Locale.ROOT, "%.1f%%", p)
-private fun m(x: Double) = String.format(Locale.ROOT, "%.2f m", x)
+/** A length cavern gave in metres, shown in the survey's unit. */
+private fun len(metres: Double, unit: String) =
+    String.format(Locale.ROOT, "%.2f %s", Lengths.fromMetres(metres, unit), Lengths.short(unit))
 
-/** One glove-sized line with Survex's verdict on the shots. Tap it for loop closures and messages. */
+private val cavernMetres = Regex("""(\d+\.\d+)m\b""")
+
+/** Cavern's totals give lengths in metres ("122.53m"); a feet survey sees them in feet. */
+fun inSurveyUnit(line: String, unit: String): String =
+    if (!Lengths.isFeet(unit)) line
+    else cavernMetres.replace(line) { mr -> len(mr.groupValues[1].toDouble(), unit) }
+
+/** One line, 48 dp tall, with Survex's verdict on the shots. Tap it for loop closures and messages. */
 @Composable
 fun SurvexStrip(model: AppModel, modifier: Modifier = Modifier) {
     val survey = model.survey ?: return
@@ -74,29 +84,32 @@ fun SurvexStrip(model: AppModel, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
     Row(
         modifier.fillMaxWidth().heightIn(min = Field.touch)
-            .background(Field.surface, RoundedCornerShape(14.dp))
+            .background(Field.surface, RoundedCornerShape(Field.corner))
             .clickable(enabled = line.hasDetails) { open = true }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Dot(line.colour)
-        Spacer(Modifier.size(10.dp))
+        Spacer(Modifier.size(8.dp))
         Text(line.text, style = MaterialTheme.typography.bodyMedium, color = Field.text, maxLines = 2,
             overflow = TextOverflow.Ellipsis)
     }
-    if (open && r != null) SurvexDialog(r, survey.shots, onDismiss = { open = false })
+    if (open && r != null) SurvexDialog(r, survey.shots, onDismiss = { open = false }, lengthUnit = survey.info.lengthUnit)
 }
 
 /** Loop closures, Survex's errors and warnings tied to their shots, and cavern's own output. */
 @Composable
-fun SurvexDialog(r: SurvexResult, shots: List<Shot>, onDismiss: () -> Unit) {
+fun SurvexDialog(r: SurvexResult, shots: List<Shot>, onDismiss: () -> Unit, lengthUnit: String = Lengths.METRES) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        SurvexDetails(r, shots, onDismiss, Modifier.padding(16.dp).widthIn(max = 720.dp))
+        SurvexDetails(r, shots, onDismiss, Modifier.padding(16.dp).widthIn(max = 720.dp), lengthUnit)
     }
 }
 
 @Composable
-fun SurvexDetails(r: SurvexResult, shots: List<Shot>, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+fun SurvexDetails(
+    r: SurvexResult, shots: List<Shot>, onDismiss: () -> Unit, modifier: Modifier = Modifier,
+    lengthUnit: String = Lengths.METRES,
+) {
     var showOutput by remember { mutableStateOf(false) }
     val byId = remember(shots) { shots.associateBy { it.id } }
     Column(
@@ -139,7 +152,7 @@ fun SurvexDetails(r: SurvexResult, shots: List<Shot>, onDismiss: () -> Unit, mod
             }
             if (r.processed) {
                 Section(if (r.loops.isEmpty()) "Loops: none yet" else "Loops, worst first")
-                for (loop in r.loops.sortedByDescending { it.e ?: it.percent ?: 0.0 }) LoopRow(loop)
+                for (loop in r.loops.sortedByDescending { it.e ?: it.percent ?: 0.0 }) LoopRow(loop, lengthUnit)
                 if (r.loops.isNotEmpty()) {
                     Text("Survex spreads each loop's miss over its legs. Moved is how far the end had to shift.",
                         style = MaterialTheme.typography.bodySmall, color = Field.muted)
@@ -147,7 +160,7 @@ fun SurvexDetails(r: SurvexResult, shots: List<Shot>, onDismiss: () -> Unit, mod
             }
             if (r.summary.isNotEmpty() || r.exitCode != null) {
                 Section("Totals")
-                for (line in r.summary) Text(line, style = MaterialTheme.typography.bodySmall, color = Field.muted)
+                for (line in r.summary) Text(inSurveyUnit(line, lengthUnit), style = MaterialTheme.typography.bodySmall, color = Field.muted)
                 if (r.exitCode != null || r.timedOut) {
                     Text("Survex took ${r.millis} ms." + if (r.legsOnly) " It is given the legs only; the app draws splays itself." else "",
                         style = MaterialTheme.typography.bodySmall, color = Field.muted)
@@ -172,11 +185,11 @@ private fun Section(title: String) {
 }
 
 @Composable
-private fun LoopRow(loop: LoopClosure) {
+private fun LoopRow(loop: LoopClosure, unit: String) {
     Column(Modifier.fillMaxWidth().background(Field.surface, RoundedCornerShape(12.dp)).padding(12.dp)) {
         Text(loop.stations.joinToString(" → "), style = MaterialTheme.typography.bodyMedium, color = Field.text)
         val percent = loop.percent?.let { " (${pct(it)})" } ?: ""
-        Text("${plural(loop.legs, "leg")}, ${m(loop.length)} long, moved ${m(loop.moved)}$percent",
+        Text("${plural(loop.legs, "leg")}, ${len(loop.length, unit)} long, moved ${len(loop.moved, unit)}$percent",
             style = MaterialTheme.typography.bodySmall, color = Field.muted)
     }
 }

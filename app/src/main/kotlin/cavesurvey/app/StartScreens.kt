@@ -21,6 +21,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import cavesurvey.core.Lengths
 import cavesurvey.core.SurveyInfo
 import cavesurvey.core.SurveyLibrary
 import java.time.ZoneId
@@ -85,7 +88,7 @@ fun RecoveryScreen(report: RecoveryReport, model: AppModel, onAllowAccess: () ->
         for (c in report.checks) {
             Column(
                 Modifier.fillMaxWidth().padding(vertical = 6.dp)
-                    .background(Field.panel, RoundedCornerShape(14.dp)).padding(18.dp)
+                    .background(Field.panel, RoundedCornerShape(Field.corner)).padding(18.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Dot(if (c.isClean) Field.good else Field.accent)
@@ -124,7 +127,7 @@ fun RecoveryScreen(report: RecoveryReport, model: AppModel, onAllowAccess: () ->
 private fun AccessPanel(offer: AccessOffer, root: java.io.File) {
     val names = offer.folders.take(5).joinToString(", ") + if (offer.folders.size > 5) " and ${offer.folders.size - 5} more" else ""
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp).background(Field.panel, RoundedCornerShape(14.dp)).padding(18.dp),
+        Modifier.fillMaxWidth().padding(vertical = 6.dp).background(Field.panel, RoundedCornerShape(Field.corner)).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text("${plural(offer.folders.size, "folder")} from an earlier install: $names",
@@ -141,7 +144,7 @@ private fun AccessPanel(offer: AccessOffer, root: java.io.File) {
 @Composable
 fun Notice(text: String) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp).background(Field.warnBg, RoundedCornerShape(14.dp)).padding(16.dp),
+        Modifier.fillMaxWidth().padding(vertical = 4.dp).background(Field.warnBg, RoundedCornerShape(Field.corner)).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Dot(Field.accent)
@@ -152,7 +155,7 @@ fun Notice(text: String) {
 
 @Composable
 fun Dot(color: androidx.compose.ui.graphics.Color) {
-    Spacer(Modifier.size(12.dp).background(color, CircleShape))
+    Spacer(Modifier.size(9.dp).background(color, CircleShape))
 }
 
 private val listDate = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm").withZone(ZoneId.systemDefault())
@@ -160,7 +163,7 @@ private val listDate = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm").withZone
 @Composable
 fun SurveyListScreen(model: AppModel, onAllowAccess: () -> Unit = {}) {
     var creating by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().padding(24.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Surveys", style = MaterialTheme.typography.titleLarge, color = Field.text, modifier = Modifier.weight(1f))
             BigButton("New survey", { creating = true }, primary = true)
@@ -169,7 +172,7 @@ fun SurveyListScreen(model: AppModel, onAllowAccess: () -> Unit = {}) {
         model.notice?.let { Notice(it) }
         if (model.closedFolders.isNotEmpty()) {
             Row(
-                Modifier.fillMaxWidth().padding(vertical = 6.dp).background(Field.panel, RoundedCornerShape(14.dp))
+                Modifier.fillMaxWidth().padding(vertical = 6.dp).background(Field.panel, RoundedCornerShape(Field.corner))
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -186,9 +189,9 @@ fun SurveyListScreen(model: AppModel, onAllowAccess: () -> Unit = {}) {
         LazyColumn(Modifier.fillMaxSize()) {
             items(model.surveys, key = { it.folder.path }) { e ->
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(vertical = 4.dp)
-                        .background(Field.surface, RoundedCornerShape(14.dp))
-                        .clickable { model.openSurvey(e) }.padding(horizontal = 20.dp, vertical = 12.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 3.dp)
+                        .background(Field.surface, RoundedCornerShape(Field.corner))
+                        .clickable { model.openSurvey(e) }.padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -216,6 +219,7 @@ fun NewSurveyDialog(onDismiss: () -> Unit, onCreate: (SurveyInfo) -> Unit) {
     var name by remember { mutableStateOf("") }
     var team by remember { mutableStateOf("") }
     var declination by remember { mutableStateOf("") }
+    var unit by remember { mutableStateOf(Lengths.NEW_SURVEY_UNIT) }
     val decl = declination.replace(',', '.').toDoubleOrNull()
     val ok = name.isNotBlank() && (declination.isBlank() || (decl != null && decl in -90.0..90.0))
     Dialog(onDismissRequest = onDismiss) {
@@ -232,10 +236,24 @@ fun NewSurveyDialog(onDismiss: () -> Unit, onCreate: (SurveyInfo) -> Unit) {
             OutlinedTextField(declination, { declination = it }, label = { Text("Declination in degrees (optional)") },
                 singleLine = true, textStyle = MaterialTheme.typography.bodyLarge,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text), modifier = Modifier.fillMaxWidth())
+            // Shots are typed and saved in this unit, and survey.svx tells Survex the same.
+            Text("Tape readings in", style = MaterialTheme.typography.labelLarge, color = Field.muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                for ((choice, label) in listOf(Lengths.FEET to "Feet", Lengths.METRES to "Metres")) {
+                    Row(
+                        Modifier.heightIn(min = Field.touch).clickable { unit = choice }.padding(end = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(unit == choice, { unit = choice },
+                            colors = RadioButtonDefaults.colors(selectedColor = Field.accent))
+                        Text(label, style = MaterialTheme.typography.bodyLarge, color = Field.text)
+                    }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 BigButton("Cancel", onDismiss)
                 BigButton("Create", {
-                    onCreate(SurveyInfo(name = name.trim(), team = team.trim(), declination = decl))
+                    onCreate(SurveyInfo(name = name.trim(), team = team.trim(), declination = decl, lengthUnit = unit))
                 }, primary = true, enabled = ok)
             }
         }

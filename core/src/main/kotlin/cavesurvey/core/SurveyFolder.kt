@@ -4,6 +4,10 @@ import java.io.File
 import java.io.IOException
 import java.time.Clock
 import java.time.Instant
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 
 /** What opening a survey found. Anything listed in [problems] sends the app to the recovery screen. */
 data class SurveyCheck(
@@ -43,7 +47,7 @@ sealed class RecordResult {
  *
  *     survey.txt    name, date, team, units, declination (replaced whole on change)
  *     shots.log     every reading, edit and delete, appended and synced line by line
- *     survey.svx    the current shots as Survex data (replaced whole on every save)
+ *     survey.svx    the current shots as Survex data (replaced whole after changes; see [svxDelayMs])
  *     backups/      older copies of survey.txt and survey.svx, and zips of the folder
  *
  * All changes go through this class, which keeps the rules: save before acknowledging, never
@@ -82,6 +86,14 @@ class SurveyFolder private constructor(
             return s
         }
 
+        /** One background thread rewrites survey.svx for every open survey when its pause runs out. */
+        private val svxScheduler: ScheduledExecutorService by lazy {
+            Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "survey-svx").apply { isDaemon = true } }
+        }
+
+        /** However often shots keep coming, survey.svx is never more than this far behind. */
+        const val SVX_LONGEST_WAIT_MS = 10_000L
+
         fun isSurvey(folder: File) = File(folder, LOG).exists() || File(folder, SurveyInfoFile.NAME).exists()
     }
 
@@ -92,6 +104,18 @@ class SurveyFolder private constructor(
     private var nextSeq = 1L
     private var dedupe = HashSet<String>()
     private var reduced: ShotReducer.Result = ShotReducer.Result(emptyList(), emptyList(), emptySet())
+
+    /**
+     * How long to wait after a change before rewriting survey.svx. 0 (the default) rewrites it
+     * on every change. shots.log is synced on every change either way: only the readable copy
+     * waits, so a burst of instrument readings (a BRIC4 leg is three readings and two edits)
+     * gives one rewrite instead of five. It is never more than [SVX_LONGEST_WAIT_MS] behind,
+     * [flushSvx] writes it at once, and [refreshSvxIfStale] catches up a copy left behind when
+     * the app was stopped during a pause.
+     */
+    @Volatile var svxDelayMs: Long = 0
+    private var svxDirtySince: Long? = null
+    private var svxTimer: ScheduledFuture<*>? = null
 
     lateinit var info: SurveyInfo
         private set
@@ -194,7 +218,7 @@ class SurveyFolder private constructor(
             entries += e
         }
         recompute()
-        if (pending.isEmpty()) writeSvxQuietly()
+        if (pending.isEmpty()) svxChanged()
         return pending.size
     }
 
@@ -205,9 +229,10 @@ class SurveyFolder private constructor(
         writeSvxQuietly()
     }
 
-    /** Writes survey.svx now. Called after every change; failures never touch the log. */
+    /** Writes survey.svx now. Failures never touch the log. */
     @Synchronized
     fun writeSvx() {
+        cancelSvxTimer()
         val text = SvxWriter.write(info, reduced.shots, appVersion)
         // The .svx is worked out from shots.log, so it needs no backups of its own.
         Durable.replace(File(folder, SVX), text.toByteArray(Charsets.UTF_8))
@@ -215,6 +240,46 @@ class SurveyFolder private constructor(
 
     private fun writeSvxQuietly() {
         try { writeSvx() } catch (_: IOException) { }
+    }
+
+    /** A change reached shots.log: rewrite survey.svx now, or once the pause runs out. */
+    private fun svxChanged() {
+        val delay = svxDelayMs
+        if (delay <= 0) { writeSvxQuietly(); return }
+        val now = System.nanoTime()
+        val since = svxDirtySince ?: now.also { svxDirtySince = it }
+        val leftOfLongest = SVX_LONGEST_WAIT_MS - (now - since) / 1_000_000
+        svxTimer?.cancel(false)
+        svxTimer = svxScheduler.schedule({ flushSvx() }, minOf(delay, maxOf(0, leftOfLongest)), TimeUnit.MILLISECONDS)
+    }
+
+    private fun cancelSvxTimer() {
+        svxTimer?.cancel(false)
+        svxTimer = null
+        svxDirtySince = null
+    }
+
+    /** Writes survey.svx now if a change is waiting for it. Returns true if it wrote. */
+    @Synchronized
+    fun flushSvx(): Boolean {
+        if (svxDirtySince == null) return false
+        writeSvxQuietly()
+        return true
+    }
+
+    /**
+     * Rewrites survey.svx if it doesn't match shots.log, as when the app was stopped during
+     * the pause before a rewrite. Reads only, unless the copy is out of date.
+     */
+    @Synchronized
+    fun refreshSvxIfStale(): Boolean {
+        if (pending.isNotEmpty()) return false
+        val want = SvxWriter.write(info, reduced.shots, appVersion)
+        val file = File(folder, SVX)
+        val have = try { if (file.exists()) file.readText(Charsets.UTF_8) else null } catch (_: IOException) { null }
+        if (have == want) return false
+        writeSvxQuietly()
+        return true
     }
 
     private fun appendOrHold(e: LogEntry): IOException? {
@@ -227,7 +292,7 @@ class SurveyFolder private constructor(
             IOException("earlier entries are still waiting to be saved")
         }
         recompute()
-        if (err == null) writeSvxQuietly()
+        if (err == null) svxChanged()
         return err
     }
 

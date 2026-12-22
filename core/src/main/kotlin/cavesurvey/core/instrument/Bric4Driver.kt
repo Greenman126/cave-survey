@@ -6,6 +6,10 @@ import java.util.UUID
  * The BRIC4 driver. It connects over a [GattLink], turns packets into readings, gives each to
  * the [InstrumentHost] to save, and makes sure none goes missing:
  *
+ *  - After a drop it tries again quickly a few times ([RETRY_MS]). If the BRIC4 still can't be
+ *    reached, it waits for it in the background at low power and reconnects the moment it is
+ *    back in range; every [WAIT_MS] it also makes one quick try, in case the background wait
+ *    has stalled, as it can on some phones and tablets.
  *  - On every connect, and every reconnect after a drop, it asks the BRIC4 for all readings
  *    after the newest one already saved, so shots taken while the link was down come in.
  *  - When the shot numbers jump (a packet was lost on the way), it asks the same way.
@@ -34,6 +38,8 @@ class Bric4Driver(
     @Volatile private var connected = false
     private var attempt = 0
     private var retryTimer: Cancellable? = null
+    /** Ends a background wait that has gone on for [WAIT_MS]. */
+    private var waitTimer: Cancellable? = null
     private var flushTimer: Cancellable? = null
     private var quietTimer: Cancellable? = null
     /** Bumped on every open, so callbacks from an older link are ignored. */
@@ -60,6 +66,7 @@ class Bric4Driver(
     override fun disconnect() = loop.post {
         wanted = false
         retryTimer?.cancel()
+        waitTimer?.cancel()
         finishWaiting()
         quietTimer?.cancel()
         generation++
@@ -80,7 +87,8 @@ class Bric4Driver(
         return true
     }
 
-    private fun open() {
+    private fun open(waitForDevice: Boolean = false) {
+        waitTimer?.cancel()
         val gen = ++generation
         connected = false
         highest = null
@@ -93,7 +101,13 @@ class Bric4Driver(
             override fun onValue(characteristic: UUID, value: ByteArray) =
                 loop.post { if (gen == generation) value(characteristic, value) }
             override fun onLost(reason: String) = loop.post { if (gen == generation) lost(reason) }
-        })
+        }, waitForDevice)
+        if (waitForDevice) {
+            // The background wait has no limit of its own. Now and then make one quick try instead.
+            waitTimer = loop.postDelayed(WAIT_MS) {
+                if (gen == generation && wanted && !connected) { link.close(); open(waitForDevice = false) }
+            }
+        }
     }
 
     private fun ready(chars: Set<UUID>) {
@@ -111,6 +125,7 @@ class Bric4Driver(
         highest = host.lastSavedIndex(source)
         connected = true
         attempt = 0
+        waitTimer?.cancel()
         setState(LinkState.Connected(deviceName))
         askForMemory(manual = false)
     }
@@ -180,10 +195,13 @@ class Bric4Driver(
         connected = false
         if (!wanted) return
         attempt++
-        val wait = RETRY_MS.getOrElse(attempt - 1) { RETRY_MS.last() }
+        waitTimer?.cancel()
+        // A few quick tries first; after that, wait for the BRIC4 in the background.
+        val quick = attempt <= RETRY_MS.size
+        val pause = if (quick) RETRY_MS[attempt - 1] else WAIT_RETRY_MS
         setState(LinkState.Reconnecting(deviceName, reason))
         retryTimer?.cancel()
-        retryTimer = loop.postDelayed(wait) { if (wanted) { link.close(); open() } }
+        retryTimer = loop.postDelayed(pause) { if (wanted) { link.close(); open(waitForDevice = !quick) } }
     }
 
     /** A measurement half received when the link goes is kept with what arrived. */
@@ -201,7 +219,12 @@ class Bric4Driver(
     companion object {
         const val FLUSH_MS = 1500L
         const val QUIET_MS = 4000L
-        val RETRY_MS = listOf(1000L, 2000L, 4000L, 8000L, 15000L)
+        /** Pauses before the quick reconnect tries after a drop. */
+        val RETRY_MS = listOf(1000L, 2000L, 4000L)
+        /** Pause before starting (or restarting) a background wait. */
+        const val WAIT_RETRY_MS = 2000L
+        /** Longest a background wait runs before one quick try is made instead. */
+        const val WAIT_MS = 60_000L
 
         /** "BRIC4_1234" gives "bric4-1234". */
         fun sourceFor(name: String): String {

@@ -30,9 +30,10 @@ import java.time.LocalDate
 @Config(sdk = [28])
 class ScreenPictureTest {
 
-    private fun sampleSurvey(): SurveyFolder {
+    private fun sampleSurvey(lengthUnit: String = "metres"): SurveyFolder {
         val dir = File(Files.createTempDirectory("pic").toFile(), "Upper-Series")
-        val s = SurveyFolder.create(dir, SurveyInfo("Upper Series", LocalDate.parse("2026-12-21"), team = "Ana, Ben"))
+        val s = SurveyFolder.create(dir, SurveyInfo("Upper Series", LocalDate.parse("2026-12-21"), team = "Ana, Ben",
+            lengthUnit = lengthUnit))
         s.record(ShotKind.MANUAL, 6.02, 188.7, -3.1, from = "4", to = "5")
         repeat(3) { s.record(ShotKind.SCAN, 1.2 + it, 90.0 * it, 4.0, from = "5") }
         s.record(ShotKind.MANUAL, 3.48, 204.0, -21.5, from = "5", to = "6", comment = "pit on left")
@@ -62,9 +63,9 @@ class ScreenPictureTest {
         }
     }
 
-    private fun shotList(name: String) {
+    private fun shotList(name: String, lengthUnit: String = "metres") {
         val model = survexModel()
-        model.showSurvey(sampleSurvey())
+        model.showSurvey(sampleSurvey(lengthUnit))
         waitForSurvex(model)
         captureRoboImage("build/screenshots/$name.png") {
             FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { ShotListScreen(model) } }
@@ -83,6 +84,10 @@ class ScreenPictureTest {
     /** A typical phone held upright, like the one the app was first tried on. */
     @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
     fun shotListOnAPhone() = shotList("shot-list-phone-411dp")
+
+    /** A survey in feet, as new surveys are: the distance column says ft. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun feetShotListOnAPhone() = shotList("shot-list-feet-phone-411dp", "feet")
 
     @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
     fun surveyListOnAPhone() {
@@ -188,4 +193,30 @@ class ScreenPictureTest {
             FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { RecoveryScreen(report, model) } }
         }
     }
+
+    // Typing a shot in, in a feet survey: full-width readings on a phone, one row on the tablet.
+    private val typedShot = cavesurvey.core.Shot(7, java.time.Instant.parse("2026-12-22T10:00:00Z"), ShotKind.MANUAL, "5", "6", 11.4, 204.0, -21.5,
+        null, null, null, "pit on left", emptySet(), null, false)
+
+    private fun shotEntry(name: String, initial: cavesurvey.core.Shot?) {
+        captureRoboImage("build/screenshots/$name.png") {
+            FieldTheme {
+                Box(Modifier.fillMaxSize().background(Field.background)) {
+                    ShotForm(initial, "6", "7", {}, {}, onDelete = {}, lengthUnit = cavesurvey.core.Lengths.FEET)
+                }
+            }
+        }
+    }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun typeAShotInOnAPhone() = shotEntry("shot-entry-phone-411dp", null)
+
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun changeAShotOnAPhone() = shotEntry("shot-change-phone-411dp", typedShot)
+
+    @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
+    fun typeAShotInSideways() = shotEntry("shot-entry-sideways-960dp", null)
+
+    @Test @Config(qualifiers = "w600dp-h912dp-port-tvdpi")
+    fun typeAShotInUpright() = shotEntry("shot-entry-upright-600dp", null)
 }

@@ -59,6 +59,15 @@ in `shots.log`. Scan shots are always splays. Stations follow the shot list's "N
 If the app stops between saving the third shot and naming the earlier two, all three readings
 are still in the log; the earlier two just stay splays until renamed.
 
+## Dropped links
+
+After a drop the app tries again quickly three times (after 1, 2 and 4 seconds). If the
+BRIC4 still can't be reached, it asks Android to wait for it in the background at low power
+and reconnect the moment it is back in range (Android's "auto connect"). Every 60 seconds of
+waiting it also makes one quick try, because the background wait can stall on some phones and
+tablets. Disconnect ends the wait. Shots taken meanwhile come in from the BRIC4's memory, as
+below. To be confirmed on the Tab Active2: how soon it reconnects after walking back into range.
+
 ## No shot lost
 
 The BRIC4 has no acknowledgement the app can hold back: Android's Bluetooth confirms each

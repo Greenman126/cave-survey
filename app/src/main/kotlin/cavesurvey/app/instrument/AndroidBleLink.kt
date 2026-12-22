@@ -43,14 +43,15 @@ class AndroidBleLink(private val context: Context, private val device: Bluetooth
     /** Bumped on every open and close, so Android callbacks for an older link are ignored. */
     private var generation = 0
 
-    override fun open(callback: GattCallback) {
+    override fun open(callback: GattCallback, waitForDevice: Boolean) {
         h.post {
             closeGatt()
             val gen = ++generation
             this.callback = callback
-            arm(CONNECT_MS, "couldn't reach the instrument; is it switched on and nearby?")
+            // A waiting open (Android's auto connect) has no time limit here: the driver ends it.
+            if (!waitForDevice) arm(CONNECT_MS, "couldn't reach the instrument; is it switched on and nearby?")
             gatt = try {
-                device.connectGatt(context, false, gattCallback(gen), BluetoothDevice.TRANSPORT_LE)
+                device.connectGatt(context, waitForDevice, gattCallback(gen), BluetoothDevice.TRANSPORT_LE)
             } catch (e: SecurityException) {
                 null
             }
@@ -179,6 +180,8 @@ class AndroidBleLink(private val context: Context, private val device: Bluetooth
 
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) = on {
             if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
+                // Connected: finding the services gets the usual time limit, waiting open or not.
+                arm(CONNECT_MS, "couldn't read the instrument's services")
                 try { g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH) } catch (_: Exception) { }
                 // A short pause before asking for services helps some Samsung tablets.
                 h.postDelayed({ if (gen == generation && !g.discoverServices()) lost("couldn't read the instrument's services") }, 600)
