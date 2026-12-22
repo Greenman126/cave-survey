@@ -209,4 +209,14 @@ class SketchLineToolsTest {
         assertFalse(o.ui.askText != null)
     }
 
+    /** The label dialog the same way: to tell a dialog that never settles from one the test harness can't idle. */
+    @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
+    fun aLabelAsksForItsText() {
+        val o = open()
+        o.ui.slot = Slot(SymbolKind.POINT, "label")
+        val at = canvasSize() * 0.5f
+        compose.onNodeWithTag(SKETCH_CANVAS_TAG).performTouchInput { down(at); up() }
+        waitFor("the label dialog") { o.ui.askText != null }
+        compose.onNodeWithText("Label text").assertExists()
+    }
 }
