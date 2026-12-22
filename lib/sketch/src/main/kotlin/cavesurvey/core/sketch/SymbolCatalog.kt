@@ -22,8 +22,17 @@ object SymbolCatalog {
     private const val BLUE = 0xff6699ff.toInt()
     private const val PURPLE = 0xffa070d0.toInt()
     private const val GREEN = 0xff33cc33.toInt()
+    /** The detail line's ink: very slightly off white, so it reads apart from the walls. Near enough white to print black. */
+    private const val OFF_WHITE = 0xfff4f0ea.toInt()
 
     fun all(): List<SketchSymbol> = points() + lines() + areas()
+
+    /** Where the sand symbol's dots sit: an even scatter over a circle about 13 units across. */
+    private val SAND_DOTS = listOf(
+        -1.0 to -5.8, 2.6 to -5.0, -4.4 to -4.0, 0.8 to -3.2, 4.8 to -2.6, -2.4 to -1.8, -5.8 to -0.6,
+        2.6 to -0.8, -0.4 to 0.2, 5.6 to 0.8, -3.6 to 1.6, 1.4 to 2.0, 3.8 to 3.0, -1.6 to 3.6, -5.0 to 3.2,
+        0.4 to 5.6, 2.8 to 5.0, -3.0 to 5.4,
+    )
 
     // ================================================================== building shapes
 
@@ -104,8 +113,10 @@ object SymbolCatalog {
         val section: String? = null, val search: String = "", val color: Int = WHITE,
         val orientable: Boolean = true, val text: Boolean = false, val value: Boolean = false,
         val outline: Shape.() -> Unit = {}, val solid: Shape.() -> Unit = {},
+        val frame: Frame? = null, val numeric: Boolean = false, val retired: Boolean = false,
     ) {
-        fun symbol() = PointSymbol(th, name, group, category, section, search, color, shape(outline), shape(solid), orientable, text, value)
+        fun symbol() = PointSymbol(th, name, group, category, section, search, color, shape(outline), shape(solid), orientable, text, value,
+            frame, numeric, retired)
     }
 
     private fun points(): List<PointSymbol> = listOf(
@@ -128,6 +139,11 @@ object SymbolCatalog {
         P("u:pit-depth", "pit", "text-marks", null, search = "depth drop", color = GREY, orientable = false, value = true, outline = {
             line(-5.0, -6.0, 5.0, -6.0); line(0.0, -6.0, 0.0, 6.0); arrowHead(0.0, 6.0, 0.0, 1.0, 3.5)
         }),
+        // A number in a circle (the ceiling's height) or a square (a ledge's drop), asked for when placed.
+        P("u:ceiling-height", "ceiling_height", "text-marks", null, search = "ceiling height roof number circle",
+            orientable = false, text = true, frame = Frame.CIRCLE, numeric = true),
+        P("u:ledge-drop", "ledge_drop", "text-marks", null, search = "ledge drop step height number square",
+            orientable = false, text = true, frame = Frame.SQUARE, numeric = true),
         P("u:caver", "caver", "text-marks", null, search = "person surveyor", color = 0xff777777.toInt(), orientable = false, outline = {
             line(0.0, -3.0, 0.0, 2.5); line(-3.5, -1.0, 3.5, -1.0); poly(-3.0, 7.0, 0.0, 2.5, 3.0, 7.0)
         }, solid = { circle(0.0, -5.2, 2.0) }),
@@ -282,7 +298,8 @@ object SymbolCatalog {
         P("bedding-slab", "breakdown:_rectangle", "speleoclasts", "blocks", outline = {
             poly(-7.0, -2.0, 6.0, -4.0, 7.0, 2.0, -6.0, 4.0, closed = true)
         }),
-        P("boulder", "breakdown:_round", "speleoclasts", "blocks", search = "breakdown rock", outline = {
+        // No longer offered (taken out Dec 2026); kept so sketches that used it still draw it.
+        P("boulder", "breakdown:_round", "speleoclasts", "blocks", search = "breakdown rock", retired = true, outline = {
             move(-6.0, 0.0); curve(-6.0, -4.5, -2.0, -6.5, 1.0, -6.0); curve(5.0, -5.5, 6.5, -2.0, 6.0, 1.5)
             curve(5.5, 5.0, 2.0, 6.5, -1.0, 6.0); curve(-4.5, 5.5, -6.0, 3.5, -6.0, 0.0); close()
         }),
@@ -293,9 +310,9 @@ object SymbolCatalog {
         P("pebbles", "pebbles", "speleoclasts", "pebbles", search = "cobbles gravel", outline = {
             ellipse(-3.5, -3.0, 2.5, 1.6, 15.0); ellipse(3.0, -2.5, 2.0, 1.4, -20.0); ellipse(-2.0, 3.0, 2.2, 1.5, -10.0); ellipse(4.0, 3.5, 1.6, 1.2, 30.0)
         }),
-        P("sand", "sand", "speleoclasts", "sand", solid = {
-            for ((x, y) in listOf(-5.0 to -4.0, -1.0 to -5.0, 3.5 to -3.5, -3.0 to -0.5, 1.0 to 0.0, 5.0 to 1.0, -5.0 to 3.5, -1.0 to 4.0, 3.0 to 4.5))
-                circle(x, y, 0.8)
+        // Sand: a stipple of fine dots.
+        P("sand", "sand", "speleoclasts", "sand", search = "sand dots stipple", orientable = false, solid = {
+            for ((x, y) in SAND_DOTS) circle(x, y, 0.45)
         }),
         P("clay", "clay", "speleoclasts", "clay", orientable = false, outline = {
             line(-6.0, -3.0, -1.5, -3.0); line(1.5, -3.0, 6.0, -3.0); line(-3.5, 0.5, 1.0, 0.5); line(3.5, 0.5, 6.5, 0.5); line(-6.0, 4.0, -1.5, 4.0); line(1.5, 4.0, 6.0, 4.0)
@@ -366,8 +383,10 @@ object SymbolCatalog {
         val th: String, val name: String, val category: String, val group: String?,
         val section: String? = null, val search: String = "", val color: Int = WHITE,
         val base: Base = Base.Solid, val repeats: List<Repeat> = emptyList(), val arrow: Boolean = false, val fan: Fan? = null,
+        val widthScale: Double = 1.0, val joins: Boolean = true, val mark: String? = null,
     ) {
-        fun symbol() = LineSymbol(th, name, group, category, section, search, color, base, repeats, arrow, fan, straight = false, closed = false)
+        fun symbol() = LineSymbol(th, name, group, category, section, search, color, base, repeats, arrow, fan, straight = false, closed = false,
+            widthScale = widthScale, joins = joins, mark = mark)
     }
 
     /** A bar standing across the line from [y0] to [y1], [w] wide. */
@@ -375,7 +394,7 @@ object SymbolCatalog {
 
     private fun lines(): List<LineSymbol> = listOf(
         // ---- passages
-        L("wall", "wall", "passages", "wall", search = "passage boundary outline"),
+        L("wall", "wall", "passages", "wall", search = "passage boundary outline", mark = "w"),
         L("pit", "pit", "passages", "floor", repeats = listOf(Repeat(bar(0.0, -3.5), 4.5, 2.25, true))),
         L("chimney", "ceiling_ledge", "passages", "ceiling", base = Base.Dashed(4.0, 1.5),
             repeats = listOf(Repeat(bar(0.0, -2.0), 5.5, 2.0, true))),
@@ -432,7 +451,10 @@ object SymbolCatalog {
 
         // ---- text and marks
         L("section", "section", "text-marks", null, search = "cross section cut", color = 0xbfcccccc.toInt(), base = Base.Dashed(3.0, 5.0)),
-        L("u:user", "user", "text-marks", null, search = "freehand custom line"),
+        // The detail line (saved as u:user, its name before): half as thick, slightly off white, and
+        // a new one doesn't join other detail lines unless the join button is turned on for it.
+        L("u:user", "detail_line", "passages", "detail", search = "detail line freehand user custom", color = OFF_WHITE,
+            widthScale = 0.5, joins = false, mark = "d"),
     ).map { it.symbol() }
 
     // ================================================================== areas

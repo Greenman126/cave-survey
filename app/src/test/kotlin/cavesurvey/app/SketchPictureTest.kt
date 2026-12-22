@@ -390,6 +390,46 @@ class SketchPictureTest {
     @Test @Config(qualifiers = "w600dp-h960dp-port-tvdpi")
     fun sketchUpright600() = drawn("sketch-upright-600dp")
 
+    /**
+     * The detail line, sand, a ceiling height and a ledge drop beside the sample drawing, with the
+     * detail line chosen so the top bar shows its join switch off and the bar shows its D.
+     */
+    private fun lineTools(name: String, panel: BarPanel?) {
+        val model = model()
+        val s = survey(feet = true)
+        model.showSurvey(s)
+        idleUntil { !model.survexBusy && model.survex != null }
+        val layout = CavernLayout(model.survex).layout(s.info, s.shots)
+        val legs = LegFrames.plan(layout)
+        val store = SketchStore.open(s.folder, SketchView.PLAN)
+        val s1 = layout.stations["1"]!!.at; val s3 = layout.stations["3"]!!.at; val s5 = layout.stations["5"]!!.at
+        fun page(x: Double, y: Double) = P2(x, -y)
+        val extra = listOf<SketchItem>(
+            LineItem(0, "u:user", Ink(2.0), (0..8).map { Node(page(s1.x + 1.0 + it * 0.5, s1.y - 0.4 + 0.2 * kotlin.math.sin(it * 1.1))) }),
+            LineItem(0, "u:user", Ink(2.0), (0..6).map { Node(page(s3.x - 3.5 + it * 0.45, s3.y + 0.5 + 0.15 * kotlin.math.cos(it * 1.3))) }),
+            PointItem(0, "sand", Ink(2.0), Node(page(s3.x - 2.0, s3.y - 0.6))),
+            PointItem(0, "u:ceiling-height", Ink(2.0), Node(page(s5.x + 1.0, s5.y - 2.0)), text = "12"),
+            PointItem(0, "u:ledge-drop", Ink(2.0), Node(page(s1.x + 2.5, s1.y + 1.2)), text = "3.5"),
+        )
+        val start = drawAround(layout)
+        var id = start.maxOf { it.id }
+        store.commit((start + extra.map { it.withId(++id) }).map { SketchOp.Add(anchorItem(it, legs)) })
+        store.snapshot(SketchRenderer())
+        val ui = SketchUi(cavesurvey.core.sketch.Toolbar.DEFAULT)
+        ui.slot = cavesurvey.core.sketch.Slot(cavesurvey.core.sketch.SymbolKind.LINE, "u:user")
+        ui.panel = panel
+        show(name, s, model, waitForPreview = false, ui = ui)
+    }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun lineToolsOnAPhone() = lineTools("sketch-line-tools-phone-411dp", null)
+
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun lineToolsSymbolsOnAPhone() = lineTools("sketch-line-tools-symbols-phone-411dp", BarPanel.SYMBOLS)
+
+    @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
+    fun lineToolsSideways() = lineTools("sketch-line-tools-sideways-960dp", null)
+
     private fun barPanel(name: String, which: BarPanel) {
         val model = model()
         val s = survey(feet = true)

@@ -26,6 +26,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -105,7 +107,8 @@ fun PropertiesPanel(session: SketchSession, ui: SketchUi, item: SketchItem) {
                 BigButton("Bigger", { session.replace(item.copy(scale = (item.scale * 1.25).coerceAtMost(8.0))) }, Modifier.weight(1f))
             }
             if (ps?.hasText == true || ps?.hasValue == true || item.text != null) {
-                BigButton(if (item.text.isNullOrEmpty()) "Add text" else "Change text", { ui.askText = item }, Modifier.fillMaxWidth())
+                val what = if (ps?.numeric == true) "number" else "text"
+                BigButton(if (item.text.isNullOrEmpty()) "Add $what" else "Change $what", { ui.askText = item }, Modifier.fillMaxWidth())
             }
         }
         else -> {}
@@ -217,7 +220,7 @@ fun SymbolPicker(session: SketchSession, ui: SketchUi, why: PickerFor) {
 }
 
 /** Saves the toolbar file next to the survey folders, off the screen's thread. */
-private fun saveToolbar(ui: SketchUi, next: Toolbar, root: File?) {
+internal fun saveToolbar(ui: SketchUi, next: Toolbar, root: File?) {
     ui.toolbar = next
     if (root == null) return
     Thread {
@@ -225,24 +228,49 @@ private fun saveToolbar(ui: SketchUi, next: Toolbar, root: File?) {
     }.apply { isDaemon = true }.start()
 }
 
-/** The text of a label or station mark. */
+/** The text of a label or station mark, or the number in a ceiling height or ledge drop. */
 @Composable
 fun LabelDialog(session: SketchSession, ui: SketchUi, item: PointItem) {
     var text by remember(item) { mutableStateOf(item.text ?: "") }
     val isNew = item.id <= 0
+    val sym = session.library.point(item.symbol)
+    val numeric = sym?.numeric == true
+    // A number: digits with one decimal point (a comma counts as one).
+    val ok = text.isNotBlank() && (!numeric || numberText(text) != null)
     fun done(save: Boolean) {
-        if (save && text.isNotBlank()) {
-            val t = text.trim()
+        if (save && ok) {
+            val t = if (numeric) numberText(text)!! else text.trim()
             if (isNew) session.add(item.copy(text = t)) else session.replace(item.copy(text = t))
         }
         ui.askText = null
     }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     AlertDialog(
         onDismissRequest = { done(false) },
-        confirmButton = { BigButton(if (isNew) "Place" else "Save", { done(true) }, primary = true, enabled = text.isNotBlank()) },
+        confirmButton = { BigButton(if (isNew) "Place" else "Save", { done(true) }, primary = true, enabled = ok) },
         dismissButton = { BigButton("Cancel", { done(false) }) },
-        title = { Text(if (session.library.point(item.symbol)?.thName == SymbolLibrary.STATION) "Station name" else "Label text") },
-        text = { OutlinedTextField(text, { text = it }, singleLine = false, modifier = Modifier.fillMaxWidth()) },
+        title = {
+            Text(when {
+                sym?.thName == SymbolLibrary.STATION -> "Station name"
+                numeric -> "${sym!!.label} (${if (session.lengthUnit == "feet") "feet" else "metres"})"
+                else -> "Label text"
+            })
+        },
+        text = {
+            OutlinedTextField(text, { text = it }, singleLine = numeric,
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                keyboardOptions = if (numeric) androidx.compose.foundation.text.KeyboardOptions(
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal) else androidx.compose.foundation.text.KeyboardOptions.Default,
+                placeholder = if (numeric) ({ Text("Number, e.g. 12") }) else null)
+        },
         containerColor = Field.surface,
     )
+    if (numeric) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+}
+
+/** [s] as a plain number ("12", "3.5"), or null when it isn't one. */
+internal fun numberText(s: String): String? {
+    val t = s.trim().replace(',', '.')
+    if (t.isEmpty() || t.length > 8 || !Regex("[0-9]+(\\.[0-9]*)?|\\.[0-9]+").matches(t)) return null
+    return t.trimEnd('.')
 }

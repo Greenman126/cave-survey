@@ -65,6 +65,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
@@ -116,7 +117,8 @@ enum class SketchMode(val label: String) { DRAW("Draw"), ERASE("Erase"), EDIT("E
 class SketchUi(initial: Toolbar) {
     var toolbar by mutableStateOf(initial)
     var slot by mutableStateOf(initial.rows.firstOrNull()?.firstOrNull() ?: Slot(SymbolKind.LINE, "wall"))
-    var preset by mutableStateOf(0)
+    /** Smooth curves to start with, as the curves switch shows. */
+    var preset by mutableStateOf(curvesPreset(initial.presets, true) ?: 0)
     var weight by mutableStateOf(min(1, initial.weights.size - 1))
     var mode by mutableStateOf(SketchMode.DRAW)
     /** Only the pen draws and erases; a finger moves the view, and still picks in Select and Edit. */
@@ -279,6 +281,8 @@ private fun TopBar(model: AppModel, session: SketchSession, ui: SketchUi, wide: 
             if (session.unsaved > 0) IconTool(SketchIcons.warning, "Not saved: save again", { session.retry() }, tint = Field.danger)
             if (wide) {
                 ModeTools(session, ui)
+                Spacer(Modifier.size(6.dp))
+                LineToggles(session, ui)
                 Spacer(Modifier.size(10.dp))
             }
             ViewAndUndo(model, session, ui, wide)
@@ -286,6 +290,7 @@ private fun TopBar(model: AppModel, session: SketchSession, ui: SketchUi, wide: 
         if (!wide) Row(verticalAlignment = Alignment.CenterVertically) {
             ModeTools(session, ui)
             Spacer(Modifier.weight(1f))
+            LineToggles(session, ui)
         }
         if (ui.scrapsOpen) ScrapStrip(session, ui)
     }
@@ -355,7 +360,7 @@ private fun ViewAndUndo(model: AppModel, session: SketchSession, ui: SketchUi, w
             IconTool(SketchIcons.facing, session.facing?.let { "Facing ${cavesurvey.core.plot.bearingLabel(it)}" } ?: "Facing",
                 { ui.facingOpen = true }, on = ui.facingOpen, solid = false)
         }
-        // Preset, weight, drawing scale and pen only, in a panel that drops down over the drawing.
+        // Drawing scale and pen only, in a panel that drops down over the drawing.
         IconTool(SketchIcons.settings, "Drawing settings", { ui.panel = if (ui.panel == BarPanel.SETTINGS) null else BarPanel.SETTINGS },
             on = ui.panel == BarPanel.SETTINGS, solid = false, badge = if (session.warnings.isNotEmpty()) "!" else null)
         Spacer(Modifier.size(6.dp))
@@ -532,7 +537,12 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
                         while (true) {
                             val event = awaitPointerEvent()
                             val pressed = event.changes.filter { it.pressed }
-                            if (pressed.isEmpty()) break
+                            if (pressed.isEmpty()) {
+                                // The line ends where the pen lifted, even if that is nearer than the preset's spacing.
+                                val up = event.changes.firstOrNull()?.position
+                                if (mode == SketchMode.DRAW && !multi && moved && up != null && (up - last).getDistance() > 0.5f) pts += toPage(up)
+                                break
+                            }
                             if (pressed.size >= 2) {
                                 // Two fingers always move and zoom the view; a stroke in progress is dropped.
                                 if (!multi) { multi = true; pts.clear(); stroke = emptyList(); hit.clear(); erasing = emptySet(); dragged = null }
@@ -585,7 +595,7 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
                         if (multi) { session.penUp(); return@awaitEachGesture }
                         when (mode) {
                             SketchMode.DRAW -> {
-                                finishStroke(session, ui, pts, moved, snapTol)
+                                finishStroke(session, ui, pts, moved, snapTol, hookReach = (HOOK_DP.dp.toPx() / scale).toDouble())
                                 stroke = emptyList()
                                 session.penUp()
                             }
@@ -881,8 +891,11 @@ private fun eraseOps(hit: List<SketchItem>, path: List<P2>, r: Double): List<Ske
     return ops
 }
 
+/** How far, on the screen, a pen hook at either end of a stroke may reach before it counts as drawing. */
+private const val HOOK_DP = 3
+
 /** Turns a finished stroke into a new item with the chosen tool, preset and weight. */
-private fun finishStroke(session: SketchSession, ui: SketchUi, pts: List<P2>, moved: Boolean, snapTol: Double) {
+private fun finishStroke(session: SketchSession, ui: SketchUi, pts: List<P2>, moved: Boolean, snapTol: Double, hookReach: Double) {
     val lib = session.library
     val slot = ui.slot
     val preset = ui.toolbar.presets.getOrNull(ui.preset) ?: return
@@ -900,12 +913,15 @@ private fun finishStroke(session: SketchSession, ui: SketchUi, pts: List<P2>, mo
             val sym = lib.line(slot.thName)
             val style = if (sym?.straight == true) LineStyle.STRAIGHT else preset.style
             val closed = sym?.closed == true
-            val nodes = StrokeFilter.apply(pts, style, closed) ?: return
+            val nodes = StrokeFilter.apply(pts, style, closed, hookReach) ?: return
             val line = LineItem(0, slot.thName, ink, nodes, closed = closed)
-            // Line continuation: started (or ended) near another line's end, it joins that line.
-            // Closed and always-straight symbols never join.
+            // Line continuation: started (or ended) near another line's end, it joins that line,
+            // while the join switch is on for this symbol. Closed and always-straight symbols never join.
             if (closed || sym?.straight == true) session.add(line)
-            else session.addLine(line, pts.first(), pts.last(), snapTol) { ui.lastJoin = it }
+            else {
+                val joins = sym == null || ui.toolbar.joins(sym)
+                session.addLine(line, pts.first(), pts.last(), if (joins) snapTol else 0.0) { ui.lastJoin = it }
+            }
         }
         SymbolKind.AREA -> {
             if (!moved || pts.size < 3) return
@@ -938,6 +954,97 @@ private fun SketchMode.icon() = when (this) {
 }
 
 private fun toolName(session: SketchSession, slot: Slot) = session.library.get(slot.kind, slot.thName)?.label ?: slot.thName
+
+/**
+ * Two switches for new lines: joining (orange lines meeting when on, grey lines apart when off),
+ * kept for each line symbol, and smooth curves (orange S curve when on, grey pieces when off),
+ * which picks the Smooth or the Fine preset.
+ */
+@Composable
+internal fun LineToggles(session: SketchSession, ui: SketchUi) {
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        val line = if (ui.slot.kind == SymbolKind.LINE) session.library.line(ui.slot.thName) else null
+        val joinable = line != null && !line.closed && !line.straight
+        val joins = joinable && ui.toolbar.joins(line!!)
+        val name = line?.label ?: toolName(session, ui.slot)
+        IconTool(if (joins) SketchIcons.joinOn else SketchIcons.joinOff,
+            when {
+                !joinable -> "Line joining: only for lines"
+                joins -> "Line joining on for $name: tap to turn off"
+                else -> "Line joining off for $name: tap to turn on"
+            },
+            { if (line != null) saveToolbar(ui, ui.toolbar.withJoins(line, !joins), session.folder.parentFile) },
+            enabled = joinable, solid = false, tint = if (joins) Field.accent else Field.muted)
+        val curves = ui.toolbar.presets.getOrNull(ui.preset)?.style == LineStyle.SMOOTH
+        IconTool(if (curves) SketchIcons.curvesOn else SketchIcons.curvesOff,
+            if (curves) "Smooth curves on: tap to keep lines as drawn" else "Smooth curves off: tap to smooth new lines",
+            { curvesPreset(ui.toolbar.presets, !curves)?.let { ui.preset = it } },
+            solid = false, tint = if (curves) Field.accent else Field.muted)
+        PresetButton(ui)
+        WeightButton(ui)
+    }
+}
+
+private fun presetIcon(style: LineStyle) = when (style) {
+    LineStyle.FINE -> SketchIcons.curvesOff
+    LineStyle.SMOOTH -> SketchIcons.curvesOn
+    LineStyle.SIMPLIFIED -> SketchIcons.presetSimplified
+    LineStyle.STRAIGHT -> SketchIcons.presetStraight
+    LineStyle.SNAP_22, LineStyle.SNAP_45, LineStyle.SNAP_90 -> SketchIcons.presetSnap
+}
+
+/** The icon for weight [i] of [count]: thin, standard or thick by its place among them. */
+private fun weightIcon(i: Int, count: Int) =
+    SketchIcons.weights[if (count <= 1) 1 else (i * (SketchIcons.weights.size - 1) + (count - 1) / 2) / (count - 1)]
+
+/** The preset: a button showing the one in use, with the others on a menu under it. */
+@Composable
+private fun PresetButton(ui: SketchUi) {
+    val presets = ui.toolbar.presets
+    val now = presets.getOrNull(ui.preset) ?: return
+    Box {
+        var open by remember { mutableStateOf(false) }
+        IconTool(presetIcon(now.style), "Preset: ${now.name}", { open = true }, on = open, solid = false)
+        androidx.compose.material3.DropdownMenu(open, { open = false }, containerColor = Field.surface) {
+            presets.forEachIndexed { i, p ->
+                val colour = if (i == ui.preset) Field.accent else Field.text
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(p.name, color = colour) },
+                    leadingIcon = { androidx.compose.material3.Icon(presetIcon(p.style), null, tint = colour) },
+                    onClick = { open = false; ui.preset = i },
+                )
+            }
+        }
+    }
+}
+
+/** The line weight: a button showing the one in use, with the others on a menu under it. */
+@Composable
+private fun WeightButton(ui: SketchUi) {
+    val weights = ui.toolbar.weights
+    val now = weights.getOrNull(ui.weight) ?: return
+    Box {
+        var open by remember { mutableStateOf(false) }
+        IconTool(weightIcon(ui.weight, weights.size), "Weight: ${now.name}", { open = true }, on = open, solid = false)
+        androidx.compose.material3.DropdownMenu(open, { open = false }, containerColor = Field.surface) {
+            weights.forEachIndexed { i, w ->
+                val colour = if (i == ui.weight) Field.accent else Field.text
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(w.name, color = colour) },
+                    leadingIcon = { androidx.compose.material3.Icon(weightIcon(i, weights.size), null, tint = colour) },
+                    onClick = { open = false; ui.weight = i },
+                )
+            }
+        }
+    }
+}
+
+/** The preset the curves switch picks: the first Smooth one when [on], else the first Fine (kept as drawn) one. */
+internal fun curvesPreset(presets: List<cavesurvey.core.sketch.Preset>, on: Boolean): Int? {
+    val want = if (on) LineStyle.SMOOTH else LineStyle.FINE
+    return presets.indexOfFirst { it.style == want }.takeIf { it >= 0 }
+        ?: if (!on) presets.indexOfFirst { it.style != LineStyle.SMOOTH }.takeIf { it >= 0 } else null
+}
 
 /** The five ways a finger works on the drawing: draw, erase, edit, select and move. */
 @Composable
@@ -1035,21 +1142,9 @@ private fun SymbolsPanel(session: SketchSession, ui: SketchUi) {
     }
 }
 
-/** Preset, weight, drawing scale and pen only: chosen now and then, so kept out of the bar. */
+/** Drawing scale and pen only: chosen now and then, so kept out of the bar. Preset and weight have buttons in the top bar. */
 @Composable
 private fun SettingsPanel(session: SketchSession, ui: SketchUi) {
-    Label("Preset")
-    // Two to a row, so names like Straight fit.
-    for (pair in ui.toolbar.presets.withIndex().chunked(2)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for ((i, p) in pair) Chip(p.name, ui.preset == i, Modifier.weight(1f)) { ui.preset = i }
-            if (pair.size == 1) Spacer(Modifier.weight(1f))
-        }
-    }
-    Label("Weight")
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        ui.toolbar.weights.forEachIndexed { i, w -> Chip(w.name, ui.weight == i, Modifier.weight(1f)) { ui.weight = i } }
-    }
     Label("Drawing scale")
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (r in DrawingScale.choices(session.lengthUnit)) {
@@ -1107,16 +1202,31 @@ private fun SlotButton(sym: SketchSymbol?, slot: Slot?, on: Boolean, renderer: S
 
 private val iconCache = HashMap<String, List<Mark>>()
 
-/** A small picture of a symbol, drawn by the same renderer as the sketch. */
+/**
+ * A small picture of a symbol, drawn by the same renderer as the sketch. Lines that look alike
+ * (wall and detail) get their letter beside the picture.
+ */
 @Composable
 fun SymbolIcon(sym: SketchSymbol, renderer: SketchRenderer, modifier: Modifier) {
+    val mark = (sym as? LineSymbol)?.mark
+    if (mark == null) { SymbolPicture(sym, renderer, modifier); return }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text(mark, color = LocalContentColor.current, maxLines = 1,
+            style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold))
+        Spacer(Modifier.size(2.dp))
+        SymbolPicture(sym, renderer, Modifier.weight(1f).fillMaxHeight())
+    }
+}
+
+@Composable
+private fun SymbolPicture(sym: SketchSymbol, renderer: SketchRenderer, modifier: Modifier) {
     val marks = remember(sym.kind, sym.thName) {
         iconCache.getOrPut("${sym.kind.word}/${sym.thName}") {
             val item: SketchItem = when (sym) {
                 is LineSymbol -> LineItem(1, sym.thName, Ink(2.0), listOf(Node(P2(0.0, 0.0)), Node(P2(0.6, -0.12), P2(0.2, 0.0), P2(0.4, -0.12)),
                     Node(P2(1.2, 0.0), P2(0.8, -0.12), P2(1.0, 0.0))))
                 is AreaSymbol -> AreaItem(1, sym.thName, Ink(2.0), listOf(P2(0.0, 0.0), P2(1.0, 0.0), P2(1.0, 0.6), P2(0.0, 0.6)).map { Node(it) })
-                is PointSymbol -> PointItem(1, sym.thName, Ink(2.0), Node(P2(0.0, 0.0)), text = if (sym.hasText) "Aa" else null)
+                is PointSymbol -> PointItem(1, sym.thName, Ink(2.0), Node(P2(0.0, 0.0)), text = if (sym.hasText && sym.frame == null) "Aa" else null)
             }
             // Icons keep one look whatever the drawing scale: drawn at the symbol set's own sizes.
             SketchRenderer(renderer.library).render(item)
@@ -1132,7 +1242,7 @@ fun SymbolIcon(sym: SketchSymbol, renderer: SketchRenderer, modifier: Modifier) 
             translate(size.width / 2f - box.centerX.toFloat() * s, size.height / 2f - ((box.top + box.bottom) / 2).toFloat() * s)
             scale(s / CM, s / CM, pivot = Offset.Zero)
         }) { drawMarks(sm) }
-        if (marks.any { it is Mark.Text }) {
+        if (marks.any { it is Mark.Text } && (sym as? PointSymbol)?.frame == null) {
             drawCircle(Field.text, radius = 3f, center = Offset(size.width / 2f, size.height / 2f))
         }
     }

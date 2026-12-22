@@ -53,6 +53,8 @@ class SketchRenderer(
         private const val ARROW_LONG = 6.0
         private const val ARROW_HALF = 2.6
         private const val FALLBACK_COLOR = 0xffff66cc.toInt()
+        /** Text height in a framed point (ceiling height, ledge drop), in point units: about 1.8 mm on paper. */
+        private const val FRAMED_TEXT = 9.0
     }
 
     /** Page metres of ink per weight unit at this drawing scale. */
@@ -77,9 +79,9 @@ class SketchRenderer(
     fun renderLine(item: LineItem): List<Mark> {
         val sym = library.line(item.symbol)
         val path = nodesPath(item.nodes, item.closed)
-        val w = max(1e-4, item.ink.weight * inkUnit)
         val color = inkColor(item, sym?.color)
-        if (sym == null) return listOf(Mark.Stroke(path, color, w))
+        if (sym == null) return listOf(Mark.Stroke(path, color, max(1e-4, item.ink.weight * inkUnit)))
+        val w = max(1e-4, item.ink.weight * inkUnit * sym.widthScale)
 
         val out = ArrayList<Mark>()
         val contours = path.flatten(w * 0.25).map { if (it.closed) it.points + it.points[0] else it.points }
@@ -282,12 +284,37 @@ class SketchRenderer(
             if (!sym.outline.isEmpty) out += Mark.Stroke(sym.outline.transform(place), color, line)
         }
         val text = item.text
+        if (sym?.frame != null) {
+            framed(sym.frame, text?.trim().orEmpty(), place, line, at, color, out)
+            return out
+        }
         if (!text.isNullOrBlank()) {
             val h = labelSize * size
             val lift = if (sym == null || sym.isEmpty) P2.ZERO else P2(0.0, -h * 1.1)
             out += Mark.Text(at + lift, text, h, color, angle)
         }
         return out
+    }
+
+    /**
+     * A framed point: its text (a number) in the middle and a circle or square round it, made
+     * big enough for the text. Sizes in point units, turned into the page by [place].
+     */
+    private fun framed(frame: Frame, text: String, place: Affine, line: Double, at: P2, color: Int, out: MutableList<Mark>) {
+        val h = FRAMED_TEXT
+        // About how wide the text is, digits being a little over half as wide as they are tall.
+        val wide = text.sumOf { c -> when (c) { '.', ',', ':' -> 0.3; '-', ' ' -> 0.4; else -> 0.6 } } * h
+        val shape = SymbolCatalog.Shape()
+        when (frame) {
+            Frame.CIRCLE -> shape.circle(0.0, 0.0, max(7.0, kotlin.math.hypot(wide / 2, h * 0.36) + 1.8))
+            Frame.SQUARE -> { val half = max(6.5, max(wide / 2, h * 0.36) + 1.6); shape.rect(-half, -half, half, half) }
+        }
+        out += Mark.Stroke(shape.build().transform(place), color, line)
+        if (text.isNotEmpty()) {
+            val o = place.map(P2.ZERO)
+            val h1 = place.map(P2(0.0, h)).distance(o)
+            out += Mark.Text(at, text, h1, color, 0.0)
+        }
     }
 
     // ================================================================== hit tests

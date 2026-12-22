@@ -145,4 +145,47 @@ object SketchIcons {
 
     /** More choices, in a panel that opens above the bar: a small arrow up. */
     val more = icon("more", { moveTo(6f, 15f); lineTo(12f, 9f); lineTo(18f, 15f) })
+
+    /** Line joining on: two lines meeting at a point, so they become one. */
+    val joinOn = icon("join-on", {
+        moveTo(3f, 17f); lineTo(12f, 9f); lineTo(21f, 16f)
+    }, { circle(12f, 9f, 2.6f) })
+
+    /** Line joining off: the same two lines with a gap between them. */
+    val joinOff = icon("join-off", {
+        moveTo(3f, 17f); lineTo(9f, 11.7f)
+        moveTo(15f, 11.3f); lineTo(21f, 16f)
+    })
+
+    /** Smooth curves on: a smooth S curve. */
+    val curvesOn = icon("curves-on", {
+        moveTo(3f, 18f); curveTo(8f, 2f, 16f, 22f, 21f, 6f)
+    })
+
+    /** Smooth curves off: a line kept as drawn, in short straight pieces. */
+    val curvesOff = icon("curves-off", {
+        moveTo(3f, 18f); lineTo(6f, 10f); lineTo(9f, 8f); lineTo(12f, 12f); lineTo(15f, 16f); lineTo(18f, 13f); lineTo(21f, 6f)
+    })
+
+    /** Preset Straight: one straight piece between two points. */
+    val presetStraight = icon("preset-straight", { moveTo(4f, 18f); lineTo(20f, 6f) }, { circle(4f, 18f, 2.2f); circle(20f, 6f, 2.2f) })
+
+    /** Preset Snap: a line held to set angles, with its angle marked. */
+    val presetSnap = icon("preset-snap", {
+        moveTo(4f, 19f); lineTo(20f, 19f); moveTo(4f, 19f); lineTo(16f, 7f)
+        moveTo(11f, 19f); curveTo(11f, 17f, 10.3f, 15.6f, 9f, 14f)
+    })
+
+    /** Preset Simplified: a line kept as a few straight pieces. */
+    val presetSimplified = icon("preset-simplified", { moveTo(3f, 18f); lineTo(9f, 8f); lineTo(15f, 15f); lineTo(21f, 6f) })
+
+    /** Line weight, thin, standard or thick: a level line of that thickness. */
+    val weights: List<ImageVector> = listOf(1.4f, 2.8f, 5f).mapIndexed { i, w ->
+        val b = ImageVector.Builder("weight-$i", 24.dp, 24.dp, 24f, 24f)
+        b.path(stroke = SolidColor(Color.White), strokeLineWidth = w, strokeLineCap = StrokeCap.Round) { moveTo(4f, 12f); lineTo(20f, 12f) }
+        b.path(stroke = SolidColor(Color.White), strokeLineWidth = 1.2f, strokeLineCap = StrokeCap.Round) {
+            moveTo(4f, 20f); lineTo(20f, 20f); moveTo(4f, 4f); lineTo(20f, 4f)
+        }
+        b.build()
+    }
 }

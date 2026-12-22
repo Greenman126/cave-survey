@@ -11,7 +11,7 @@ symbols and Therion's names for them; the shapes and decorations are drawn for t
 
 | Part | Where |
 |---|---|
-| Symbols (67 points, 27 lines, 4 areas, plus label and station) | `lib/sketch/.../sketch/SymbolCatalog.kt` |
+| Symbols (68 points to draw with and one retired, 27 lines, 4 areas, plus label and station) | `lib/sketch/.../sketch/SymbolCatalog.kt` |
 | Symbol kinds, line bases, repeated shapes, slope-fan swell, area patterns | `lib/sketch/.../sketch/Symbols.kt` |
 | Drawing lines, areas and points | `SketchRenderer` in `lib/sketch/.../sketch/Render.kt` |
 | Line styles Fine, Smooth, Simplified, Straight, Snap 22.5/45/90, hook trimming | `Strokes.kt` |
@@ -31,9 +31,23 @@ to three times in the middle (Shorter and Longer change that per line). Areas ge
 pattern cut to the outline (water: lines, sump: crosshatch, clay: dashes, bedrock: bricks) and a
 border.
 
+The detail line (saved as `u:user`, called User line before) is drawn half as thick as the
+chosen weight, in a very slightly off-white ink that still prints black. Wall and detail look
+alike on the buttons, so their pictures carry a **w** and a **d**.
+
+Ceiling height (`u:ceiling-height`, a circle) and ledge drop (`u:ledge-drop`, a square) ask for
+a number when placed (a number keyboard; a comma counts as a decimal point). The number sits in
+the middle and the circle or square grows to fit it, on the screen, in the SVG and in the PDF.
+
+Sand is a stipple of fine dots. The round breakdown symbol (`boulder`) is retired: it is no
+longer in the picker, search or a toolbar slot (an older toolbar file loses it and gains ceiling
+height and ledge drop at the end of row B), but a sketch that used it still draws it as before.
+
 Smooth lines: the stroke is cut at its sharp corners, then each piece is covered by as few
 cubic curves as stay within 5 cm of the pen's points. Every style first drops a pen hook: up to
-four points at either end that turn sharply (more than 60°) away from the stroke.
+four points at either end that turn sharply (more than 60°) away from the stroke, but only
+within 3 dp on the screen of the end, so a line always starts where the pen went down and ends
+where it lifted, whatever spacing the preset keeps between pen points.
 
 Sizes: one weight unit is 0.2 mm on paper at the drawing scale, so standard lines (weight 2)
 are 0.4 mm and point symbols about 3 mm across.
@@ -58,7 +72,7 @@ the job, so nothing needs a long press with gloves.
   drawing settings (sliders), Undo and Redo. Sideways it is one row; upright the five modes
   get a second row under the name. A red warning icon appears when changes could not be
   saved; tapping it saves again. The settings panel drops down over the drawing with
-  **Preset**, **Weight**, **Drawing scale** and **Pen only**.
+  **Drawing scale** and **Pen only**.
 - **Bottom bar**: only symbol picking. A letter button steps through rows A, B and Quick,
   the row's symbols follow, one tap each (picking one switches to Draw), and the arrow at the
   end opens **All symbols** and **Change slots**. A tap anywhere on the drawing closes a panel.

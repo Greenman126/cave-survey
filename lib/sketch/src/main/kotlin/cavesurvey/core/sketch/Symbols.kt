@@ -30,6 +30,11 @@ sealed class SketchSymbol {
     abstract val searchTerms: String
     /** ARGB. Symbols are light, for drawing on the dark screen. */
     abstract val color: Int
+    /**
+     * No longer offered for drawing (not in the picker, search or a toolbar slot), but still
+     * drawn as it always was, so sketches that used it open unchanged.
+     */
+    open val retired: Boolean get() = false
 
     /** The name shown on buttons: "line_with_arrow" becomes "Line with arrow". */
     val label: String get() = name.replace('_', ' ').replace('-', ' ').trim().replaceFirstChar { it.uppercase() }
@@ -48,10 +53,18 @@ class PointSymbol(
     /** Carries a label (text) or a value such as a height. */
     val hasText: Boolean,
     val hasValue: Boolean,
+    /** A circle or square drawn round the item's text, sized to fit it (ceiling height, ledge drop). */
+    val frame: Frame? = null,
+    /** The text is a number, asked for with a number keyboard. */
+    val numeric: Boolean = false,
+    override val retired: Boolean = false,
 ) : SketchSymbol() {
     override val kind get() = SymbolKind.POINT
-    val isEmpty: Boolean get() = outline.isEmpty && solid.isEmpty
+    val isEmpty: Boolean get() = outline.isEmpty && solid.isEmpty && frame == null
 }
+
+/** The shape a framed point draws round its text. */
+enum class Frame { CIRCLE, SQUARE }
 
 /** How the line itself is drawn under its decorations. */
 sealed interface Base {
@@ -92,6 +105,12 @@ class LineSymbol(
     /** Drawn as straight pieces. */
     val straight: Boolean,
     val closed: Boolean,
+    /** The line's ink is this many times the chosen weight (the detail line is half as thick). */
+    val widthScale: Double = 1.0,
+    /** Whether a new line joins the end of a line of the same symbol, until the join button says otherwise. */
+    val joins: Boolean = true,
+    /** A letter shown beside the symbol's picture on the buttons, to tell look-alike lines apart. */
+    val mark: String? = null,
 ) : SketchSymbol() {
     override val kind get() = SymbolKind.LINE
     /** The section line, which cross-sections hang from. */
@@ -139,13 +158,14 @@ class SymbolLibrary(symbols: List<SketchSymbol>) {
     val all: List<SketchSymbol> get() = points + lines + areas
 
     /** Symbols in one picker category: formations, then pool minerals, then gypsum, then the rest; by name within each. */
-    fun inCategory(category: String) = all.filter { it.category == category }
+    fun inCategory(category: String) = all.filter { it.category == category && !it.retired }
         .sortedWith(compareBy({ sectionOrder(it.section) }, { it.label.lowercase() }, { it.kind.ordinal }))
 
     fun search(query: String): List<SketchSymbol> {
         val words = normalize(query).split(' ').filter { it.isNotEmpty() }
         if (words.isEmpty()) return emptyList()
         return all.filter { s ->
+            if (s.retired) return@filter false
             val text = normalize(listOf(s.name, s.thName, s.group ?: "", s.category, s.searchTerms).joinToString(" "))
             words.all { it in text }
         }.sortedBy { it.label.lowercase() }

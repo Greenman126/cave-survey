@@ -32,7 +32,7 @@ class SymbolTest {
     @Test
     fun everySavedSymbolNameStillHasASymbol() {
         for ((kind, names) in savedNames) for (n in names) assertNotNull(lib.get(kind, n), "${kind.word} $n")
-        assertEquals(67 + 2, lib.points.size, "67 points plus label and station")
+        assertEquals(69 + 2, lib.points.size, "69 points (one retired) plus label and station")
         assertEquals(27, lib.lines.size)
         assertEquals(4, lib.areas.size)
         assertEquals(lib.all.size, lib.all.map { it.kind to it.thName }.toSet().size, "names are unique")
@@ -46,6 +46,7 @@ class SymbolTest {
     fun pointShapesAreDrawnAndSmall() {
         for (p in lib.points) {
             if (p.thName == SymbolLibrary.LABEL) { assertTrue(p.isEmpty); continue }
+            if (p.frame != null) continue
             assertTrue(!p.isEmpty, "${p.thName} has a shape")
             val b = listOfNotNull(p.outline.bounds(), p.solid.bounds()).reduce { x, y -> x.union(y) }
             assertTrue(b.left >= -9 && b.right <= 9 && b.top >= -9 && b.bottom <= 9, "${p.thName} is ${b}")

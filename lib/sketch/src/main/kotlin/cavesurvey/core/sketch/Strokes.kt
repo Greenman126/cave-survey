@@ -75,11 +75,15 @@ object StrokeFilter {
     /** Simplified: points closer than this to the simpler line are left out. */
     const val SIMPLIFY_M = 0.1
 
-    /** Returns null when the stroke is too short to keep. */
-    fun apply(raw: List<P2>, style: LineStyle, closed: Boolean = false): List<Node>? {
+    /**
+     * Returns null when the stroke is too short to keep. [hookReach] is how far, in page metres,
+     * from either end a hook may reach: the screen passes a few dp, so a line always starts
+     * where the pen went down, however far apart a preset keeps its points.
+     */
+    fun apply(raw: List<P2>, style: LineStyle, closed: Boolean = false, hookReach: Double = Double.POSITIVE_INFINITY): List<Node>? {
         val clean = withoutRepeats(raw)
         if (clean.size < 2) return null
-        val pts = if (closed) clean else withoutHooks(clean)
+        val pts = if (closed) clean else withoutHooks(clean, hookReach)
         val nodes = when (style) {
             LineStyle.FINE -> pts.map { Node(it) }
             LineStyle.STRAIGHT -> listOf(Node(pts.first()), Node(pts.last()))
@@ -126,11 +130,14 @@ object StrokeFilter {
 
     // ------------------------------------------------------------------ hooks
 
-    /** Drops a hook from each end; strokes too short to tell are left as they are. */
-    fun withoutHooks(pts: List<P2>): List<P2> {
+    /**
+     * Drops a hook from each end, no further than [reach] page metres from that end; strokes
+     * too short to tell are left as they are.
+     */
+    fun withoutHooks(pts: List<P2>, reach: Double = Double.POSITIVE_INFINITY): List<P2> {
         if (pts.size < HOOK_POINTS * 2 + 2) return pts
-        val start = hookLength(pts)
-        val end = hookLength(pts.asReversed())
+        val start = hookLength(pts, reach)
+        val end = hookLength(pts.asReversed(), reach)
         return pts.subList(start, pts.size - end)
     }
 
@@ -139,11 +146,14 @@ object StrokeFilter {
      * from the points just past the end zone; the hook is everything up to the last point in
      * the end zone where the stroke turns sharply against that direction.
      */
-    private fun hookLength(pts: List<P2>): Int {
+    private fun hookLength(pts: List<P2>, reach: Double): Int {
         val ahead = (pts[HOOK_POINTS * 2] - pts[HOOK_POINTS]).normalized()
         if (ahead.length == 0.0) return 0
         var cut = 0
+        var along = 0.0
         for (i in 1..HOOK_POINTS) {
+            along += pts[i].distance(pts[i - 1])
+            if (along > reach) break
             val step = (pts[i] - pts[i - 1]).normalized()
             if (step.length > 0 && turnDegrees(step, ahead) > HOOK_TURN_DEG) cut = i
         }
