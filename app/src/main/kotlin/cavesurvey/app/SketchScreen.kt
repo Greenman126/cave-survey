@@ -41,6 +41,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -341,7 +342,8 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
 
     val state by rememberUpdatedState(Triple(ui.mode, ui.penOnly, items))
 
-    Box(Modifier.fillMaxSize()) {
+    // Clipped, so a drawing panned past the edge never paints over the bars around it.
+    Box(Modifier.fillMaxSize().clipToBounds()) {
         Canvas(
             Modifier.fillMaxSize()
                 .onSizeChanged { size = it }
