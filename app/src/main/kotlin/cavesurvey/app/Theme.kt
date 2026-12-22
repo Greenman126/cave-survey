@@ -35,6 +35,8 @@ object Field {
     val background = Color(0xFF101418)
     val surface = Color(0xFF1A2026)
     val panel = Color(0xFF182029)
+    /** Buttons: a step lighter than the panels, so a plain button still reads as a button. */
+    val raised = Color(0xFF29323C)
     val line = Color(0xFF222A31)
     val text = Color(0xFFE8ECEF)
     val muted = Color(0xFF9AA6B1)
@@ -105,9 +107,9 @@ fun BigButton(
         shape = RoundedCornerShape(Field.corner),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = when { primary -> Field.accent; danger -> Field.danger; else -> Field.surface },
+            containerColor = when { primary -> Field.accent; danger -> Field.danger; else -> Field.raised },
             contentColor = when { primary -> Field.onAccent; danger -> Color.White; else -> Field.text },
-            disabledContainerColor = Field.surface,
+            disabledContainerColor = Field.raised.copy(alpha = 0.45f),
             disabledContentColor = Field.muted.copy(alpha = 0.6f),
         ),
     ) {
@@ -139,9 +141,9 @@ fun ToolButton(
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
         border = if (on && !solid) BorderStroke(1.5.dp, Field.accent) else null,
         colors = ButtonDefaults.buttonColors(
-            containerColor = if (filled) Field.accent else Field.surface,
+            containerColor = if (filled) Field.accent else Field.raised,
             contentColor = when { filled -> Field.onAccent; on -> Field.accent; !solid -> Field.muted; else -> Field.text },
-            disabledContainerColor = Field.surface,
+            disabledContainerColor = Field.raised.copy(alpha = 0.45f),
             disabledContentColor = Field.muted.copy(alpha = 0.5f),
         ),
     ) {
@@ -157,7 +159,7 @@ fun BackButton(onClick: () -> Unit, description: String = "Back") {
         modifier = Modifier.size(Field.button).semantics { contentDescription = description },
         shape = RoundedCornerShape(8.dp),
         contentPadding = PaddingValues(0.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = Field.surface, contentColor = Field.text),
+        colors = ButtonDefaults.buttonColors(containerColor = Field.raised, contentColor = Field.text),
     ) {
         Text("‹", style = MaterialTheme.typography.titleLarge.copy(fontSize = 26.sp), maxLines = 1)
     }
@@ -165,17 +167,19 @@ fun BackButton(onClick: () -> Unit, description: String = "Back") {
 
 /** Zoom in, zoom out and fit, stacked at the bottom right of a plot or sketch. */
 @Composable
-fun ZoomButtons(zoomIn: () -> Unit, zoomOut: () -> Unit, fit: () -> Unit) {
+fun ZoomButtons(zoomIn: () -> Unit, zoomOut: () -> Unit, fit: () -> Unit, paper: (() -> Unit)? = null) {
     // Each is drawn 44 dp square; with Material's padding they sit 48 dp apart.
-    for ((label, action) in listOf("+" to zoomIn, "−" to zoomOut, "Fit" to fit)) {
+    // Paper, where given, zooms to true paper size at the drawing scale.
+    val buttons = listOf("+" to zoomIn, "−" to zoomOut, "Fit" to fit) + listOfNotNull(paper?.let { "Paper" to it })
+    for ((label, action) in buttons) {
         Button(
             onClick = action,
             modifier = Modifier.size(44.dp),
             shape = RoundedCornerShape(8.dp),
             contentPadding = PaddingValues(0.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Field.surface.copy(alpha = 0.92f), contentColor = Field.text),
+            colors = ButtonDefaults.buttonColors(containerColor = Field.raised.copy(alpha = 0.92f), contentColor = Field.text),
         ) {
-            Text(label, style = MaterialTheme.typography.labelLarge.copy(fontSize = if (label == "Fit") 14.sp else 20.sp), maxLines = 1)
+            Text(label, style = MaterialTheme.typography.labelLarge.copy(fontSize = when (label) { "Fit" -> 14.sp; "Paper" -> 11.sp; else -> 20.sp }), maxLines = 1)
         }
     }
 }

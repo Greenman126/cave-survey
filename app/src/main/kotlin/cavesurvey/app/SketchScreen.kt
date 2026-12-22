@@ -86,6 +86,7 @@ import cavesurvey.core.sketch.Seg
 import cavesurvey.core.sketch.SketchItem
 import cavesurvey.core.sketch.SketchOp
 import cavesurvey.core.sketch.SketchRenderer
+import cavesurvey.core.sketch.DrawingScale
 import cavesurvey.core.sketch.SketchScale
 import cavesurvey.core.sketch.SketchSvg
 import cavesurvey.core.sketch.SketchSymbol
@@ -139,6 +140,8 @@ fun SketchScreen(model: AppModel) {
     val survey = model.survey ?: return
     val view = model.sketchView
     val session = remember(view, survey) { model.sketch(view) } ?: return
+    // Plan and profile share the drawing scale; pick up a change made in the other view.
+    LaunchedEffect(session) { session.reloadScale() }
     val ui = remember { SketchUi(Toolbar.load(model.toolbarRoot)) }
 
     // Station positions: Survex's once it has run on these shots, the quick traverse until then.
@@ -183,14 +186,14 @@ fun SketchScreen(model: AppModel) {
             HorizontalDivider(color = Field.line)
             if (wide) {
                 Row(Modifier.weight(1f).fillMaxWidth()) {
-                    Box(Modifier.weight(1f).fillMaxHeight()) { SketchCanvas(session, ui, placed?.centreline, survey.info.lengthUnit, loops) }
+                    Box(Modifier.weight(1f).fillMaxHeight().clipToBounds()) { SketchCanvas(session, ui, placed?.centreline, survey.info.lengthUnit, loops) }
                     Column(
                         Modifier.width(280.dp).fillMaxHeight().background(Field.panel).verticalScroll(rememberScrollState()).padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) { ToolPanel(session, ui) }
                 }
             } else {
-                Box(Modifier.weight(1f).fillMaxWidth()) { SketchCanvas(session, ui, placed?.centreline, survey.info.lengthUnit, loops) }
+                Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) { SketchCanvas(session, ui, placed?.centreline, survey.info.lengthUnit, loops) }
                 Column(
                     Modifier.fillMaxWidth().heightIn(max = 260.dp).background(Field.panel).verticalScroll(rememberScrollState()).padding(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -253,9 +256,9 @@ private fun Chip(label: String, on: Boolean, modifier: Modifier = Modifier, enab
         shape = RoundedCornerShape(8.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 4.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = if (on) Field.accent else Field.surface,
+            containerColor = if (on) Field.accent else Field.raised,
             contentColor = if (on) Field.onAccent else Field.text,
-            disabledContainerColor = Field.surface, disabledContentColor = Field.muted.copy(alpha = 0.6f),
+            disabledContainerColor = Field.raised.copy(alpha = 0.45f), disabledContentColor = Field.muted.copy(alpha = 0.6f),
         ),
     ) {
         Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
@@ -311,8 +314,13 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
     var dragged by remember { mutableStateOf<SketchItem?>(null) }
     val density = LocalDensity.current.density
     val measurer = rememberTextMeasurer()
-    val cache = remember(session) { HashMap<SketchItem, List<ScreenMark>>() }
     val renderer = session.renderer
+    // Paths are made again when the drawing scale (and so the renderer) changes.
+    val cache = remember(session, renderer) { HashMap<SketchItem, List<ScreenMark>>() }
+    val ratio = session.drawingRatio
+    // The graph paper's finest square at the drawing scale: 2 ft at 20 ft to the inch.
+    val square = SketchScale.paperSquare(ratio, lengthUnit)
+    val xdpi = androidx.compose.ui.platform.LocalContext.current.resources.displayMetrics.xdpi.takeIf { it > 50f } ?: (160f * density)
     val items = session.items
     val pending = session.pending
 
@@ -329,9 +337,10 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
         scale = s
         pan = Offset(size.width / 2f - box.centerX.toFloat() * s, size.height / 2f - ((box.top + box.bottom) / 2).toFloat() * s)
     }
-    LaunchedEffect(size, session.loaded, centreline != null) {
+    fun fitOnce() {
         if (!fitted && size.width > 0 && session.loaded && (items.isNotEmpty() || centreline != null)) { fit(); fitted = true }
     }
+    LaunchedEffect(size, session.loaded, centreline != null) { fitOnce() }
 
     fun toPage(o: Offset) = P2(((o.x - pan.x) / scale).toDouble(), ((o.y - pan.y) / scale).toDouble())
     fun zoomBy(f: Float, around: Offset) {
@@ -342,11 +351,10 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
 
     val state by rememberUpdatedState(Triple(ui.mode, ui.penOnly, items))
 
-    // Clipped, so a drawing panned past the edge never paints over the bars around it.
-    Box(Modifier.fillMaxSize().clipToBounds()) {
+    Box(Modifier.fillMaxSize()) {
         Canvas(
             Modifier.fillMaxSize()
-                .onSizeChanged { size = it }
+                .onSizeChanged { size = it; fitOnce() }
                 .pointerInput(session) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -444,7 +452,7 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
             // Drop cached paths for items that are gone, so the cache stays the size of the sketch.
             if (cache.size > items.size * 2 + 64) { val keep = items.toHashSet(); cache.keys.retainAll(keep) }
             // The grid goes under everything, in the survey's own unit.
-            drawGrid(SketchScale.grid(scale.toDouble(), SketchScale.unitMetres(lengthUnit), 10.0 * px, 40.0 * px), scale, pan, px)
+            drawGrid(SketchScale.grid(scale.toDouble(), square, 10.0 * px, 40.0 * px), scale, pan, px)
             withTransform({
                 translate(pan.x, pan.y)
                 scale(scale / CM, scale / CM, pivot = Offset.Zero)
@@ -473,7 +481,7 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
                         moveTo(stroke[0].x.toFloat() * k, stroke[0].y.toFloat() * k)
                         for (i in 1 until stroke.size) lineTo(stroke[i].x.toFloat() * k, stroke[i].y.toFloat() * k)
                     }
-                    val w = (ui.toolbar.weights.getOrNull(ui.weight)?.weight ?: 2.0) * SketchRenderer.INK_UNIT_M * CM
+                    val w = (ui.toolbar.weights.getOrNull(ui.weight)?.weight ?: 2.0) * renderer.inkUnit * CM
                     drawPath(path, Field.accent, style = Stroke(width = max(w.toFloat(), 2.5f * hair), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
                 // The chosen item: its points, for moving them.
@@ -512,7 +520,7 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
             }
         }
 
-        ScaleBar(scale, lengthUnit, Modifier.align(Alignment.BottomStart).padding(10.dp))
+        ScaleBar(scale, lengthUnit, square, SketchScale.ratioLabel(ratio, lengthUnit), Modifier.align(Alignment.BottomStart).padding(10.dp))
         pending?.let { r -> RelayoutBanner(session, r, lengthUnit, loops, Modifier.align(Alignment.TopCenter).padding(10.dp)) }
         if (session.held && pending == null) {
             Row(Modifier.align(Alignment.TopCenter).padding(10.dp)
@@ -535,7 +543,9 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
         // Hidden while the Survex banner is up, so they never cover its buttons; two fingers still zoom.
         if (pending == null) Column(Modifier.align(Alignment.BottomEnd).padding(8.dp)) {
             val centre = Offset(size.width / 2f, size.height / 2f)
-            ZoomButtons({ zoomBy(1.6f, centre) }, { zoomBy(1 / 1.6f, centre) }, { fit() })
+            // Paper: true size on this screen at the drawing scale, as the page would print.
+            val paper = (xdpi / (ratio * 0.0254)).toFloat()
+            ZoomButtons({ zoomBy(1.6f, centre) }, { zoomBy(1 / 1.6f, centre) }, { fit() }, paper = { zoomBy(paper / scale, centre) })
         }
     }
 }
@@ -561,10 +571,10 @@ private fun DrawScope.drawGrid(g: SketchScale.Grid, scale: Float, pan: Offset, p
 
 /** A round length in the survey's unit, about 120 dp long, and the grid's step under it. */
 @Composable
-private fun ScaleBar(scale: Float, lengthUnit: String, modifier: Modifier) {
+private fun ScaleBar(scale: Float, lengthUnit: String, square: Double, ratioLabel: String, modifier: Modifier) {
     val density = LocalDensity.current.density
     val bar = SketchScale.bar(scale.toDouble(), lengthUnit, 120.0 * density)
-    val grid = SketchScale.grid(scale.toDouble(), SketchScale.unitMetres(lengthUnit), 10.0 * density, 40.0 * density)
+    val grid = SketchScale.grid(scale.toDouble(), square, 10.0 * density, 40.0 * density)
     val length = with(LocalDensity.current) { (bar.metres * scale).toFloat().toDp() }
     Column(modifier.background(Field.background.copy(alpha = 0.78f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp)) {
         Canvas(Modifier.size(length, 14.dp)) {
@@ -576,7 +586,7 @@ private fun ScaleBar(scale: Float, lengthUnit: String, modifier: Modifier) {
             drawLine(c, Offset(size.width - sw / 2, y - 6 * density), Offset(size.width - sw / 2, y + 6 * density), strokeWidth = sw)
         }
         Text(bar.label, color = Field.text, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-        Text("Grid ${SketchScale.gridLabel(grid, lengthUnit)}", color = Field.muted, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), maxLines = 1)
+        Text("Grid ${SketchScale.gridLabel(grid, lengthUnit)} · $ratioLabel", color = Field.muted, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), maxLines = 1)
     }
 }
 
@@ -779,6 +789,12 @@ private fun ToolPanel(session: SketchSession, ui: SketchUi) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         ui.toolbar.weights.forEachIndexed { i, w -> Chip(w.name, ui.weight == i, Modifier.weight(1f)) { ui.weight = i } }
     }
+    Label("Drawing scale")
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (r in DrawingScale.choices(session.lengthUnit)) {
+            Chip(SketchScale.ratioLabel(r, session.lengthUnit), session.drawingRatio == r, Modifier.weight(1f)) { session.setDrawingScale(r) }
+        }
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Chip("Pen only", ui.penOnly, Modifier.weight(1f)) { ui.penOnly = !ui.penOnly }
         if (session.unsaved > 0) BigButton("Save again", { session.retry() }, Modifier.weight(1f), danger = true)
@@ -809,7 +825,7 @@ private fun SlotButton(sym: SketchSymbol?, slot: Slot?, on: Boolean, renderer: S
         shape = RoundedCornerShape(8.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(3.dp),
         border = if (on) BorderStroke(2.dp, Field.accent) else null,
-        colors = ButtonDefaults.buttonColors(containerColor = Field.surface, contentColor = Field.text),
+        colors = ButtonDefaults.buttonColors(containerColor = Field.raised, contentColor = Field.text),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (sym != null) SymbolIcon(sym, renderer, Modifier.size(width = 58.dp, height = 32.dp))
@@ -833,7 +849,8 @@ fun SymbolIcon(sym: SketchSymbol, renderer: SketchRenderer, modifier: Modifier) 
                 is AreaSymbol -> AreaItem(1, sym.thName, Ink(2.0), listOf(P2(0.0, 0.0), P2(1.0, 0.0), P2(1.0, 0.6), P2(0.0, 0.6)).map { Node(it) })
                 is PointSymbol -> PointItem(1, sym.thName, Ink(2.0), Node(P2(0.0, 0.0)), text = if (sym.hasText) "Aa" else null)
             }
-            renderer.render(item)
+            // Icons keep one look whatever the drawing scale: drawn at the symbol set's own sizes.
+            SketchRenderer(renderer.library).render(item)
         }
     }
     Canvas(modifier) {

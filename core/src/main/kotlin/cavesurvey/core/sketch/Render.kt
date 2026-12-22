@@ -24,20 +24,34 @@ sealed interface Mark {
  * (AreaPatternRenderer), and point symbols. Pit ticks and the like are worked out here from
  * the line itself, so they are always drawn crisply on whatever shape the line has now.
  */
-class SketchRenderer(val library: SymbolLibrary = SymbolLibrary.default) {
+class SketchRenderer(
+    val library: SymbolLibrary = SymbolLibrary.default,
+    /** The drawing scale, 1:[paperRatio] (240 is 20 ft to the inch). Sizes are set on that paper. */
+    val paperRatio: Int = LEGACY_RATIO,
+) {
     companion object {
-        /** Metres of ink per weight unit: topodroid-sketch's inkUnit (0.3 scene units at 20 per metre). */
-        const val INK_UNIT_M = 0.015
-        /** Metres per point-symbol path unit: topodroid-sketch's pointInkUnit. */
-        const val POINT_UNIT_M = 0.015
-        /** Metres per ink unit of an area pattern. */
-        const val PATTERN_UNIT_M = 0.015
-        /** Label text height at scale 1. */
-        const val LABEL_SIZE_M = 0.5
+        /**
+         * Millimetres on paper per weight unit, point-symbol unit and pattern unit: standard
+         * lines (weight 2) are 0.4 mm, a pen line, and a breakdown block is about 5 mm across,
+         * as on hand-drawn pages at 20 ft to the inch. Topodroid-sketch's own units (0.015 m)
+         * are these at 1:75.
+         */
+        const val INK_UNIT_PAPER_MM = 0.2
+        /** Label lettering height on paper at scale 1. */
+        const val LABEL_PAPER_MM = 3.5
+        /** The scale at which these sizes match topodroid-sketch's: what a renderer gets by default. */
+        const val LEGACY_RATIO = 75
         private const val MIN_ADVANCE = 0.05
         private const val FIT_EPS = 1e-3
         private const val FALLBACK_COLOR = 0xffff66cc.toInt()
     }
+
+    /** Page metres of ink per weight unit at this drawing scale. */
+    val inkUnit: Double = INK_UNIT_PAPER_MM * paperRatio / 1000.0
+    private val INK_UNIT_M = inkUnit
+    private val POINT_UNIT_M = inkUnit
+    private val PATTERN_UNIT_M = inkUnit
+    private val LABEL_SIZE_M = LABEL_PAPER_MM * paperRatio / 1000.0
 
     fun render(item: SketchItem): List<Mark> = when (item) {
         is LineItem -> renderLine(item)

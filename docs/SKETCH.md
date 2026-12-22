@@ -38,10 +38,18 @@ standard lines are 3 cm wide and pit ticks, stamps and arrows grow with the weig
   or drag the item to move it all.
 - **Move**: one finger moves the view, for gloves.
 - **Pen only**: only the pen draws; a finger moves the view.
-- **Grid and scale**: the grid is in the survey's own unit, every 1, 10 or 100 m (or ft), and
-  every tenth line is stronger. Finer lines fade in as you zoom in, so the grid never jumps.
-  The scale bar at the top left is a round length (1, 2 or 5) and names the grid step under it.
-  The grid is only on the screen; the SVG file does not have it.
+- **Drawing scale**: each survey's sketches are drawn for a paper scale, chosen under
+  **Drawing scale**: 20 or 40 ft to the inch for feet surveys (20 is the default), 1:200 or
+  1:500 for metres surveys. Line weights, symbols and lettering are sized on that paper like
+  pen work on a hand-drawn page (a standard wall 0.4 mm, a breakdown block about 5 mm,
+  lettering 3.5 mm), so at 40 ft to the inch they cover twice as much cave. Changing the scale
+  moves nothing. It is kept in `sketches/drawing-scale.txt`, shared by plan and profile.
+- **Grid and scale**: the grid is graph paper at the drawing scale: 10 squares to the inch,
+  bold every inch (2 ft and 20 ft at 20 ft to the inch), or millimetres with bold
+  centimetres for metres surveys. Finer lines fade in as you zoom in and step up by ten as
+  you zoom out, so the grid never jumps. The scale bar at the bottom left is a round length,
+  and names the grid step and the drawing scale. **Paper** zooms to true paper size on the
+  screen. The grid is only on the screen; the SVG file does not have it.
 - **Change slots**: tap a slot, then choose a symbol for it. The toolbar is kept in
   `Documents/CaveSurvey/sketch-toolbar.txt`.
 

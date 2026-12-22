@@ -67,4 +67,40 @@ class SketchScaleTest {
         assertEquals("6 cm", SketchScale.distance(0.06, "metres"))
         assertEquals("1 cm", SketchScale.distance(0.001, "metres"))
     }
+
+    @Test
+    fun graphPaperAtTwentyFeetToTheInch() {
+        // 10 squares to the inch: 2 ft squares, bold every 20 ft, at 1:240.
+        val sq = SketchScale.paperSquare(240, "feet")
+        near(sq, 2 * 0.3048)
+        val g = SketchScale.grid(40.0, sq, 10.0, 40.0)
+        near(g.minor, 2 * 0.3048); near(g.major, 20 * 0.3048)
+        assertEquals("2 ft", SketchScale.length(g.minor, "feet"))
+        assertEquals("20 ft to 1 in", SketchScale.ratioLabel(240, "feet"))
+        assertEquals("40 ft to 1 in", SketchScale.ratioLabel(480, "feet"))
+        assertEquals("1:200", SketchScale.ratioLabel(200, "metres"))
+        assertEquals("20 cm", SketchScale.length(SketchScale.paperSquare(200, "metres"), "metres"))
+    }
+
+    @Test
+    fun drawingScaleIsKeptWithTheSurveyAndDefaultsByUnit() {
+        val dir = java.nio.file.Files.createTempDirectory("scale").toFile()
+        assertEquals(240, DrawingScale.load(dir, "feet"))
+        assertEquals(200, DrawingScale.load(dir, "metres"))
+        DrawingScale.save(dir, 480)
+        assertEquals(480, DrawingScale.load(dir, "feet"))
+        java.io.File(dir, "sketches/" + DrawingScale.FILE).writeText("nonsense")
+        assertEquals(240, DrawingScale.load(dir, "feet"), "an unreadable file falls back to the default")
+    }
+
+    @Test
+    fun inkIsSizedOnPaperAtTheDrawingScale() {
+        // A standard wall (weight 2) is 0.4 mm on paper: 9.6 cm of cave at 1:240, twice that at 1:480.
+        val wall = LineItem(1, "test-plain-line", Ink(2.0), listOf(Node(P2(0.0, 0.0)), Node(P2(5.0, 0.0))))
+        fun width(ratio: Int) = (SketchRenderer(paperRatio = ratio).render(wall).first() as Mark.Stroke).width
+        near(width(240), 0.096)
+        near(width(480), 0.192)
+        // The default keeps the symbol set's own sizes (0.015 m per weight unit).
+        near(SketchRenderer().inkUnit, 0.015)
+    }
 }
