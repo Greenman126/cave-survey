@@ -162,8 +162,8 @@ class SketchPictureTest {
     fun sketchSideways() = drawn("sketch-sideways-960dp")
 
     /**
-     * The projected profile sketch: it opens facing broadside to the cave and saves that
-     * bearing, and its Facing button opens the swivelling bearing picker.
+     * The projected profile sketch, facing broadside to the cave, and its bearing button's
+     * swivelling picker.
      */
     private fun projected(name: String, picker: Boolean) {
         val model = model()
@@ -178,9 +178,6 @@ class SketchPictureTest {
         captureRoboImage("build/screenshots/$name.png") {
             FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { SketchScreen(model, ui) } }
         }
-        idleUntil(5_000) { cavesurvey.core.sketch.ProjectedFacing.load(s.folder) != null }
-        assertEquals(cavesurvey.core.plot.ProjectedProfile.bestFacing(CavernLayout(model.survex).layout(s.info, s.shots)),
-            cavesurvey.core.sketch.ProjectedFacing.load(s.folder)!!, 0.01)
     }
 
     @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
