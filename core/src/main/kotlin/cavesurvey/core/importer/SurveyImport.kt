@@ -1,6 +1,9 @@
 package cavesurvey.core.importer
 
+import cavesurvey.core.Shot
 import cavesurvey.core.ShotFlag
+import cavesurvey.core.ShotKind
+import cavesurvey.core.export.ExportData
 import cavesurvey.core.SurveyInfo
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
@@ -131,30 +134,21 @@ object SurveyImport {
         }
 
     /**
-     * The way the passage runs at [station], in degrees, worked out as the export code does it:
-     * each leg's foresights averaged, in the direction its first shot was taken, then the legs
-     * into and out of the station added up. 0 when no leg reaches the station.
+     * The way the passage runs at each station, in degrees, worked out exactly as the app's
+     * LRUD estimate does it (see [ExportData]), so passage sizes that come in as splays give the
+     * same sizes back. Stations no leg reaches are left out.
      */
-    internal fun passageAt(station: String, shots: List<ImportedShot>): Double {
-        val legs = LinkedHashMap<Pair<String, String>, MutableList<ImportedShot>>()
-        for (s in shots) {
-            if (!s.isLeg) continue
-            val a = s.from!!; val b = s.to!!
-            if (a == b || (a != station && b != station)) continue
-            legs.getOrPut(if (a < b) a to b else b to a) { ArrayList() } += s
+    internal fun passages(shots: List<ImportedShot>): Map<String, Double> {
+        val asShots = shots.mapIndexed { i, s ->
+            Shot(id = i + 1L, time = java.time.Instant.EPOCH, kind = ShotKind.MANUAL, from = s.from, to = s.to,
+                distance = s.distance, azimuth = s.azimuth, clino = s.clino, roll = null, source = null, index = null,
+                comment = null, flags = s.flags, extend = null, deleted = false)
         }
-        var dx = 0.0; var dy = 0.0
-        for (list in legs.values) {
-            val first = list.first().from
-            val fore = list.filter { it.from == first }
-            var x = 0.0; var y = 0.0
-            for (s in fore) { x += sin(Math.toRadians(s.azimuth)); y += cos(Math.toRadians(s.azimuth)) }
-            val az = if (hypot(x, y) < 1e-9) fore.first().azimuth else Math.toDegrees(atan2(x, y))
-            val h = cos(Math.toRadians(fore.map { it.clino }.average()))
-            dx += sin(Math.toRadians(az)) * h; dy += cos(Math.toRadians(az)) * h
-        }
-        return if (hypot(dx, dy) < 1e-9) 0.0 else normAz(Math.toDegrees(atan2(dx, dy)))
+        return ExportData(SurveyInfo(name = "import"), asShots).facing
     }
+
+    /** The way the passage runs at [station], in degrees; 0 when no leg reaches it. */
+    internal fun passageAt(station: String, shots: List<ImportedShot>): Double = passages(shots)[station] ?: 0.0
 
     /**
      * Adds passage-size splays after the first shot that names each station. Stations that
@@ -166,9 +160,10 @@ object SurveyImport {
         val hasSplays = shots.filter { !it.isLeg && it.from != null }.mapNotNull { it.from }.toSet()
         val add = LinkedHashMap<String, List<ImportedShot>>()
         var skipped = 0
+        val passage = passages(shots)
         for ((station, v) in lrud) {
             if (station in hasSplays) { skipped++; continue }
-            val made = lrudSplays(station, passageAt(station, shots), v[0], v[1], v[2], v[3])
+            val made = lrudSplays(station, passage[station] ?: 0.0, v[0], v[1], v[2], v[3])
             if (made.isNotEmpty()) add[station] = made
         }
         val out = ArrayList<ImportedShot>(shots.size + add.size * 4)

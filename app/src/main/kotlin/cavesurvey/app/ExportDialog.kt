@@ -75,7 +75,7 @@ fun ExportDialog(survey: SurveyFolder, survex: SurvexResult?, onDismiss: () -> U
                         sketches.mapNotNullTo(notes) { it.note }
                     }
                     SurveyExport.writeAll(survey.folder, ExportFormat.entries.filter { it in formats },
-                        survey.info, shots, BuildConfig.VERSION_NAME, sketches)
+                        survey.info, shots, BuildConfig.VERSION_NAME, sketches, survey.typedLruds)
                 }
             }
             busy = false
