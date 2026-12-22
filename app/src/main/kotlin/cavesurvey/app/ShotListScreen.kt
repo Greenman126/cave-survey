@@ -2,6 +2,7 @@ package cavesurvey.app
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -66,6 +67,7 @@ fun ShotListScreen(model: AppModel) {
             ToolButton("Lineplot", { model.openPlot() })
             ToolButton("Sketch", { model.openSketch() })
             ToolButton("Export", { exporting = true })
+            ToolButton("Stats", { model.openSurveyStats() })
         }
         Column(Modifier.fillMaxSize()) {
             Header(survey.info.name, shots, pending, onBack = { model.closeSurvey() }, tools = if (wide) tools else null)
@@ -76,8 +78,9 @@ fun ShotListScreen(model: AppModel) {
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    tools()
-                    Spacer(Modifier.weight(1f))
+                    // On a phone the buttons scroll sideways so the next leg stays in view.
+                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) { tools() }
                     Text("Next ${next.first} → ${next.second}", style = MaterialTheme.typography.labelLarge,
                         color = Field.text, maxLines = 1)
                 }
