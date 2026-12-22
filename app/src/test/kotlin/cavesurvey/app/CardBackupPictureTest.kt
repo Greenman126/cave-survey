@@ -10,7 +10,7 @@ import androidx.compose.ui.unit.dp
 import cavesurvey.app.backup.CardBackupController
 import cavesurvey.app.backup.CardBackupPanel
 import cavesurvey.core.SurveyInfo
-import cavesurvey.core.SurveyLibrary
+import cavesurvey.core.store.SurveyLibrary
 import cavesurvey.core.backup.CardBackup
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test

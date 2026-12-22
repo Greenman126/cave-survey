@@ -5,8 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import cavesurvey.core.ShotKind
-import cavesurvey.core.SurveyCheck
-import cavesurvey.core.SurveyFolder
+import cavesurvey.core.store.SurveyCheck
+import cavesurvey.core.store.SurveyFolder
 import cavesurvey.core.SurveyInfo
 import cavesurvey.core.survex.Cavern
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -39,7 +39,7 @@ class ScreenPictureTest {
         s.record(ShotKind.MANUAL, 3.48, 204.0, -21.5, from = "5", to = "6", comment = "pit on left")
         s.record(ShotKind.MANUAL, 5.11, 12.9, 8.4, from = "6", to = "2", comment = "closes loop to 2")
         val wrong = s.record(ShotKind.MANUAL, 9.99, 0.0, 0.0, from = "6", to = "7")
-        s.delete((wrong as cavesurvey.core.RecordResult.Saved).shot.id)
+        s.delete((wrong as cavesurvey.core.store.RecordResult.Saved).shot.id)
         s.record(ShotKind.MANUAL, 2.95, 247.2, -6.0, from = "6", to = "7")
         if (turnLeft) {
             // The pit leg turned left on the extended profile; the legs after it follow.
@@ -123,7 +123,7 @@ class ScreenPictureTest {
             FieldTheme {
                 Box(Modifier.fillMaxSize().background(Field.background)) {
                     Box(Modifier.background(Field.raised)) {
-                        ExtendChoices("5", "6", cavesurvey.core.plot.ShotExtend(cavesurvey.core.plot.Extend.LEFT, chosen = true)) {}
+                        ExtendChoices("5", "6", cavesurvey.core.ShotExtend(cavesurvey.core.Extend.LEFT, chosen = true)) {}
                     }
                 }
             }
@@ -137,7 +137,7 @@ class ScreenPictureTest {
     @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
     fun surveyListOnAPhone() {
         val app = RuntimeEnvironment.getApplication() as CaveSurveyApp
-        val lib = cavesurvey.core.SurveyLibrary(app.surveyRoot)
+        val lib = cavesurvey.core.store.SurveyLibrary(app.surveyRoot)
         lib.create(SurveyInfo("Upper Series lower extension", LocalDate.parse("2026-12-21")))
         lib.create(SurveyInfo("Upper Series lower extension", LocalDate.parse("2026-12-21")))
         lib.create(SurveyInfo("test", LocalDate.parse("2026-12-21")))

@@ -21,7 +21,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import cavesurvey.core.sketch.LineEdit
 import cavesurvey.core.sketch.LineItem
-import cavesurvey.core.sketch.P2
+import cavesurvey.core.geom.P2
 import cavesurvey.core.sketch.PointItem
 import cavesurvey.core.sketch.SketchItem
 import cavesurvey.core.sketch.SketchOp

@@ -8,7 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import cavesurvey.app.CaveSurveyApp
-import cavesurvey.core.SurveyLibrary
+import cavesurvey.core.store.SurveyLibrary
 import cavesurvey.core.backup.CardBackup
 import cavesurvey.core.backup.CardFolder
 import cavesurvey.core.backup.CardProblem

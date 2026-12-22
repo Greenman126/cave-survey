@@ -8,7 +8,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import cavesurvey.core.ShotKind
 import cavesurvey.core.SurveyInfo
-import cavesurvey.core.SurveyLibrary
+import cavesurvey.core.store.SurveyLibrary
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

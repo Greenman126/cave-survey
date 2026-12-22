@@ -71,7 +71,7 @@ On a new tablet: put the card in, install the app, pick the same card, then rest
 
 ## Code
 
-- `core/.../backup/CardBackup.kt`: copying, the safe swap, matching surveys to card folders,
+- `lib/backup/.../backup/CardBackup.kt`: copying, the safe swap, matching surveys to card folders,
   listing and restoring. Plain Kotlin, tested in `CardBackupTest` against a card made of
   plain files that can be pulled out, filled up or made to fail mid-write (including 300
   rounds of random failures).

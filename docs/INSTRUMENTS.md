@@ -8,14 +8,14 @@ without touching shot entry, storage or Survex.
 
 | Piece | Where | What it does |
 |---|---|---|
-| `InstrumentReading`, `InstrumentDriver`, `InstrumentHost` | `core/.../instrument/Instrument.kt` | The common interface. A driver turns packets into readings; the host saves them. |
-| `GattLink` | `core/.../instrument/GattLink.kt` | A Bluetooth Low Energy link, shared by every BLE instrument. |
+| `InstrumentReading`, `InstrumentDriver`, `InstrumentHost` | `lib/instrument/.../instrument/Instrument.kt` | The common interface. A driver turns packets into readings; the host saves them. |
+| `GattLink` | `lib/instrument/.../instrument/GattLink.kt` | A Bluetooth Low Energy link, shared by every BLE instrument. |
 | `AndroidBleLink` | `app/.../instrument/AndroidBleLink.kt` | The Android version: one operation at a time, time limits, notifications or indications as the device offers. |
-| `Bric4`, `Bric4Assembler`, `Bric4Driver` | `core/.../instrument/` | The BRIC4 protocol, packet assembly, connecting, reconnecting and catching up from its memory. |
-| `InstrumentRegistry` | `core/.../instrument/InstrumentRegistry.kt` | Picks the driver from the advertised name (`BRIC4_…`) or service (58d0). |
-| `LiveShots`, `SurveyInstrumentHost` | `core/.../instrument/LiveShots.kt` | Names stations and makes legs; saves into the open survey. |
-| `InstrumentLedger` | `core/.../instrument/InstrumentLedger.kt` | Which survey each instrument last sent readings into. |
-| `SimulatedBric4` | `core/.../instrument/SimulatedBric4.kt` | A pretend BRIC4 for the tests and for trying the screens (debug builds list it as "Practice BRIC4"). |
+| `Bric4`, `Bric4Assembler`, `Bric4Driver` | `lib/instrument/.../instrument/` | The BRIC4 protocol, packet assembly, connecting, reconnecting and catching up from its memory. |
+| `InstrumentRegistry` | `lib/instrument/.../instrument/InstrumentRegistry.kt` | Picks the driver from the advertised name (`BRIC4_…`) or service (58d0). |
+| `LiveShots`, `SurveyInstrumentHost` | `lib/live-shots/.../live/LiveShots.kt` | Names stations and makes legs; saves into the open survey. |
+| `InstrumentLedger` | `lib/live-shots/.../live/InstrumentLedger.kt` | Which survey each instrument last sent readings into. |
+| `SimulatedBric4` | `lib/instrument/.../instrument/SimulatedBric4.kt` | A pretend BRIC4 for the tests and for trying the screens (debug builds list it as "Practice BRIC4"). |
 | `InstrumentController`, `InstrumentButton` | `app/.../instrument/` | Finding, permissions and connecting; the instrument button at the top of the shot list (green dot connected, red not). A tap opens connecting; a long press also shows the remote Shot, Scan, Laser and Get missed buttons. |
 
 The interface uses callbacks on one driver thread rather than Kotlin coroutines, so the core
@@ -68,7 +68,7 @@ backsight is named as the next leg forward (3 to 4 rather than 3 to 2). A backsi
 with its foresight (the mean of that leg's shots) within 2° on azimuth and on inclination, as
 BCRA grade 5 asks, gets a quiet blue row; one further off gets a red row. Length is not judged.
 When both are steeper than 75° only inclination is judged. Splays are never marked. See
-`core/.../Backsights.kt`.
+`lib/survey-model/.../core/Backsights.kt`.
 
 ## Dropped links
 
@@ -96,7 +96,7 @@ indication before the app sees it. So the BRIC4's own memory is the safety net:
 5. The catch-up is skipped when the BRIC4 has been used for another survey since, so
    reopening an older survey never pulls in another survey's shots.
 
-`core/src/test/.../instrument/Bric4CrashTest.kt` kills a stand-in app at random moments while a
+`lib/live-shots/src/test/.../live/Bric4CrashTest.kt` kills a stand-in app at random moments while a
 simulated BRIC4 keeps shooting (and losing about one shot in ten on the way), and checks that
 every shot the instrument took ends up in the survey exactly once.
 

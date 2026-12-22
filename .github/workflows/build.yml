@@ -20,7 +20,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Data safety tests, including 100 kill-the-app rounds
-        run: ./gradlew :core:test -Dcrash.rounds=100
+        run: ./gradlew libraryTests -Dcrash.rounds=100
 
       - name: Build the app
         run: ./gradlew :app:assembleDebug
@@ -58,4 +58,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: test-reports
-          path: core/build/reports/tests
+          path: |
+            core/build/reports/tests
+            lib/*/build/reports/tests

@@ -1,12 +1,12 @@
 package cavesurvey.core
 
-import cavesurvey.core.export.CsvExport
-import cavesurvey.core.plot.Extend
+import cavesurvey.core.formats.CsvExport
+import cavesurvey.core.Extend
 import cavesurvey.core.plot.ExtendedProfile
-import cavesurvey.core.plot.ShotExtend
+import cavesurvey.core.ShotExtend
 import cavesurvey.core.plot.SimpleTraverse
 import cavesurvey.core.sketch.LegFrames
-import cavesurvey.core.sketch.P2
+import cavesurvey.core.geom.P2
 import java.time.Instant
 import java.time.LocalDate
 import kotlin.math.abs
@@ -14,6 +14,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import cavesurvey.core.formats.SvxWriter
 
 /** Which way legs run on the extended profile, and what the shot list shows for them. */
 class ExtendTest {

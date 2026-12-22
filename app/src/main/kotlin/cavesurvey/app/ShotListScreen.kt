@@ -47,10 +47,10 @@ import cavesurvey.app.instrument.InstrumentButton
 import cavesurvey.core.Shot
 import cavesurvey.core.ShotFlag
 import cavesurvey.core.ShotRow
-import cavesurvey.core.instrument.Stations
-import cavesurvey.core.plot.Extend
+import cavesurvey.core.Stations
+import cavesurvey.core.Extend
 import cavesurvey.core.plot.ExtendedProfile
-import cavesurvey.core.plot.ShotExtend
+import cavesurvey.core.ShotExtend
 import cavesurvey.core.survex.CavernLayout
 import java.util.Locale
 

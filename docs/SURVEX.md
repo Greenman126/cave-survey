@@ -52,11 +52,11 @@ cavern the same text as `survey.svx`, splays and all).
 | Where | What |
 |---|---|
 | `survex/` | Cavern's sources, the build script and the PROJ stand-in (see `survex/README.md`) |
-| `core/.../SvxWriter.kt` | Writes the shots as `.svx`; `build()` also returns which shot is on which line and the Survex name of each station |
-| `core/.../survex/Cavern.kt` | Runs cavern in its own folder with a time limit and reads the results |
-| `core/.../survex/Img3d.kt` | Reads cavern's `.3d` output (format 8): stations, legs, loop figures |
-| `core/.../survex/CavernReport.kt` | Reads cavern's messages and its `.err` loop closure file |
-| `core/.../survex/CavernLayout.kt` | Turns a run into the lineplot's `Layout`, falling back to the simple traverse |
+| `lib/survey-formats/.../formats/SvxWriter.kt` | Writes the shots as `.svx`; `build()` also returns which shot is on which line and the Survex name of each station |
+| `lib/survex/.../survex/Cavern.kt` | Runs cavern in its own folder with a time limit and reads the results |
+| `lib/survex/.../survex/Img3d.kt` | Reads cavern's `.3d` output (format 8): stations, legs, loop figures |
+| `lib/survex/.../survex/CavernReport.kt` | Reads cavern's messages and its `.err` loop closure file |
+| `lib/survex/.../survex/CavernLayout.kt` | Turns a run into the lineplot's `Layout`, falling back to the simple traverse |
 | `app/.../SurvexPanel.kt` | The Survex line and details screen |
 
 Station names are kept as typed (`*case preserve`). Names Survex can't take are cleaned

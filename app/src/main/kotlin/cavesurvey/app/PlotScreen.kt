@@ -69,7 +69,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import cavesurvey.core.Lrud
-import cavesurvey.core.export.ExportData
+import cavesurvey.core.formats.ExportData
 import cavesurvey.core.plot.ExtendedProfile
 import cavesurvey.core.plot.Layout
 import cavesurvey.core.Lengths

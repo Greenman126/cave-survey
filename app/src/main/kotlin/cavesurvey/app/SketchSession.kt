@@ -9,7 +9,7 @@ import androidx.compose.runtime.setValue
 import cavesurvey.core.sketch.LegFrames
 import cavesurvey.core.sketch.LineItem
 import cavesurvey.core.sketch.LineJoin
-import cavesurvey.core.sketch.P2
+import cavesurvey.core.geom.P2
 import cavesurvey.core.sketch.Relayout
 import cavesurvey.core.sketch.Reshape
 import cavesurvey.core.sketch.ScrapIndex

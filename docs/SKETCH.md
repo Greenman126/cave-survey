@@ -11,9 +11,9 @@ symbols and Therion's names for them; the shapes and decorations are drawn for t
 
 | Part | Where |
 |---|---|
-| Symbols (67 points, 27 lines, 4 areas, plus label and station) | `core/.../sketch/SymbolCatalog.kt` |
-| Symbol kinds, line bases, repeated shapes, slope-fan swell, area patterns | `core/.../sketch/Symbols.kt` |
-| Drawing lines, areas and points | `SketchRenderer` in `core/.../sketch/Render.kt` |
+| Symbols (67 points, 27 lines, 4 areas, plus label and station) | `lib/sketch/.../sketch/SymbolCatalog.kt` |
+| Symbol kinds, line bases, repeated shapes, slope-fan swell, area patterns | `lib/sketch/.../sketch/Symbols.kt` |
+| Drawing lines, areas and points | `SketchRenderer` in `lib/sketch/.../sketch/Render.kt` |
 | Line styles Fine, Smooth, Simplified, Straight, Snap 22.5/45/90, hook trimming | `Strokes.kt` |
 | Presets Fine, Smooth, Straight, Snap; weights Thin 1, Standard 2, Thick 5 | `Preset.DEFAULTS`, `WeightSlot.DEFAULTS` |
 | Toolbar rows A and B and the quick row | `Toolbar.DEFAULT` |

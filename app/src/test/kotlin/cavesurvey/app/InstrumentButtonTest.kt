@@ -9,7 +9,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import cavesurvey.app.instrument.InstrumentButton
 import cavesurvey.app.instrument.linkColor
-import cavesurvey.core.SurveyFolder
+import cavesurvey.core.store.SurveyFolder
 import cavesurvey.core.SurveyInfo
 import cavesurvey.core.instrument.LinkState
 import org.junit.Assert.assertEquals

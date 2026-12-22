@@ -72,7 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cavesurvey.core.sketch.AreaItem
 import cavesurvey.core.sketch.AreaSymbol
-import cavesurvey.core.sketch.Box as PageBox
+import cavesurvey.core.geom.Box as PageBox
 import cavesurvey.core.sketch.Ink
 import cavesurvey.core.sketch.LegFrames
 import cavesurvey.core.sketch.LineItem
@@ -81,11 +81,11 @@ import cavesurvey.core.sketch.LineStyle
 import cavesurvey.core.sketch.LineSymbol
 import cavesurvey.core.sketch.Mark
 import cavesurvey.core.sketch.Node
-import cavesurvey.core.sketch.P2
-import cavesurvey.core.sketch.Path2
+import cavesurvey.core.geom.P2
+import cavesurvey.core.geom.Path2
 import cavesurvey.core.sketch.PointItem
 import cavesurvey.core.sketch.PointSymbol
-import cavesurvey.core.sketch.Seg
+import cavesurvey.core.geom.Seg
 import cavesurvey.core.sketch.SketchItem
 import cavesurvey.core.sketch.SketchOp
 import cavesurvey.core.sketch.SketchRenderer

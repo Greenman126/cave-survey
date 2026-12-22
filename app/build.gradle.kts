@@ -100,8 +100,8 @@ android {
             all {
                 it.systemProperty("roborazzi.test.record", "true")
                 // The screen pictures run the real cavern built for this computer, when there is one.
-                it.dependsOn(":core:buildHostCavern")
-                it.systemProperty("cavern.exe", rootProject.file("core/build/cavern-host/cavern").path)
+                it.dependsOn(":lib:survex:buildHostCavern")
+                it.systemProperty("cavern.exe", rootProject.file("lib/survex/build/cavern-host/cavern").path)
                 it.systemProperty("survex.lib", rootProject.file("survex/assets/survex").path)
             }
         }

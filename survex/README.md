@@ -40,4 +40,4 @@ puts it there as a real file.
        python3 igrf2c.py igrf14coeffs.txt && mv ../thgeomagdata.h .../survex/src/
        cd ../lib && perl ./po-to-msg.pl && cp en.msg .../survex/assets/survex/   # needs Locale::PO
 
-4. Update `VERSION` in `config.h`, the commit above, and run `./gradlew :core:test`.
+4. Update `VERSION` in `config.h`, the commit above, and run `./gradlew libraryTests`.

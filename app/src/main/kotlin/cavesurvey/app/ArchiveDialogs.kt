@@ -15,7 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import cavesurvey.core.SurveyLibrary
+import cavesurvey.core.store.SurveyLibrary
 
 /** What a long press on a survey asks: archive it, or for an archived one, bring it back or delete it. */
 enum class SurveyAsk { ARCHIVE, ARCHIVED, DELETE }

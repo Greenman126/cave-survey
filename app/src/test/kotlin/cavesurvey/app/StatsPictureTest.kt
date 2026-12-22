@@ -5,9 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import cavesurvey.core.ShotKind
-import cavesurvey.core.SurveyFolder
+import cavesurvey.core.store.SurveyFolder
 import cavesurvey.core.SurveyInfo
-import cavesurvey.core.SurveyLibrary
+import cavesurvey.core.store.SurveyLibrary
 import cavesurvey.core.stats.SurveyStats
 import cavesurvey.core.survex.Cavern
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -71,7 +71,7 @@ class StatsPictureTest {
         for ((st, n) in listOf("2" to 3, "4" to 4, "7" to 3)) repeat(n) {
             s.record(ShotKind.SCAN, 3.0 + it, 90.0 * it, 5.0, from = st)
         }
-        val dup = s.record(ShotKind.MANUAL, 15.0, 0.0, 0.0, from = "7", to = "8") as cavesurvey.core.RecordResult.Saved
+        val dup = s.record(ShotKind.MANUAL, 15.0, 0.0, 0.0, from = "7", to = "8") as cavesurvey.core.store.RecordResult.Saved
         s.edit(dup.shot.id, mapOf("flags" to "dup"))
     }
 

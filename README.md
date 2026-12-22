@@ -12,8 +12,9 @@ Survex runs on the device, and sketches can be drawn. The BRIC4 link has not bee
 
 | Part | What it does |
 |---|---|
-| `core/` | The data safety layer, plain Kotlin with no Android code: the append-only shot log, readable survey files, atomic file replacement, the .svx copy, start-up checks and repair, backup zips. Builds and tests on any computer with a JDK. |
-| `core/src/test` | Unit tests, cut-file and corruption tests, and kill-the-app crash tests. |
+| `lib/` | Everything that isn't screens, as 16 small plain-Kotlin libraries with no Android code (survey data, crash-safe files, the survey store, import and export formats, plots, Survex, stats, sketching, PDF, the BRIC4 protocol, card backup). Each builds and tests on any computer with a JDK and can be lifted into another project on its own: see `docs/REUSE.md` and the README in each folder. |
+| `lib/*/src/test` | Unit tests, cut-file and corruption tests, and kill-the-app crash tests, next to the code they test. |
+| `core/` | All the libraries in one dependency, which is what the app uses, and the tests that check several libraries together. |
 | `app/` | The Android app: survey list, shot list, typing shots in, editing and deleting, and the recovery screen. |
 | `docs/TABLET.md` | What the Galaxy Tab Active2 can do and how the app is sized for it. |
 | `docs/FILES.md` | The survey folder and file formats. |
@@ -26,9 +27,11 @@ Survex runs on the device, and sketches can be drawn. The BRIC4 link has not bee
 
 ## Building
 
-Core and its tests (any computer with JDK 17 or newer):
+The libraries and their tests (any computer with JDK 17 or newer):
 
-    ./gradlew :core:test
+    ./gradlew libraryTests
+
+One library alone, for example the survey formats: `./gradlew :lib:survey-formats:test`.
 
 The app needs the Android SDK (Android Studio, or `ANDROID_HOME` set) and the Android NDK,
 which builds Survex's cavern (`ANDROID_NDK_HOME`, or an NDK installed in the SDK):

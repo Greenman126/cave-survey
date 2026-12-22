@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import cavesurvey.core.ShotKind
-import cavesurvey.core.SurveyFolder
+import cavesurvey.core.store.SurveyFolder
 import cavesurvey.core.SurveyInfo
 import cavesurvey.core.plot.Layout
 import cavesurvey.core.plot.SimpleTraverse
@@ -14,7 +14,7 @@ import cavesurvey.core.sketch.Ink
 import cavesurvey.core.sketch.LegFrames
 import cavesurvey.core.sketch.LineItem
 import cavesurvey.core.sketch.Node
-import cavesurvey.core.sketch.P2
+import cavesurvey.core.geom.P2
 import cavesurvey.core.sketch.PointItem
 import cavesurvey.core.sketch.SketchItem
 import cavesurvey.core.sketch.SketchOp
@@ -241,7 +241,7 @@ class SketchPictureTest {
         assertTrue(session.held)
         // The data changes again and moves a leg: the banner asks afresh.
         val moved = same.frames.mapIndexed { i, f ->
-            if (i == 0) f.copy(b = cavesurvey.core.sketch.P2(f.b.x + 2.0, f.b.y + 2.0)) else f
+            if (i == 0) f.copy(b = cavesurvey.core.geom.P2(f.b.x + 2.0, f.b.y + 2.0)) else f
         }
         session.updateLegs(cavesurvey.core.sketch.LegFrames(moved), line)
         idleUntil(5_000) { session.pending != null }

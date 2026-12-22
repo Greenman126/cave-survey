@@ -6,18 +6,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import cavesurvey.core.RecordResult
+import cavesurvey.core.store.RecordResult
 import cavesurvey.core.Shot
-import cavesurvey.core.plot.Extend
+import cavesurvey.core.Extend
 import cavesurvey.core.ShotKind
-import cavesurvey.core.SurveyBackup
-import cavesurvey.core.SurveyCheck
-import cavesurvey.core.SurveyFolder
+import cavesurvey.core.store.SurveyBackup
+import cavesurvey.core.store.SurveyCheck
+import cavesurvey.core.store.SurveyFolder
 import cavesurvey.core.SurveyInfo
-import cavesurvey.core.SurveyLibrary
+import cavesurvey.core.store.SurveyLibrary
 import cavesurvey.app.backup.CardBackupController
 import cavesurvey.app.instrument.InstrumentController
-import cavesurvey.core.instrument.LiveShots
+import cavesurvey.core.live.LiveShots
 import cavesurvey.core.instrument.SaveOutcome
 import cavesurvey.core.survex.Cavern
 import cavesurvey.core.survex.SurvexResult
@@ -232,7 +232,7 @@ class AppModel(
     fun restoreFromCard(dir: String, done: (String) -> Unit) = card.restore(dir) { folder, error ->
         if (folder != null) {
             refreshList()
-            val archived = runCatching { cavesurvey.core.SurveyInfoFile(folder).read().info?.archived }.getOrNull() == true
+            val archived = runCatching { cavesurvey.core.store.SurveyInfoFile(folder).read().info?.archived }.getOrNull() == true
             done("Restored. It's in your ${if (archived) "archived surveys" else "survey list"}" +
                 if (folder.name != dir) " as ${folder.name}." else ".")
         } else done(error ?: "Couldn't restore $dir.")

@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import cavesurvey.core.Lengths
 import cavesurvey.core.SurveyInfo
-import cavesurvey.core.SurveyLibrary
+import cavesurvey.core.store.SurveyLibrary
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 

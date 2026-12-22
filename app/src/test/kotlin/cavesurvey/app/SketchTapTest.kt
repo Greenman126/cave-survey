@@ -10,13 +10,13 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import cavesurvey.core.ShotKind
-import cavesurvey.core.SurveyFolder
+import cavesurvey.core.store.SurveyFolder
 import cavesurvey.core.SurveyInfo
 import cavesurvey.core.sketch.Ink
 import cavesurvey.core.sketch.ItemCodec
 import cavesurvey.core.sketch.LineItem
 import cavesurvey.core.sketch.Node
-import cavesurvey.core.sketch.P2
+import cavesurvey.core.geom.P2
 import cavesurvey.core.sketch.SketchView
 import cavesurvey.core.sketch.Toolbar
 import cavesurvey.core.survex.Cavern

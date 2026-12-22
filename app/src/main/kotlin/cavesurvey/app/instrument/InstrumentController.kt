@@ -19,17 +19,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
-import cavesurvey.core.SurveyFolder
+import cavesurvey.core.store.SurveyFolder
 import cavesurvey.core.instrument.Command
 import cavesurvey.core.instrument.ExecutorLoop
 import cavesurvey.core.instrument.GattLink
 import cavesurvey.core.instrument.InstrumentDriver
-import cavesurvey.core.instrument.InstrumentLedger
+import cavesurvey.core.live.InstrumentLedger
 import cavesurvey.core.instrument.InstrumentRegistry
 import cavesurvey.core.instrument.LinkState
-import cavesurvey.core.instrument.LiveShots
+import cavesurvey.core.live.LiveShots
 import cavesurvey.core.instrument.SimulatedBric4
-import cavesurvey.core.instrument.SurveyInstrumentHost
+import cavesurvey.core.live.SurveyInstrumentHost
 import java.io.File
 
 /** What the activity does for the controller: permission prompts and Android settings pages. */

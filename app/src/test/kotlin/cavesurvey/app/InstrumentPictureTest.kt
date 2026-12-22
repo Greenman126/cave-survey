@@ -7,7 +7,7 @@ import androidx.compose.ui.Modifier
 import cavesurvey.app.instrument.FoundInstrument
 import cavesurvey.app.instrument.InstrumentSheet
 import cavesurvey.core.ShotKind
-import cavesurvey.core.SurveyFolder
+import cavesurvey.core.store.SurveyFolder
 import cavesurvey.core.SurveyInfo
 import cavesurvey.core.instrument.Command
 import cavesurvey.core.instrument.LinkState

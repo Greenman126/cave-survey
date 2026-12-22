@@ -5,10 +5,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
-import cavesurvey.core.SurveyFolder
+import cavesurvey.core.store.SurveyFolder
 import cavesurvey.core.SurveyInfo
-import cavesurvey.core.SurveyInfoFile
-import cavesurvey.core.SurveyLibrary
+import cavesurvey.core.store.SurveyInfoFile
+import cavesurvey.core.store.SurveyLibrary
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertTrue
 import org.junit.Test
