@@ -191,11 +191,11 @@ class SketchLineToolsTest {
         val o = open()
         o.ui.slot = Slot(SymbolKind.POINT, Toolbar.CEILING_HEIGHT)
         val at = canvasSize() * 0.5f
-        compose.onNodeWithTag(SKETCH_CANVAS_TAG).performTouchInput { down(at); up() }
-        compose.waitForIdle()
-        waitFor("the number dialog") { o.ui.askText != null }
-        // The focused field's cursor blinks for ever, so the clock is moved by hand from here.
+        // The dialog's focused field blinks its cursor for ever, so the clock is moved by hand from here.
         compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag(SKETCH_CANVAS_TAG).performTouchInput { down(at); up() }
+        compose.mainClock.advanceTimeBy(500)
+        assertTrue("the number dialog", o.ui.askText != null)
         compose.mainClock.advanceTimeBy(1_000)
         compose.onNodeWithText("Ceiling height (metres)").assertExists()
         compose.onNode(hasSetTextAction()).performTextInput("12x")
