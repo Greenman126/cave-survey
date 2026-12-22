@@ -254,5 +254,5 @@ fun fmt(v: Double, decimals: Int): String = String.format(Locale.ROOT, "%.${deci
 /** The next leg's stations. Instrument shots use the same rule (see [Stations]). */
 fun nextStations(shots: List<Shot>): Pair<String, String> = Stations.next(shots)
 
-/** "7" gives "8", "A12" gives "A13"; skips names already used. */
+/** "7" gives "8", "A12" gives "A13", "A15a" gives "A15b"; skips names already used (see [Stations.nextName]). */
 fun nextName(name: String, shots: List<Shot>): String = Stations.nextName(name, shots)
