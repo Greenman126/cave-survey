@@ -85,6 +85,12 @@ object CompassImport {
             val raw = lines[k]
             if (raw.isBlank()) continue
             val row = parseRow(raw, backsights) ?: run { notes += "A line that isn't a shot was skipped: ${raw.trim().take(40)}"; null } ?: continue
+            if (row.from == row.to && row.length == 0.0) {
+                // A zero-length shot from a station to itself only carries that station's LRUD.
+                val sides = listOf(row.left, row.right, row.up, row.down).map { v -> v.takeIf { it >= 0.0 }?.let(::len) }
+                if (row.from !in lrud && sides.any { it != null }) lrud[row.from] = sides
+                continue
+            }
             val length = len(row.length + corr[2])
             val flags = buildSet {
                 if ('X' in row.flags || 'P' in row.flags) add(ShotFlag.EXCLUDED)

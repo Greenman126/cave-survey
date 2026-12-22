@@ -123,6 +123,8 @@ class SurveyFolder private constructor(
         private set
 
     val shots: List<Shot> @Synchronized get() = reduced.shots
+    /** Passage sizes typed in, by station; sides not typed are null. */
+    val typedLruds: Map<String, Lrud> @Synchronized get() = reduced.lruds
     val pendingCount: Int @Synchronized get() = pending.size
 
     private fun load() {
@@ -200,6 +202,19 @@ class SurveyFolder private constructor(
 
     @Synchronized
     fun delete(shotId: Long): IOException? = appendOrHold(LogEntry.Delete(nextSeq++, now(), shotId))
+
+    /**
+     * Stores the passage size typed for [station]. Sides left null are worked out from the
+     * splays; all four null puts the station back to splays alone.
+     */
+    @Synchronized
+    fun setLrud(station: String, lrud: Lrud): IOException? {
+        val st = station.trim()
+        require(st.isNotEmpty()) { "no station" }
+        require(lrud.sides.all { it == null || (it.isFinite() && it >= 0) }) { "bad LRUD" }
+        if ((reduced.lruds[st] ?: Lrud.NONE) == lrud) return null
+        return appendOrHold(LogEntry.StationLrud(nextSeq++, now(), st, lrud))
+    }
 
     @Synchronized
     fun restore(shotId: Long): IOException? = appendOrHold(LogEntry.Restore(nextSeq++, now(), shotId))

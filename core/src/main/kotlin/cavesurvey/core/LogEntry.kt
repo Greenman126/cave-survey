@@ -73,6 +73,12 @@ sealed class LogEntry {
 
     data class Restore(override val seq: Long, override val time: Instant, val target: Long) : LogEntry()
 
+    /**
+     * Passage size typed in for a station. The newest one for a station replaces any before it;
+     * a side left null was not typed, so it is worked out from the splays.
+     */
+    data class StationLrud(override val seq: Long, override val time: Instant, val station: String, val lrud: Lrud) : LogEntry()
+
     /** Writes the line body (no checksum, no line break). */
     fun body(): String {
         val f = LinkedHashMap<String, String>()
@@ -104,6 +110,12 @@ sealed class LogEntry {
             }
             is Delete -> { type = "delete"; f["shot"] = target.toString() }
             is Restore -> { type = "restore"; f["shot"] = target.toString() }
+            is StationLrud -> {
+                type = "lrud"
+                f["station"] = station
+                // An empty side was not typed.
+                for ((k, v) in LRUD_KEYS.zip(lrud.sides)) f[k] = v?.let { LineCodec.num(it) } ?: ""
+            }
         }
         val sb = StringBuilder()
         sb.append(seq).append(' ').append(time.toString()).append(' ').append(type)
@@ -112,6 +124,8 @@ sealed class LogEntry {
     }
 
     companion object {
+        private val LRUD_KEYS = listOf("l", "r", "u", "d")
+
         fun parse(body: String): LogEntry {
             val tokens = body.split(' ')
             if (tokens.size < 3) throw FormatException("too few fields")
@@ -139,6 +153,12 @@ sealed class LogEntry {
                     f.filterKeys { it != "shot" }.mapValues { (_, v) -> v.ifEmpty { null } })
                 "delete" -> Delete(seq, time, target())
                 "restore" -> Restore(seq, time, target())
+                "lrud" -> StationLrud(seq, time, req("station").ifEmpty { throw FormatException("bad station") },
+                    Lrud.of(LRUD_KEYS.map { k ->
+                        f[k]?.takeIf { it.isNotEmpty() }?.let { v ->
+                            v.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 } ?: throw FormatException("bad $k")
+                        }
+                    }))
                 else -> throw FormatException("unknown entry ${tokens[2]}")
             }
         }

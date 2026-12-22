@@ -514,6 +514,18 @@ class AppModel(
     }
     fun restore(shotId: Long) = change { it.restore(shotId) }
 
+    /** Saves the passage size typed for a station. It changes no station's position, so Survex isn't rerun. */
+    fun setLrud(station: String, lrud: cavesurvey.core.Lrud) {
+        val s = survey ?: return
+        background {
+            val err = s.setLrud(station, lrud)
+            onMain {
+                if (err != null) notice = "Not saved yet (${err.message}). It is kept on screen and retried."
+                revision++
+            }
+        }
+    }
+
     fun retry() {
         val s = survey ?: return
         background {
