@@ -44,6 +44,7 @@ import cavesurvey.core.Lengths
 import cavesurvey.app.instrument.InstrumentButton
 import cavesurvey.core.Shot
 import cavesurvey.core.ShotFlag
+import cavesurvey.core.ShotRow
 import cavesurvey.core.instrument.Stations
 import cavesurvey.core.plot.Extend
 import cavesurvey.core.plot.ExtendedProfile
@@ -62,6 +63,8 @@ fun ShotListScreen(model: AppModel) {
     val shots = remember(model.revision) { survey.shots }
     val pending = remember(model.revision) { survey.pendingCount }
     val next = remember(model.revision) { nextStations(shots) }
+    // Shots that point back along an earlier leg get a red row, so a backsight shows at once.
+    val backsights = remember(model.revision) { Backsights.find(shots, survey.info) }
     // Which way each leg runs on the extended profile, worked out the way the sketch does it.
     val survex = model.survex
     val extends = remember(model.revision, survex) {
@@ -71,8 +74,6 @@ fun ShotListScreen(model: AppModel) {
         }.getOrDefault(emptyMap())
     }
     val onExtend: (Shot, Extend?) -> Unit = { shot, e -> model.setExtend(shot, e) }
-    // Shots that point back along an earlier leg get a red row, so a backsight shows at once.
-    val backsights = remember(model.revision) { Backsights.find(shots, survey.info) }
     var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Shot?>(null) }
     var exporting by remember { mutableStateOf(false) }
@@ -82,7 +83,7 @@ fun ShotListScreen(model: AppModel) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 720.dp
         val tools: @Composable () -> Unit = {
-            ToolButton("By hand", { adding = true })
+            ToolButton("+Shot", { adding = true })
             ToolButton("Lineplot", { model.openPlot() })
             ToolButton("Sketch", { model.openSketch() })
             ToolButton("Export", { exporting = true })
@@ -207,7 +208,10 @@ private val EXTEND_WIDTH = 44.dp
 private fun ShotTable(shots: List<Shot>, backsights: Set<Long>, extends: Map<Long, ShotExtend>, onExtend: (Shot, Extend?) -> Unit,
                       modifier: Modifier, wide: Boolean, unit: String, onTap: (Shot) -> Unit) {
     val state = rememberLazyListState()
-    LaunchedEffect(shots.size) { if (shots.isNotEmpty()) state.scrollToItem(shots.size - 1) }
+    // A leg taken as several shots shows as one row; tap it to see the shots behind it.
+    val rows = remember(shots) { ShotRow.of(shots) }
+    var open by remember { mutableStateOf(setOf<Long>()) }
+    LaunchedEffect(shots.size) { if (rows.isNotEmpty()) state.scrollToItem(rows.size - 1) }
     Column(modifier) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
             listOf("FROM", "TO", "DIST ${Lengths.short(unit)}", "AZI °", "INC °").forEachIndexed { i, h ->
@@ -220,20 +224,80 @@ private fun ShotTable(shots: List<Shot>, backsights: Set<Long>, extends: Map<Lon
                 style = MaterialTheme.typography.labelMedium, color = Field.muted)
         }
         if (shots.isEmpty()) {
-            Text("No shots yet. Tap the BRIC4 button at the top right to connect, or tap By hand to type one in.", Modifier.padding(16.dp),
+            Text("No shots yet. Tap the BRIC4 button at the top right to connect, or tap +Shot to type one in.", Modifier.padding(16.dp),
                 style = MaterialTheme.typography.bodyLarge, color = Field.muted)
         }
         LazyColumn(Modifier.fillMaxSize(), state = state) {
-            items(shots, key = { it.id }) { s -> ShotRow(s, wide, s.id in backsights, extends[s.id], { e -> onExtend(s, e) }) { onTap(s) } }
+            for (r in rows) when (r) {
+                is ShotRow.Single -> item(key = r.key) {
+                    ShotLine(r.shot, wide, r.shot.id in backsights, extend = extends[r.shot.id], onExtend = { e -> onExtend(r.shot, e) }) { onTap(r.shot) }
+                }
+                is ShotRow.Leg -> {
+                    val expanded = r.key in open
+                    item(key = r.key) {
+                        LegLine(r, wide, unit, expanded, r.shots.any { it.id in backsights },
+                            extends[r.shots.first().id], { e -> onExtend(r.shots.first(), e) }) { open = if (expanded) open - r.key else open + r.key }
+                    }
+                    if (expanded) items(r.shots, key = { -it.id }) { s -> ShotLine(s, wide, s.id in backsights, inLeg = true) { onTap(s) } }
+                }
+            }
+        }
+    }
+}
+
+/** A leg taken as several shots: their average, with how many shots and a marker to open them. */
+@Composable
+private fun LegLine(leg: ShotRow.Leg, wide: Boolean, unit: String, expanded: Boolean, backsight: Boolean,
+                    extend: ShotExtend?, onExtend: (Extend?) -> Unit, onTap: () -> Unit) {
+    val (dd, da, dc) = leg.spread
+    val note = buildList {
+        if (leg.unsaved) add("not saved yet")
+        // Upright the ×3 says enough; the spread shows when the leg is opened.
+        if (wide || expanded) add("${leg.shots.size} shots, within ${fmt(dd, 2)} ${Lengths.short(unit)}, ${fmt(da, 1)}°, ${fmt(dc, 1)}°")
+        if (ShotFlag.DUPLICATE in leg.shots[0].flags) add("duplicate")
+        if (ShotFlag.SURFACE in leg.shots[0].flags) add("surface")
+        leg.shots.mapNotNull { it.comment }.distinct().forEach { add(it) }
+    }.joinToString(" · ")
+    val noteColor = if (leg.unsaved) Field.accent else if (backsight) Field.backsightNote else Field.muted
+    val rowBg = if (backsight) Modifier.background(Field.backsight) else Modifier
+    Column(Modifier.fillMaxWidth().then(rowBg).clickable(onClick = onTap)) {
+        HorizontalDivider(color = Field.line)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = Field.row).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val values = listOf(leg.from, leg.to, fmt(leg.distance, 2), fmt(leg.azimuth, 1), fmt(leg.clino, 1))
+            values.forEachIndexed { i, v ->
+                Row(Modifier.weight(columns[i]), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = if (i >= 2) Arrangement.End else Arrangement.Start) {
+                    Text(v, color = Field.text,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = if (i < 2) FontWeight.SemiBold else FontWeight.Normal))
+                    if (i == 1) {
+                        Spacer(Modifier.size(6.dp))
+                        // "×3", and an arrow showing whether the shots are open.
+                        Text("×${leg.shots.size} ${if (expanded) "▾" else "▸"}",
+                            Modifier.background(Field.surface, RoundedCornerShape(6.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
+                            style = MaterialTheme.typography.labelMedium, color = Field.accent, maxLines = 1)
+                    }
+                }
+            }
+            ExtendCell(leg.shots.first(), extend, onExtend)
+            if (wide) Text(note, Modifier.weight(NOTE_WEIGHT).padding(start = 20.dp), color = noteColor,
+                style = MaterialTheme.typography.bodySmall, maxLines = 2)
+        }
+        if (!wide && note.isNotEmpty()) {
+            Text(note, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+                style = MaterialTheme.typography.bodySmall, color = noteColor)
         }
     }
 }
 
 @Composable
-private fun ShotRow(s: Shot, wide: Boolean, backsight: Boolean, extend: ShotExtend?, onExtend: (Extend?) -> Unit, onTap: () -> Unit) {
+private fun ShotLine(s: Shot, wide: Boolean, backsight: Boolean, inLeg: Boolean = false,
+                     extend: ShotExtend? = null, onExtend: (Extend?) -> Unit = {}, onTap: () -> Unit) {
     val dim = s.deleted || ShotFlag.EXCLUDED in s.flags
     // On the red row splays keep full brightness, since the grey would be hard to read there.
-    val color = if (dim || (s.isSplay && !backsight)) Field.muted else Field.text
+    val color = if (dim || ((s.isSplay || inLeg) && !backsight)) Field.muted else Field.text
     val deco = if (s.deleted) TextDecoration.LineThrough else TextDecoration.None
     val note = buildList {
         if (s.unsaved) add("not saved yet")
@@ -248,7 +312,9 @@ private fun ShotRow(s: Shot, wide: Boolean, backsight: Boolean, extend: ShotExte
     Column(Modifier.fillMaxWidth().then(rowBg).clickable(onClick = onTap)) {
         HorizontalDivider(color = Field.line)
         Row(
-            Modifier.fillMaxWidth().heightIn(min = if (s.isSplay) Field.splayRow else Field.row).padding(horizontal = 16.dp),
+            Modifier.fillMaxWidth().heightIn(min = if (s.isSplay || inLeg) Field.splayRow else Field.row)
+                .background(if (inLeg) Field.panel else androidx.compose.ui.graphics.Color.Transparent)
+                .padding(start = if (inLeg) 28.dp else 16.dp, end = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val values = listOf(s.from ?: "?", if (s.isSplay) "–" else s.to ?: "?",
@@ -256,11 +322,12 @@ private fun ShotRow(s: Shot, wide: Boolean, backsight: Boolean, extend: ShotExte
             values.forEachIndexed { i, v ->
                 Text(v, Modifier.weight(columns[i]), color = color,
                     style = MaterialTheme.typography.bodyLarge.copy(
-                        fontWeight = if (i < 2 && !s.isSplay) FontWeight.SemiBold else FontWeight.Normal,
+                        fontWeight = if (i < 2 && !s.isSplay && !inLeg) FontWeight.SemiBold else FontWeight.Normal,
                         textDecoration = deco),
                     textAlign = if (i >= 2) TextAlign.End else TextAlign.Start)
             }
-            ExtendCell(s, extend, onExtend)
+            // The shots under an opened leg share its arrow, so they show none.
+            ExtendCell(s, if (inLeg) null else extend, onExtend)
             if (wide) Text(note, Modifier.weight(NOTE_WEIGHT).padding(start = 20.dp), color = noteColor,
                 style = MaterialTheme.typography.bodySmall, maxLines = 2)
         }
