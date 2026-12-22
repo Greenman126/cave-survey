@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -45,6 +46,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -203,6 +205,8 @@ private fun PlotCanvas(
     var scale by remember { mutableFloatStateOf(1f) } // screen pixels per metre
     var fitScale by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) } // where the world's 0,0 sits on screen
+    var infoHeight by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current.density
     val measurer = rememberTextMeasurer()
     val labelStyle = TextStyle(color = Field.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     val smallStyle = TextStyle(color = Field.muted, fontSize = 14.sp)
@@ -210,15 +214,21 @@ private fun PlotCanvas(
     val current by rememberUpdatedState(drawing)
     val select by rememberUpdatedState(onSelect)
 
+    /** Shows the whole survey in the part of the screen the buttons and notes leave clear. */
     fun fit() {
         val b = drawing.bounds ?: return
         if (canvasSize.width == 0 || canvasSize.height == 0) return
+        val left = 24f * density
+        val top = 64f * density
+        val right = canvasSize.width - 104f * density
+        val bottom = max(canvasSize.height - infoHeight - 24f * density, top + canvasSize.height * 0.4f)
+        val area = Rect(left, top, max(right, left + canvasSize.width * 0.5f), min(bottom, canvasSize.height.toFloat()))
         val w = max(b.width, 2f)
         val h = max(b.height, 2f)
-        val s = min(canvasSize.width * 0.8f / w, canvasSize.height * 0.75f / h).coerceIn(0.05f, 2000f)
+        val s = min(area.width * 0.92f / w, area.height * 0.92f / h).coerceIn(0.05f, 2000f)
         scale = s
         fitScale = s
-        pan = Offset(canvasSize.width / 2f - b.center.x * s, canvasSize.height / 2f + b.center.y * s)
+        pan = Offset(area.center.x - b.center.x * s, area.center.y + b.center.y * s)
     }
 
     fun zoomBy(factor: Float, around: Offset) {
@@ -228,7 +238,7 @@ private fun PlotCanvas(
         scale = next
     }
 
-    LaunchedEffect(drawing, canvasSize) { fit() }
+    LaunchedEffect(drawing, canvasSize, infoHeight > 0) { fit() }
 
     Box(Modifier.fillMaxSize()) {
         Canvas(
@@ -291,24 +301,23 @@ private fun PlotCanvas(
             }
 
             if (showLabels) {
-                // One label per patch of screen, so a crowded plot stays readable.
-                val cellW = 56f * px
-                val cellH = 30f * px
-                val taken = HashSet<Long>()
+                // Labels that would overlap one already drawn are skipped, so a crowded plot
+                // stays readable; zoom in to see them. The chosen station's label goes first.
+                val placed = LabelSpace(64f * px)
                 var drawn = 0
-                val order = drawing.names.indices.let { idx ->
-                    val s = selected?.let { drawing.names.indexOf(it) } ?: -1
-                    if (s >= 0) listOf(s) + idx.filter { it != s } else idx.toList()
-                }
+                val chosen = selected?.let { drawing.names.indexOf(it) } ?: -1
+                val order = if (chosen >= 0) sequenceOf(chosen) + drawing.names.indices.asSequence().filter { it != chosen }
+                    else drawing.names.indices.asSequence()
                 for (i in order) {
                     if (drawn >= 400) break
                     val at = toScreen(drawing.stations[i])
                     if (at.x < -40 || at.y < -40 || at.x > canvasSize.width + 40 || at.y > canvasSize.height + 40) continue
-                    val key = (floor(at.x / cellW).toLong() shl 32) xor floor(at.y / cellH).toLong()
-                    if (!taken.add(key)) continue
                     val name = drawing.names[i]
                     val text = labels.getOrPut(name) { measurer.measure(name, labelStyle) }
-                    drawText(text, topLeft = Offset(at.x + 8f * px, at.y - text.size.height - 4f * px))
+                    val topLeft = Offset(at.x + 7f * px, at.y - text.size.height - 3f * px)
+                    val box = Rect(topLeft, androidx.compose.ui.geometry.Size(text.size.width.toFloat(), text.size.height.toFloat()))
+                    if (!placed.tryPlace(box)) continue
+                    drawText(text, topLeft = topLeft)
                     drawn++
                 }
             }
@@ -317,7 +326,7 @@ private fun PlotCanvas(
             if (view == PlotView.PLAN) northArrow(px, measurer.measure("N", labelStyle))
         }
 
-        Box(Modifier.align(Alignment.BottomStart).padding(12.dp).padding(end = 96.dp)) { info() }
+        Box(Modifier.align(Alignment.BottomStart).padding(12.dp).padding(end = 96.dp).onSizeChanged { infoHeight = it.height }) { info() }
 
         Column(
             Modifier.align(Alignment.BottomEnd).padding(12.dp),
@@ -349,9 +358,9 @@ private fun InfoPanel(plot: PlotData, view: PlotView, selected: String?) {
                 "(${fmt(worst.relative * 100, 1)}%)" + if (others > 0) ", and ${plural(others, "other loop")}" else "")
         }
         addAll(layout.notes)
-        if (s == null) add(if (view == PlotView.PLAN) "Tap a station for its position. Pinch or use + and − to zoom."
-            else "Extended profile: legs laid out left to right.")
-        add("Positions: ${layout.method}. Survex will replace this.")
+        if (s == null) add(if (view == PlotView.PLAN) "Tap a station to see where it is." else "Extended profile, unrolled left to right.")
+        add(if (layout.method == SimpleTraverse.METHOD) "Simple traverse for now, loops not adjusted. Survex comes later."
+            else "Positions: ${layout.method}.")
     }
     Column(
         Modifier.background(Field.panel.copy(alpha = 0.92f), RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
@@ -361,6 +370,23 @@ private fun InfoPanel(plot: PlotData, view: PlotView, selected: String?) {
             Text(line, style = MaterialTheme.typography.bodySmall,
                 color = if (i == 0 && selected != null) Field.text else Field.muted)
         }
+    }
+}
+
+/** Remembers where labels went, in buckets of screen, to find overlaps quickly. */
+private class LabelSpace(private val cell: Float) {
+    private val buckets = HashMap<Long, MutableList<Rect>>()
+    private fun keys(r: Rect) = sequence {
+        for (cx in floor(r.left / cell).toInt()..floor(r.right / cell).toInt())
+            for (cy in floor(r.top / cell).toInt()..floor(r.bottom / cell).toInt())
+                yield((cx.toLong() shl 32) xor (cy.toLong() and 0xffffffffL))
+    }
+
+    fun tryPlace(r: Rect): Boolean {
+        val padded = r.inflate(2f)
+        if (keys(padded).any { k -> buckets[k]?.any { it.overlaps(padded) } == true }) return false
+        for (k in keys(r)) buckets.getOrPut(k) { ArrayList() } += r
+        return true
     }
 }
 
