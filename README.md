@@ -5,7 +5,7 @@ gloved hands underground. It follows the TopoDroid workflow, saves everything as
 files, runs survey data through Survex, and is built so that no crash can lose a reading.
 
 Status: **early.** Surveys can be made, shots typed in or taken with a BRIC4 over Bluetooth,
-and Survex runs on the device. The BRIC4 link has not been tried with a real instrument yet
+Survex runs on the device, and sketches can be drawn. The BRIC4 link has not been tried with a real instrument yet
 (see `docs/INSTRUMENTS.md`).
 
 ## What is here
