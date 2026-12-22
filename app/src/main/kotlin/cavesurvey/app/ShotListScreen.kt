@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import cavesurvey.core.Backsights
 import cavesurvey.core.Lengths
 import cavesurvey.app.instrument.InstrumentButton
 import cavesurvey.core.Shot
@@ -54,6 +55,8 @@ fun ShotListScreen(model: AppModel) {
     val shots = remember(model.revision) { survey.shots }
     val pending = remember(model.revision) { survey.pendingCount }
     val next = remember(model.revision) { nextStations(shots) }
+    // Shots that point back along an earlier leg get a red row, so a backsight shows at once.
+    val backsights = remember(model.revision) { Backsights.find(shots, survey.info) }
     var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Shot?>(null) }
     var exporting by remember { mutableStateOf(false) }
@@ -99,7 +102,7 @@ fun ShotListScreen(model: AppModel) {
             }
             if (wide) {
                 Row(Modifier.fillMaxSize()) {
-                    ShotTable(shots, Modifier.weight(1f).fillMaxHeight(), wide = true, unit = unit) { editing = it }
+                    ShotTable(shots, backsights, Modifier.weight(1f).fillMaxHeight(), wide = true, unit = unit) { editing = it }
                     Column(
                         Modifier.width(280.dp).fillMaxHeight().background(Field.panel)
                             .verticalScroll(rememberScrollState()).padding(12.dp),
@@ -110,7 +113,7 @@ fun ShotListScreen(model: AppModel) {
                     }
                 }
             } else {
-                ShotTable(shots, Modifier.weight(1f).fillMaxWidth(), wide = false, unit = unit) { editing = it }
+                ShotTable(shots, backsights, Modifier.weight(1f).fillMaxWidth(), wide = false, unit = unit) { editing = it }
                 Column(Modifier.fillMaxWidth().background(Field.panel).padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     SurvexStrip(model)
@@ -183,7 +186,7 @@ private val columns = listOf(0.9f, 0.9f, 1.1f, 1.1f, 1.0f)
 private const val NOTE_WEIGHT = 2.6f
 
 @Composable
-private fun ShotTable(shots: List<Shot>, modifier: Modifier, wide: Boolean, unit: String, onTap: (Shot) -> Unit) {
+private fun ShotTable(shots: List<Shot>, backsights: Set<Long>, modifier: Modifier, wide: Boolean, unit: String, onTap: (Shot) -> Unit) {
     val state = rememberLazyListState()
     LaunchedEffect(shots.size) { if (shots.isNotEmpty()) state.scrollToItem(shots.size - 1) }
     Column(modifier) {
@@ -200,15 +203,16 @@ private fun ShotTable(shots: List<Shot>, modifier: Modifier, wide: Boolean, unit
                 style = MaterialTheme.typography.bodyLarge, color = Field.muted)
         }
         LazyColumn(Modifier.fillMaxSize(), state = state) {
-            items(shots, key = { it.id }) { s -> ShotRow(s, wide) { onTap(s) } }
+            items(shots, key = { it.id }) { s -> ShotRow(s, wide, s.id in backsights) { onTap(s) } }
         }
     }
 }
 
 @Composable
-private fun ShotRow(s: Shot, wide: Boolean, onTap: () -> Unit) {
+private fun ShotRow(s: Shot, wide: Boolean, backsight: Boolean, onTap: () -> Unit) {
     val dim = s.deleted || ShotFlag.EXCLUDED in s.flags
-    val color = if (dim || s.isSplay) Field.muted else Field.text
+    // On the red row splays keep full brightness, since the grey would be hard to read there.
+    val color = if (dim || (s.isSplay && !backsight)) Field.muted else Field.text
     val deco = if (s.deleted) TextDecoration.LineThrough else TextDecoration.None
     val note = buildList {
         if (s.unsaved) add("not saved yet")
@@ -218,8 +222,9 @@ private fun ShotRow(s: Shot, wide: Boolean, onTap: () -> Unit) {
         if (ShotFlag.EXCLUDED in s.flags) add("excluded")
         s.comment?.let { add(it) }
     }.joinToString(" · ")
-    val noteColor = if (s.unsaved) Field.accent else Field.muted
-    Column(Modifier.fillMaxWidth().clickable(onClick = onTap)) {
+    val noteColor = if (s.unsaved) Field.accent else if (backsight) Field.backsightNote else Field.muted
+    val rowBg = if (backsight) Modifier.background(Field.backsight) else Modifier
+    Column(Modifier.fillMaxWidth().then(rowBg).clickable(onClick = onTap)) {
         HorizontalDivider(color = Field.line)
         Row(
             Modifier.fillMaxWidth().heightIn(min = if (s.isSplay) Field.splayRow else Field.row).padding(horizontal = 16.dp),

@@ -6,12 +6,16 @@ import kotlin.math.abs
 import kotlin.math.round
 
 /**
- * Plan or extended profile. Each view of a survey is drawn in one or more scraps, kept in
- * sketches/plan-1, plan-2 and so on (profile-1, profile-2 for the profile). Scrap 1 is the
- * sketch a survey had before scraps came.
+ * Plan, extended profile or projected profile. Each view of a survey is drawn in one or more
+ * scraps, kept in sketches/plan-1, plan-2 and so on (profile-1 for the extended profile,
+ * projected-1 for the projected profile). Scrap 1 is the sketch a survey had before scraps came.
+ * The projected profile faces the bearing in sketches/projected-facing.txt ([ProjectedFacing]).
  */
 enum class SketchView(val word: String, val label: String) {
-    PLAN("plan", "Plan"), PROFILE("profile", "Profile");
+    PLAN("plan", "Plan"), PROFILE("profile", "Profile"), PROJECTED("projected", "Projected");
+
+    /** A side view (either profile), where height runs up the page. */
+    val isProfile: Boolean get() = this != PLAN
 
     val fileBase: String get() = fileBase(1)
 
