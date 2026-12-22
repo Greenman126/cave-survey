@@ -490,9 +490,13 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
                         val stylus = down.type == PointerType.Stylus || down.type == PointerType.Eraser
                         var mode = when {
                             down.type == PointerType.Eraser -> SketchMode.ERASE
-                            penOnly && !stylus -> SketchMode.PAN
+                            // Pen only keeps a finger from drawing or erasing; it still picks in Select and Edit.
+                            penOnly && !stylus && (mode0 == SketchMode.DRAW || mode0 == SketchMode.ERASE) -> SketchMode.PAN
                             else -> mode0
                         }
+                        // A finger always shakes a little: in Select and Edit a press counts as a
+                        // tap until it has gone further than the system's touch slop.
+                        val slop = viewConfiguration.touchSlop
                         val tol = (24.dp.toPx() / scale).toDouble()
                         val snapTol = (LineJoin.SNAP_DP.dp.toPx() / scale).toDouble()
                         // A new stroke, erase or pick: the Unjoin button for the last join goes.
@@ -536,6 +540,8 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
                                 mode = SketchMode.ERASE; pts.clear(); stroke = emptyList(); session.penDown = false
                                 pts += toPage(ch.position)
                             }
+                            if (!moved && (mode == SketchMode.SELECT || mode == SketchMode.EDIT) &&
+                                (ch.position - down.position).getDistance() <= slop) { ch.consume(); continue }
                             moved = true
                             when (mode) {
                                 SketchMode.PAN -> pan += ch.position - ch.previousPosition

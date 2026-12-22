@@ -54,9 +54,11 @@ needs a long press with gloves.
 - **Erase**: drag over a line to take out the points under the eraser; the line is
   shortened or split. Symbols under it are removed. Undo puts everything back.
 - **Select**: tap an item to open its panel. Drag one of its blue points to move that point,
-  or drag the item to move it all.
+  or drag the item to move it all. In Select and Edit a press that shakes by less than the
+  phone's touch slop (about 8 dp) is still a tap, so a finger picks items as reliably as a pen.
 - **Move**: one finger moves the view, for gloves.
-- **Pen only**: only the pen draws; a finger moves the view.
+- **Pen only**: only the pen draws and erases; a finger moves the view. A finger still picks
+  and moves items in Select and Edit.
 - **Drawing scale**: each survey's sketches are drawn for a paper scale, chosen under
   **Drawing scale**: 20 or 40 ft to the inch for feet surveys (20 is the default), 1:200 or
   1:500 for metres surveys. Line weights, symbols and lettering are sized on that paper like
