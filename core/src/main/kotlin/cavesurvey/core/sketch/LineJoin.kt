@@ -1,7 +1,7 @@
 package cavesurvey.core.sketch
 
 /**
- * Line continuation, as TopoDroid's "line continue/join": a new line started near the end of
+ * Line continuation: a new line started near the end of
  * another line of the same symbol becomes part of that line, and a new line ending near the
  * end of another one takes that one in too, so the two (or three) are one line.
  *

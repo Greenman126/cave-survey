@@ -58,7 +58,7 @@ object Stations {
 }
 
 /**
- * Turns instrument readings into shots, as TopoDroid does: every reading is saved first as a
+ * Turns instrument readings into shots: every reading is saved first as a
  * splay from the current station; when [LEG_SHOTS] normal shots in a row agree, they become
  * the next leg. Scan shots are always splays.
  *
@@ -128,9 +128,9 @@ class LiveShots(private val survey: SurveyFolder) {
             return r.copy(distance = d, azimuth = r.azimuth * k, clino = r.clino * k)
         }
 
-        /** TopoDroid's default: three agreeing shots make a leg. */
+        /** Three agreeing shots make a leg, the usual practice with a BRIC4 or DistoX. */
         const val LEG_SHOTS = 3
-        /** TopoDroid's default closeness: the shots' vectors differ by under 5% of their length. */
+        /** How close they must be: the shots' vectors differ by under 5% of their length. */
         const val CLOSENESS = 0.05
 
         fun agree(d1: Double, a1: Double, c1: Double, d2: Double, a2: Double, c2: Double): Boolean {

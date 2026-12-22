@@ -47,8 +47,7 @@ import cavesurvey.core.sketch.Toolbar
 import java.io.File
 
 /**
- * One panel for whatever item is chosen, in place of topodroid-sketch's twenty or so item
- * dialogs: its symbol, weight, direction, size, turn and text, and Delete.
+ * One panel for whatever item is chosen, so nothing hides behind a dialog: its symbol, weight, direction, size, turn and text, and Delete.
  */
 @Composable
 fun PropertiesPanel(session: SketchSession, ui: SketchUi, item: SketchItem) {
@@ -83,7 +82,7 @@ fun PropertiesPanel(session: SketchSession, ui: SketchUi, item: SketchItem) {
                     session.replace(item.copy(closed = !item.closed))
                 }, Modifier.weight(1f), enabled = item.nodes.size >= 3)
             }
-            val env = session.library.line(item.symbol)?.sketchEffect?.envelope
+            val env = session.library.line(item.symbol)?.fan
             if (env != null) {
                 val peak = env.clamp(item.peak)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -135,7 +134,7 @@ private fun PanelChip(label: String, on: Boolean, modifier: Modifier = Modifier,
     }
 }
 
-/** Every symbol, by topodroid-sketch's picker categories, with a search box. */
+/** Every symbol, by picker category, with a search box. */
 @Composable
 fun SymbolPicker(session: SketchSession, ui: SketchUi, why: PickerFor) {
     val lib = session.library

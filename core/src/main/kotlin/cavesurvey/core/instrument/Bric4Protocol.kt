@@ -3,20 +3,16 @@ package cavesurvey.core.instrument
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.time.LocalDateTime
+import java.util.Locale
 
 /**
- * The BRIC4's Bluetooth protocol. Taken from TopoDroid's dev/bric code (BricConst, BricProto,
- * BricComm; GPL-3.0-or-later, Marco Corvi) and checked against SexyTopo's Bric4Manager
- * (GPL-3.0). All numbers are little-endian.
+ * The BRIC4's Bluetooth Low Energy interface, written from the wire format in
+ * docs/INSTRUMENTS.md ("The BRIC4 protocol"). Every number on the wire is little-endian.
  *
- * A measurement arrives as three notifications, in this order:
- *  - primary (58d1, 20 bytes): time (8 bytes), distance, azimuth, clino (floats at 8, 12, 16)
- *  - metadata (58d2): shot number (int at 0), dip (4), roll (8), temperature (12),
- *    samples (short at 16), type (byte at 18: 0 normal shot, 1 scan shot)
- *  - errors (58d3): two error slots of 9 bytes: code (byte), two float values
- *
- * Commands are plain text written to 58e1. Writing a time to 58d4 makes the BRIC4 send again
- * every measurement in its memory taken after that time.
+ * A measurement comes as three notifications from the measurement service (58d0):
+ * the primary packet (58d1), the metadata packet (58d2) and the error packet (58d3).
+ * Commands are ASCII words written to 58e1. Writing a clock time to 58d4 asks the BRIC4 to
+ * send again every measurement in its memory taken after that time.
  */
 object Bric4 {
     val MEAS_SERVICE = bleUuid(0x58d0)
@@ -27,188 +23,277 @@ object Bric4 {
     val CTRL_SERVICE = bleUuid(0x58e0)
     val CTRL = bleUuid(0x58e1)
 
+    /** BRIC4s advertise names like "BRIC4_0123". */
     const val NAME_PREFIX = "BRIC4_"
 
-    fun commandBytes(c: Command): ByteArray = when (c) {
-        Command.SHOT -> "shot"
-        Command.SCAN -> "scan"
-        Command.LASER -> "laser"
-        Command.POWER_OFF -> "power off"
-    }.toByteArray(Charsets.US_ASCII)
+    /** Length of the clock stamp that opens every primary packet. */
+    const val CLOCK_BYTES = 8
 
-    /** "clear memory" exists too. The app never sends it: the memory is the backup of missed shots. */
-    val CLEAR_MEMORY_FOR_TESTS: ByteArray = "clear memory".toByteArray(Charsets.US_ASCII)
+    private val COMMAND_WORDS = mapOf(
+        Command.SHOT to "shot",
+        Command.SCAN to "scan",
+        Command.LASER to "laser",
+        Command.POWER_OFF to "power off",
+    )
+
+    fun commandBytes(c: Command): ByteArray = ascii(COMMAND_WORDS.getValue(c))
+
+    /** The BRIC4 also takes "clear memory". The app never sends it: the memory is the backup of missed shots. */
+    val CLEAR_MEMORY_FOR_TESTS: ByteArray = ascii("clear memory")
 
     /**
-     * What goes to 58d4 to ask for memory after a time: the 8 time bytes and four ASCII '0'
-     * bytes, as TopoDroid's MemoryBricTask writes it.
+     * The memory request written to 58d4: a 12-byte value, the 8-byte clock stamp of the
+     * newest shot already held, padded with ASCII '0'.
      */
     fun lastTimeRequest(time: ByteArray): ByteArray {
-        val out = ByteArray(12) { 0x30 }
-        time.copyInto(out, 0, 0, minOf(8, time.size))
+        val request = ascii("0".repeat(12))
+        System.arraycopy(time, 0, request, 0, minOf(CLOCK_BYTES, time.size))
+        return request
+    }
+
+    private fun ascii(s: String) = s.toByteArray(Charsets.US_ASCII)
+
+    // ------------------------------------------------------------------ the clock stamp
+
+    /**
+     * Reads the 8-byte clock stamp: year (2 bytes), month (1 to 12), day, hour, minute,
+     * second, hundredths. Null when the bytes are not a real date and time.
+     */
+    fun time(bytes: ByteArray): LocalDateTime? {
+        if (bytes.size < CLOCK_BYTES) return null
+        val r = Fields(bytes)
+        return runCatching {
+            LocalDateTime.of(r.u16(0), r.u8(2), r.u8(3), r.u8(4), r.u8(5), r.u8(6), r.u8(7) * 10_000_000)
+        }.getOrNull()
+    }
+
+    fun timeBytes(prim: ByteArray): ByteArray = prim.copyOf(minOf(CLOCK_BYTES, prim.size))
+
+    private fun writeClock(out: ByteBuffer, t: LocalDateTime) {
+        out.putShort(0, t.year.toShort())
+        val parts = intArrayOf(t.monthValue, t.dayOfMonth, t.hour, t.minute, t.second, t.nano / 10_000_000)
+        parts.forEachIndexed { i, v -> out.put(2 + i, v.toByte()) }
+    }
+
+    /** Orders two clock stamps by the time they hold; a stamp that can't be read comes first. */
+    fun compareTimes(a: ByteArray, b: ByteArray): Int =
+        compareValues(time(a), time(b))
+
+    // ------------------------------------------------------------------ packets
+
+    /** Primary packet: clock stamp, then distance (m), azimuth and inclination (degrees) as floats at 8, 12, 16. */
+    data class Primary(val time: LocalDateTime?, val distance: Double, val azimuth: Double, val clino: Double)
+
+    /** Metadata packet: shot number (int at 0), dip (4), roll (8), temperature (12), samples (short at 16), type (byte at 18). */
+    data class Meta(val index: Long, val dip: Double, val roll: Double, val samples: Int, val scan: Boolean)
+
+    /** One filled error slot. */
+    data class Problem(val code: Int, val text: String) {
+        /** The laser could not measure: the distance is not a real measurement. */
+        val laserFailed: Boolean get() = faultOf(code)?.laser == true
+    }
+
+    fun primary(b: ByteArray): Primary {
+        val r = Fields(b)
+        return Primary(time(b), r.f32(8), r.f32(12), r.f32(16))
+    }
+
+    fun meta(b: ByteArray): Meta {
+        val r = Fields(b)
+        return Meta(r.u32(0), r.f32(4), r.f32(8), r.u16(16), r.u8(18) == TYPE_SCAN)
+    }
+
+    /** The error packet holds two 9-byte slots: a code byte (0 for none) and two floats. */
+    fun problems(b: ByteArray): List<Problem> {
+        val r = Fields(b)
+        val out = ArrayList<Problem>(2)
+        for (slot in 0 until ERROR_SLOTS) {
+            val at = slot * ERROR_SLOT_BYTES
+            if (at >= b.size) break
+            val code = r.u8(at)
+            if (code != 0) out += Problem(code, errorText(code, r.f32(at + 1)))
+        }
         return out
     }
 
-    private fun le(b: ByteArray) = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN)
-    private fun f32(b: ByteArray, at: Int) = if (at + 4 <= b.size) le(b).getFloat(at).toDouble() else Double.NaN
-    private fun i32(b: ByteArray, at: Int) = if (at + 4 <= b.size) le(b).getInt(at).toLong() and 0xffffffffL else -1L
-    private fun u16(b: ByteArray, at: Int) = if (at + 2 <= b.size) le(b).getShort(at).toInt() and 0xffff else 0
-    private fun u8(b: ByteArray, at: Int) = if (at < b.size) b[at].toInt() and 0xff else 0
+    private const val TYPE_SCAN = 1
+    private const val ERROR_SLOTS = 2
+    private const val ERROR_SLOT_BYTES = 9
 
-    /** The packet's clock time. Months count from 1 (SexyTopo reads them so). Null if invalid. */
-    fun time(prim: ByteArray): LocalDateTime? = try {
-        LocalDateTime.of(u16(prim, 0), u8(prim, 2), u8(prim, 3), u8(prim, 4), u8(prim, 5), u8(prim, 6),
-            u8(prim, 7) * 10_000_000)
-    } catch (_: Exception) { null }
+    // ------------------------------------------------------------------ error codes
 
-    fun timeBytes(prim: ByteArray): ByteArray = prim.copyOfRange(0, minOf(8, prim.size))
+    /** What an error code means; [laser] codes mean the shot has no distance. */
+    private class Fault(val words: String, val laser: Boolean = false, val showsValue: Boolean = false)
 
-    data class Primary(val time: LocalDateTime?, val distance: Double, val azimuth: Double, val clino: Double)
-    data class Meta(val index: Long, val dip: Double, val roll: Double, val samples: Int, val scan: Boolean)
-    data class Problem(val code: Int, val text: String) {
-        /** A laser failure: the distance is not a real measurement. */
-        val laserFailed: Boolean get() = code in 7..13
-    }
+    private val FAULTS: Map<Int, Fault> = mapOf(
+        1 to Fault("first accelerometer over its range", showsValue = true),
+        2 to Fault("second accelerometer over its range", showsValue = true),
+        3 to Fault("first magnetometer over its range", showsValue = true),
+        4 to Fault("second magnetometer over its range", showsValue = true),
+        5 to Fault("the two accelerometers disagree", showsValue = true),
+        6 to Fault("the two magnetometers disagree", showsValue = true),
+        7 to Fault("the target moved while measuring", laser = true),
+        8 to Fault("too little laser light came back", laser = true),
+        9 to Fault("too much laser light came back", laser = true),
+        10 to Fault("the laser reading made no sense", laser = true),
+        11 to Fault("the laser took too long", laser = true),
+        12 to Fault("the laser reported a fault", laser = true),
+        13 to Fault("the laser module did not answer properly", laser = true),
+        14 to Fault("inclination self-check failed", showsValue = true),
+        15 to Fault("azimuth self-check failed", showsValue = true),
+    )
 
-    fun primary(b: ByteArray) = Primary(time(b), f32(b, 8), f32(b, 12), f32(b, 16))
-    fun meta(b: ByteArray) = Meta(i32(b, 0), f32(b, 4), f32(b, 8), u16(b, 16), u8(b, 18) == 1)
+    private fun faultOf(code: Int) = FAULTS[code]
 
-    fun problems(b: ByteArray): List<Problem> = listOf(0, 9).mapNotNull { at ->
-        val code = u8(b, at)
-        if (code == 0 || at >= b.size) null else Problem(code, errorText(code, f32(b, at + 1)))
-    }
-
-    /** Words for the BRIC4's error codes (from TopoDroid's BricConst and SexyTopo's Bric4Error). */
+    /** Plain words for an error code, with its value when the BRIC4 sends one that means something. */
     fun errorText(code: Int, value: Double = Double.NaN): String {
-        fun v() = if (value.isFinite()) " (%.2f)".format(java.util.Locale.ROOT, value) else ""
-        return when (code) {
-            1 -> "accelerometer 1 reading too high${v()}"
-            2 -> "accelerometer 2 reading too high${v()}"
-            3 -> "magnetometer 1 reading too high${v()}"
-            4 -> "magnetometer 2 reading too high${v()}"
-            5 -> "accelerometers disagree${v()}"
-            6 -> "magnetometers disagree${v()}"
-            7 -> "target moved"
-            8 -> "laser signal too weak"
-            9 -> "laser signal too strong"
-            10 -> "laser pattern error"
-            11 -> "laser timed out"
-            12 -> "laser error"
-            13 -> "laser message error"
-            14 -> "clino check failed${v()}"
-            15 -> "azimuth check failed${v()}"
-            else -> "error code $code"
-        }
+        val f = faultOf(code) ?: return "error code $code"
+        return if (f.showsValue && value.isFinite()) f.words + " (%.2f)".format(Locale.ROOT, value) else f.words
     }
 
-    // Packet writers, used by the simulated BRIC4.
+    // ------------------------------------------------------------------ packet writers (the simulated BRIC4)
 
     fun encodePrimary(time: LocalDateTime, distance: Double, azimuth: Double, clino: Double): ByteArray {
-        val b = le(ByteArray(20))
-        b.putShort(0, time.year.toShort())
-        b.put(2, time.monthValue.toByte()); b.put(3, time.dayOfMonth.toByte())
-        b.put(4, time.hour.toByte()); b.put(5, time.minute.toByte()); b.put(6, time.second.toByte())
-        b.put(7, (time.nano / 10_000_000).toByte())
-        b.putFloat(8, distance.toFloat()); b.putFloat(12, azimuth.toFloat()); b.putFloat(16, clino.toFloat())
+        val b = buffer(20)
+        writeClock(b, time)
+        b.putFloat(8, distance.toFloat()).putFloat(12, azimuth.toFloat()).putFloat(16, clino.toFloat())
         return b.array()
     }
 
     fun encodeMeta(index: Long, dip: Double, roll: Double, scan: Boolean): ByteArray {
-        val b = le(ByteArray(20))
-        b.putInt(0, index.toInt()); b.putFloat(4, dip.toFloat()); b.putFloat(8, roll.toFloat())
-        b.putFloat(12, 12.5f); b.putShort(16, 8); b.put(18, if (scan) 1 else 0)
+        val b = buffer(20)
+        b.putInt(0, index.toInt()).putFloat(4, dip.toFloat()).putFloat(8, roll.toFloat())
+        b.putFloat(12, 12.5f).putShort(16, 8.toShort()).put(18, (if (scan) TYPE_SCAN else 0).toByte())
         return b.array()
     }
 
     fun encodeErrors(vararg codes: Int): ByteArray {
-        val b = le(ByteArray(18))
-        codes.take(2).forEachIndexed { i, c -> b.put(i * 9, c.toByte()); b.putFloat(i * 9 + 1, 1.5f) }
+        val b = buffer(ERROR_SLOTS * ERROR_SLOT_BYTES)
+        for ((slot, code) in codes.take(ERROR_SLOTS).withIndex()) {
+            val at = slot * ERROR_SLOT_BYTES
+            b.put(at, code.toByte()).putFloat(at + 1, 1.5f)
+        }
         return b.array()
     }
 
-    /** Compares two 8-byte packet times as the clock values they hold. */
-    fun compareTimes(a: ByteArray, b: ByteArray): Int {
-        val ta = time(a); val tb = time(b)
-        return when {
-            ta != null && tb != null -> ta.compareTo(tb)
-            ta == null && tb == null -> 0
-            ta == null -> -1
-            else -> 1
-        }
+    private fun buffer(size: Int) = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN)
+
+    /** Little-endian fields of a packet that may be shorter than expected: missing fields read as "nothing". */
+    private class Fields(private val b: ByteArray) {
+        private val buf = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN)
+        private fun has(at: Int, n: Int) = at >= 0 && at + n <= b.size
+        fun u8(at: Int) = if (has(at, 1)) b[at].toInt() and 0xff else 0
+        fun u16(at: Int) = if (has(at, 2)) buf.getShort(at).toInt() and 0xffff else 0
+        fun u32(at: Int) = if (has(at, 4)) buf.getInt(at).toLong() and 0xffffffffL else -1L
+        fun f32(at: Int) = if (has(at, 4)) buf.getFloat(at).toDouble() else Double.NaN
     }
 }
 
 /**
- * Puts the three packets of a BRIC4 measurement back together, as TopoDroid's BricProto does:
- * a primary packet starts a measurement (a repeat of the same bytes is ignored), the metadata
- * adds the shot number and type, and the error packet completes it. If a new primary packet
- * comes before the error packet, or the driver's timer runs out, the measurement is finished
- * with what arrived.
+ * Builds whole measurements out of the BRIC4's three packets.
+ *
+ * A primary packet opens a measurement; the BRIC4 sometimes sends the same primary bytes
+ * twice, and the repeat is dropped. Metadata belongs to the open measurement. The error packet
+ * closes it. When a new primary packet arrives while one is still open, or the driver's timer
+ * runs out ([flush]), the open one is closed with whatever arrived for it.
+ *
+ * A closed measurement becomes a reading, unless the laser could not measure or there is no
+ * usable distance, in which case the screen is told the shot failed and nothing is stored.
  */
 class Bric4Assembler(private val source: String) {
-    private var lastPrim: ByteArray? = null
-    private var prim: ByteArray? = null
-    private var meta: ByteArray? = null
 
     /** Results of feeding a packet: a finished measurement and/or a failed shot. */
     data class Out(val reading: InstrumentReading? = null, val failed: String? = null)
 
+    /** The measurement being put together. */
+    private class Open(val primary: ByteArray) { var meta: ByteArray? = null }
+
+    private var open: Open? = null
+    /** The primary packet seen most recently, to spot a repeat of it. */
+    private var previousPrimary: ByteArray? = null
+
+    val waiting: Boolean get() = open != null
+
     fun primary(bytes: ByteArray): Out {
-        if (lastPrim?.contentEquals(bytes) == true) return Out()
-        val before = if (prim != null) finish(emptyList()) else Out()
-        lastPrim = bytes.copyOf()
-        prim = bytes.copyOf()
-        meta = null
-        return before
+        if (previousPrimary?.contentEquals(bytes) == true) return Out()
+        val closed = close(problems = emptyList(), errorBytes = null)
+        previousPrimary = bytes.copyOf()
+        open = Open(bytes.copyOf())
+        return closed
     }
 
     fun metadata(bytes: ByteArray) {
-        if (prim != null) meta = bytes.copyOf()
+        open?.meta = bytes.copyOf()
     }
 
-    fun errors(bytes: ByteArray): Out =
-        if (prim == null) Out() else finish(Bric4.problems(bytes), bytes)
+    fun errors(bytes: ByteArray): Out = close(Bric4.problems(bytes), bytes)
 
-    /** Finishes a measurement still waiting for its other packets. */
-    fun flush(): Out = if (prim == null) Out() else finish(emptyList())
+    /** Closes a measurement still waiting for its other packets. */
+    fun flush(): Out = close(problems = emptyList(), errorBytes = null)
 
-    val waiting: Boolean get() = prim != null
+    private fun close(problems: List<Bric4.Problem>, errorBytes: ByteArray?): Out {
+        val m = open ?: return Out()
+        open = null
+        val prim = Bric4.primary(m.primary)
+        val meta = m.meta?.let(Bric4::meta)
+        val who = if (meta != null) "BRIC4 shot ${meta.index}" else "A BRIC4 shot"
 
-    private fun finish(problems: List<Bric4.Problem>, errBytes: ByteArray? = null): Out {
-        val p = prim!!
-        val m = meta
-        prim = null; meta = null
-        val pr = Bric4.primary(p)
-        val md = m?.let { Bric4.meta(it) }
-        val raw = listOfNotNull(p, m, errBytes).joinToString(".") { hex(it) }
-        val label = md?.let { "BRIC4 shot ${it.index}" } ?: "A BRIC4 shot"
-        val laser = problems.firstOrNull { it.laserFailed }
-        if (laser != null) return Out(failed = "$label failed: ${laser.text}. Take it again.")
-        val values = listOf(pr.distance, pr.azimuth, pr.clino)
-        // TopoDroid skips zero-length readings too (unless set otherwise).
-        if (values.any { !it.isFinite() } || pr.distance <= 0.01) {
-            return Out(failed = "$label gave no distance. Take it again.")
+        problems.firstOrNull { it.laserFailed }?.let { return Out(failed = "$who failed: ${it.text}. Take it again.") }
+        val numbers = doubleArrayOf(prim.distance, prim.azimuth, prim.clino)
+        if (numbers.any { !it.isFinite() } || prim.distance <= MIN_DISTANCE_M) {
+            return Out(failed = "$who gave no distance. Take it again.")
         }
         return Out(reading = InstrumentReading(
-            source = source, index = md?.index, deviceTime = pr.time,
-            distance = pr.distance, azimuth = pr.azimuth, clino = pr.clino,
-            roll = md?.roll?.takeIf { it.isFinite() }, dip = md?.dip?.takeIf { it.isFinite() },
-            scan = md?.scan ?: false, problems = problems.map { it.text }, raw = raw,
+            source = source,
+            index = meta?.index,
+            deviceTime = prim.time,
+            distance = prim.distance,
+            azimuth = prim.azimuth,
+            clino = prim.clino,
+            roll = meta?.roll?.takeIf { it.isFinite() },
+            dip = meta?.dip?.takeIf { it.isFinite() },
+            scan = meta?.scan ?: false,
+            problems = problems.map { it.text },
+            raw = listOfNotNull(m.primary, m.meta, errorBytes).joinToString(RAW_SEPARATOR) { hex(it) },
         ))
     }
 
     companion object {
-        fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it.toInt() and 0xff) }
-        fun unhex(s: String): ByteArray? = try {
-            ByteArray(s.length / 2) { s.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
-        } catch (_: Exception) { null }
+        /** A reading this short (a centimetre) is the laser not finding anything, not a shot. */
+        const val MIN_DISTANCE_M = 0.01
 
-        /** The 8 time bytes of a stored reading, read back from its `raw` field. */
+        /** Stored readings keep their packets as hex, joined with dots: primary, metadata, errors. */
+        const val RAW_SEPARATOR = "."
+
+        private val HEX = "0123456789abcdef".toCharArray()
+
+        fun hex(b: ByteArray): String {
+            val out = CharArray(b.size * 2)
+            for ((i, v) in b.withIndex()) {
+                out[2 * i] = HEX[(v.toInt() shr 4) and 0xf]
+                out[2 * i + 1] = HEX[v.toInt() and 0xf]
+            }
+            return String(out)
+        }
+
+        fun unhex(s: String): ByteArray? {
+            if (s.length % 2 != 0) return null
+            val out = ByteArray(s.length / 2)
+            for (i in out.indices) {
+                val hi = Character.digit(s[2 * i], 16)
+                val lo = Character.digit(s[2 * i + 1], 16)
+                if (hi < 0 || lo < 0) return null
+                out[i] = ((hi shl 4) or lo).toByte()
+            }
+            return out
+        }
+
+        /** The clock stamp of a stored reading, read back from its `raw` field. */
         fun timeFromRaw(raw: String?): ByteArray? {
-            val first = raw?.substringBefore('.') ?: return null
-            if (first.length < 16) return null
-            val b = unhex(first) ?: return null
-            return if (Bric4.time(b) != null) b.copyOfRange(0, 8) else null
+            val primaryHex = raw?.substringBefore(RAW_SEPARATOR) ?: return null
+            if (primaryHex.length < Bric4.CLOCK_BYTES * 2) return null
+            val bytes = unhex(primaryHex.substring(0, Bric4.CLOCK_BYTES * 2)) ?: return null
+            return bytes.takeIf { Bric4.time(it) != null }
         }
     }
 }

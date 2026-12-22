@@ -19,8 +19,7 @@ data class Slot(val kind: SymbolKind, val thName: String) {
 }
 
 /**
- * The sketch toolbar: rows of symbol slots, the quick row, the presets and the weights, as in
- * topodroid-sketch's toolset profile and sketch preset/style settings. Kept as a small text
+ * The sketch toolbar: rows of symbol slots, the quick row, the presets and the weights. Kept as a small text
  * file in Documents/CaveSurvey so it survives the app being removed.
  */
 data class Toolbar(
@@ -37,7 +36,7 @@ data class Toolbar(
         private fun p(t: String) = Slot(SymbolKind.POINT, t)
         private fun a(t: String) = Slot(SymbolKind.AREA, t)
 
-        /** topodroid-sketch's factory default profile (ToolsetProfile.freshDefault). */
+        /** What a new install starts with: walls and the floor and ceiling lines first, then the commonest floor symbols and marks. */
         val DEFAULT = Toolbar(
             rows = listOf(
                 listOf(l("wall"), l("u:user"), l("pit"), l("chimney"), l("slope"), l("dashed"), l("dotted"), l("water-flow")),

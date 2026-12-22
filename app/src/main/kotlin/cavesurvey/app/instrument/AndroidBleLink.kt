@@ -131,7 +131,7 @@ class AndroidBleLink(private val context: Context, private val device: Bluetooth
             h.post { opDone(true, "") }
             return true
         }
-        // TopoDroid picks indications or notifications from what the characteristic offers.
+        // Ask for indications when the characteristic offers them, otherwise notifications.
         val value = if (chr.properties and BluetoothGattCharacteristic.PROPERTY_INDICATE != 0)
             BluetoothGattDescriptor.ENABLE_INDICATION_VALUE else BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
         return if (Build.VERSION.SDK_INT >= 33) {

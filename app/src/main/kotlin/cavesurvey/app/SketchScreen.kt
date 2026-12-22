@@ -812,7 +812,7 @@ private fun eraseHits(items: List<SketchItem>, p: P2, r: Double, renderer: Sketc
 }
 
 /**
- * What the eraser does, as in topodroid-sketch: points of a line under it are taken out, so
+ * What the eraser does: points of a line under it are taken out, so
  * the line is shortened or split in two; a line hit between its points, an area left with
  * fewer than three points, and point symbols are removed whole.
  */
@@ -907,7 +907,7 @@ private fun SketchMode.icon() = when (this) {
 private fun toolName(session: SketchSession, slot: Slot) = session.library.get(slot.kind, slot.thName)?.label ?: slot.thName
 
 /**
- * The bar under the drawing, one row of icons in the style of TopoDroid: the five modes, the
+ * The bar under the drawing, one thin row of icons: the five modes, the
  * symbol to draw with (which opens the rows of symbols), and the drawing settings. Where there
  * is room, the current row's symbols sit in the bar too, one tap each.
  */

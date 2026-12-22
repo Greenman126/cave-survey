@@ -40,7 +40,7 @@ data class LegAnchor(val shot: Long, val t: Double, val offset: Double, val weig
  */
 data class Node(val p: P2, val c1: P2? = null, val c2: P2? = null, val anchors: List<LegAnchor> = emptyList())
 
-/** Weight (ink thickness in TopoDroid's weight units), opacity and an optional colour. */
+/** Weight (ink thickness in weight units, 2 for a standard pen line), opacity and an optional colour. */
 data class Ink(val weight: Double = 2.0, val opacity: Double = 1.0, val color: Int? = null)
 
 /** One drawn thing: a line, an area or a point symbol. */

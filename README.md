@@ -1,7 +1,7 @@
 # Cave Survey
 
 A cave survey app for Android tablets, built for the Samsung Galaxy Tab Active line and
-gloved hands underground. It follows the TopoDroid workflow, saves everything as readable
+gloved hands underground. It follows the usual BRIC4 and DistoX survey workflow, saves everything as readable
 files, runs survey data through Survex, and is built so that no crash can lose a reading.
 
 Status: **early.** Surveys can be made, shots typed in or taken with a BRIC4 over Bluetooth,
@@ -19,7 +19,7 @@ Survex runs on the device, and sketches can be drawn. The BRIC4 link has not bee
 | `docs/FILES.md` | The survey folder and file formats. |
 | `docs/LINEPLOT.md` | The lineplot screen, how it places stations today, and where Survex plugs in. |
 | `survex/` | Survex's cavern, built for Android and run on the device as a separate program. See `docs/SURVEX.md`. |
-| `docs/SKETCH.md` | The sketch screen: topodroid-sketch's symbols and line styles, SVG files with a stroke log, and strokes that follow loop closure. |
+| `docs/SKETCH.md` | The sketch screen: the app's own cave symbols and line styles, SVG files with a stroke log, and strokes that follow loop closure. |
 | `docs/IMPORT.md` | Importing Survex, Compass and TopoDroid files as new surveys. |
 | `docs/CARD-BACKUP.md` | The SD card backup: a copy of each survey kept on the card as you go, and restoring from it. |
 | `docs/INSTRUMENTS.md` | The instrument layer, the BRIC4 protocol, how no shot is lost, and what to try with a real BRIC4. |
@@ -53,6 +53,6 @@ GitHub Actions builds both on every push. The debug APK is attached to each run 
 
 ## Licence
 
-GPL-3.0. The sketch symbols are TopoDroid's own files and parts of the sketch code are ported from
-topodroid-sketch (both GPL-3.0-or-later). Later phases copy code from TopoDroid (GPL-3.0-or-later) and SexyTopo
-(GPL-3.0-only) and run Survex (GPL-2.0-or-later).
+GPL-3.0. The app's code, sketch symbols and BRIC4 driver are its own; no code is copied from
+TopoDroid or SexyTopo. It reads TopoDroid's archive files as an import format, and BRIC4 packets as the instrument sends them. It runs
+Survex's cavern (GPL-2.0-or-later, in `survex/`), and the `.3d` reader is adapted from Survex's img.c.

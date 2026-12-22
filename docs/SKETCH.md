@@ -1,25 +1,42 @@
 # Sketching
 
-The sketch screen draws over the plan, the extended profile or the projected profile, the way
-topodroid-sketch does, with its symbols, line styles, stamps, weights, presets and toolbar slots. It opens
-from the **Sketch** button on the shot list.
+The sketch screen draws over the plan, the extended profile or the projected profile, with cave map
+symbols, line styles, weights, presets and toolbar slots. It opens from the **Sketch** button on the
+shot list.
 
-## What came from topodroid-sketch
+## Symbols and drawing
 
-| Part | Here | From |
-|---|---|---|
-| Symbols (67 points, 27 lines, 4 areas) | `core/src/main/resources/cavesurvey/symbols`, unchanged files | `symbols-git/symbols_topodroid_sketch` |
-| Symbol file reader | `core/.../sketch/Symbols.kt` | `SymbolPoint`, `SymbolLine`, `SymbolArea`, `AreaLinePattern` |
-| Carriers, stamps, dashes, gap and end stamps, slope-fan envelope | `SketchRenderer.renderLine` | `LineSymbolEffect` |
-| Area fills and line patterns (parallel, crosshatch, dashes, bedrock) | `SketchRenderer.hatch` | `AreaPatternRenderer` |
-| Line styles Fine, Smooth (Bezier), Simplified, Straight, Snap 22.5/45/90 | `Strokes.kt` | `DrawingPointLineFilter`, `BezierInterpolator` |
-| Presets Fine, Smooth, Straight, Snap | `Preset.DEFAULTS` | sketch preset settings |
-| Weights Thin 1, Standard 2, Thick 5 | `WeightSlot.DEFAULTS` | sketch style settings |
-| Toolbar rows A and B and the quick row | `Toolbar.DEFAULT` | `ToolsetProfile.freshDefault` |
-| Line end trimming (3 points) | `StrokeFilter.dropEnds` | `dropEndPoints` |
+All of it is the app's own code and drawings. Symbol names and meanings follow the usual cave map
+symbols and Therion's names for them; the shapes and decorations are drawn for this app.
 
-Sizes follow topodroid-sketch's ink model: weight 1 is 1.5 cm of ink on the page, so
-standard lines are 3 cm wide and pit ticks, stamps and arrows grow with the weight.
+| Part | Where |
+|---|---|
+| Symbols (67 points, 27 lines, 4 areas, plus label and station) | `core/.../sketch/SymbolCatalog.kt` |
+| Symbol kinds, line bases, repeated shapes, slope-fan swell, area patterns | `core/.../sketch/Symbols.kt` |
+| Drawing lines, areas and points | `SketchRenderer` in `core/.../sketch/Render.kt` |
+| Line styles Fine, Smooth, Simplified, Straight, Snap 22.5/45/90, hook trimming | `Strokes.kt` |
+| Presets Fine, Smooth, Straight, Snap; weights Thin 1, Standard 2, Thick 5 | `Preset.DEFAULTS`, `WeightSlot.DEFAULTS` |
+| Toolbar rows A and B and the quick row | `Toolbar.DEFAULT` |
+
+A drawn item stores its symbol's Therion name (`pit`, `u:slope-fan`, `stalactite`), never its
+shape, so symbols can be redrawn and every saved sketch still opens with the new drawings. A
+name the app doesn't know is drawn as a plain line or a small ring and kept as it is.
+
+How a line is drawn: its base (solid, dashed, dotted, none, or two rails for meanders), then
+shapes repeated along it at a set spacing (pit and chimney ticks, slope hachures, fault teeth,
+flowstone bumps), then an arrowhead for the arrow lines. Sizes are in line widths, so they grow
+with the weight. Shapes stand on the left of the direction the line was drawn; **Reverse**
+puts them on the other side. A slope fan's hachures swell from their plain length at the ends
+to three times in the middle (Shorter and Longer change that per line). Areas get a tint, a
+pattern cut to the outline (water: lines, sump: crosshatch, clay: dashes, bedrock: bricks) and a
+border.
+
+Smooth lines: the stroke is cut at its sharp corners, then each piece is covered by as few
+cubic curves as stay within 5 cm of the pen's points. Every style first drops a pen hook: up to
+four points at either end that turn sharply (more than 60°) away from the stroke.
+
+Sizes: one weight unit is 0.2 mm on paper at the drawing scale, so standard lines (weight 2)
+are 0.4 mm and point symbols about 3 mm across.
 
 ## What is simpler
 
@@ -30,7 +47,7 @@ standard lines are 3 cm wide and pit ticks, stamps and arrows grow with the weig
 
 ## Using it
 
-The screen keeps its controls to two thin rows of icons, in the style of TopoDroid, so the
+The screen keeps its controls to two thin rows of icons, so the
 drawing gets the room. Holding any icon shows its name; a tap always does the job, so nothing
 needs a long press with gloves.
 
@@ -129,7 +146,7 @@ that changed (a reshape, say).
 
 The SVG opens in any browser or Inkscape. Each item is one `<g>` element: its `cs:item`
 attribute is the app's record (symbol, weight, points and the legs they are tied to), and
-inside are the shapes as drawn, pit ticks, stamps and patterns included, so other programs
+inside are the shapes as drawn, pit ticks and patterns included, so other programs
 show them. White ink is written black for paper. The page is in metres at 1:100.
 
 Opening a sketch reads the SVG and replays the log lines made after it. A damaged log line
