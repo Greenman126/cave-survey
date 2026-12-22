@@ -1,0 +1,773 @@
+package cavesurvey.app
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PointMode
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import cavesurvey.core.plot.ExtendedProfile
+import cavesurvey.core.sketch.AreaItem
+import cavesurvey.core.sketch.AreaSymbol
+import cavesurvey.core.sketch.Box as PageBox
+import cavesurvey.core.sketch.Ink
+import cavesurvey.core.sketch.LegFrames
+import cavesurvey.core.sketch.LineItem
+import cavesurvey.core.sketch.LineStyle
+import cavesurvey.core.sketch.LineSymbol
+import cavesurvey.core.sketch.Mark
+import cavesurvey.core.sketch.Node
+import cavesurvey.core.sketch.P2
+import cavesurvey.core.sketch.Path2
+import cavesurvey.core.sketch.PointItem
+import cavesurvey.core.sketch.PointSymbol
+import cavesurvey.core.sketch.Seg
+import cavesurvey.core.sketch.SketchItem
+import cavesurvey.core.sketch.SketchOp
+import cavesurvey.core.sketch.SketchRenderer
+import cavesurvey.core.sketch.SketchSvg
+import cavesurvey.core.sketch.SketchSymbol
+import cavesurvey.core.sketch.SketchView
+import cavesurvey.core.sketch.Slot
+import cavesurvey.core.sketch.StrokeFilter
+import cavesurvey.core.sketch.SymbolKind
+import cavesurvey.core.sketch.Toolbar
+import cavesurvey.core.survex.CavernLayout
+import kotlin.math.max
+import kotlin.math.min
+
+/** What a one-finger (or pen) gesture does on the sketch. */
+enum class SketchMode(val label: String) { DRAW("Draw"), ERASE("Erase"), SELECT("Select"), PAN("Move") }
+
+/**
+ * The sketch screen's own choices: tool, preset, weight, mode. Kept while the screen is open;
+ * the toolbar (slots, presets, weights) is saved to a file whenever it changes.
+ */
+class SketchUi(initial: Toolbar) {
+    var toolbar by mutableStateOf(initial)
+    var slot by mutableStateOf(initial.rows.firstOrNull()?.firstOrNull() ?: Slot(SymbolKind.LINE, "wall"))
+    var preset by mutableStateOf(0)
+    var weight by mutableStateOf(min(1, initial.weights.size - 1))
+    var mode by mutableStateOf(SketchMode.DRAW)
+    /** Only the pen draws; a finger moves the view. */
+    var penOnly by mutableStateOf(false)
+    /** Which slot row is showing: 0, 1, … or -1 for the quick row. */
+    var row by mutableStateOf(0)
+    var selected by mutableStateOf<Long?>(null)
+    /** The symbol picker: why it is open, or null when closed. */
+    var picker by mutableStateOf<PickerFor?>(null)
+    /** Choosing a toolbar slot to change. */
+    var editingSlots by mutableStateOf(false)
+    /** A label point waiting for its text. */
+    var askText by mutableStateOf<PointItem?>(null)
+}
+
+sealed class PickerFor {
+    data object Tool : PickerFor()
+    data class SlotAt(val row: Int, val index: Int) : PickerFor()
+    data class Restyle(val itemId: Long, val kind: SymbolKind) : PickerFor()
+}
+
+/** Page centimetres per page metre in the screen's paths: keeps numbers moderate for the GPU. */
+private const val CM = 100f
+
+@Composable
+fun SketchScreen(model: AppModel) {
+    val survey = model.survey ?: return
+    val view = model.sketchView
+    val session = remember(view, survey) { model.sketch(view) } ?: return
+    val ui = remember { SketchUi(Toolbar.load(model.toolbarRoot)) }
+
+    // Station positions: Survex's once it has run on these shots, the quick traverse until then.
+    val survex = model.survex
+    val placed = remember(model.revision, survex, view) {
+        runCatching {
+            val shots = survey.shots
+            val layout = CavernLayout(survex).layout(survey.info, shots)
+            val current = survex != null && survex.isFor(survey.info, shots)
+            if (view == SketchView.PLAN) {
+                val legs = layout.legs.map { P2(it.start.x, -it.start.y) to P2(it.end.x, -it.end.y) }
+                val splays = layout.splays.map { P2(it.start.x, -it.start.y) to P2(it.end.x, -it.end.y) }
+                val stations = layout.stations.values.map { it.name to P2(it.at.x, -it.at.y) }
+                Placed(LegFrames.plan(layout), SketchSvg.Centreline(legs, splays, stations), current)
+            } else {
+                val p = ExtendedProfile.unfold(layout, shots)
+                val legs = p.legs.map { P2(it.start.s, -it.start.z) to P2(it.end.s, -it.end.z) }
+                val splays = p.splays.map { P2(it.start.s, -it.start.z) to P2(it.end.s, -it.end.z) }
+                val stations = p.stations.map { (n, sz) -> n to P2(sz.s, -sz.z) }
+                Placed(LegFrames.profile(p), SketchSvg.Centreline(legs, splays, stations), current)
+            }
+        }.getOrNull()
+    }
+    var sentOnce by remember(session) { mutableStateOf(false) }
+    LaunchedEffect(placed, session) {
+        val p = placed ?: return@LaunchedEffect
+        // While Survex works, keep the positions already in use rather than jump to the quick
+        // traverse and back.
+        if (p.final || !sentOnce || !model.survexBusy) {
+            session.updateLegs(p.frames, p.centreline)
+            sentOnce = true
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 720.dp
+        Column(Modifier.fillMaxSize()) {
+            TopBar(model, session, ui, wide)
+            HorizontalDivider(color = Field.line)
+            if (wide) {
+                Row(Modifier.weight(1f).fillMaxWidth()) {
+                    Box(Modifier.weight(1f).fillMaxHeight()) { SketchCanvas(session, ui, placed?.centreline) }
+                    Column(
+                        Modifier.width(320.dp).fillMaxHeight().background(Field.panel).verticalScroll(rememberScrollState()).padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) { ToolPanel(session, ui) }
+                }
+            } else {
+                Box(Modifier.weight(1f).fillMaxWidth()) { SketchCanvas(session, ui, placed?.centreline) }
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 300.dp).background(Field.panel).verticalScroll(rememberScrollState()).padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) { ToolPanel(session, ui) }
+            }
+        }
+        ui.picker?.let { SymbolPicker(session, ui, it) }
+        ui.askText?.let { LabelDialog(session, ui, it) }
+    }
+}
+
+private class Placed(val frames: LegFrames, val centreline: SketchSvg.Centreline, val final: Boolean)
+
+@Composable
+private fun TopBar(model: AppModel, session: SketchSession, ui: SketchUi, wide: Boolean) {
+    val status = when {
+        !session.loaded -> "Opening…"
+        session.unsaved > 0 -> "${plural(session.unsaved, "change")} not saved yet"
+        else -> "Saved · ${plural(session.items.size, "item")}"
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BigButton("‹ Shots", { model.closeSketch() })
+            Spacer(Modifier.size(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(model.survey?.info?.name ?: "", style = MaterialTheme.typography.titleMedium, color = Field.text, maxLines = 1)
+                Text(status, style = MaterialTheme.typography.bodySmall,
+                    color = if (session.unsaved > 0) Field.danger else Field.muted, maxLines = 1)
+            }
+            if (wide) {
+                Spacer(Modifier.size(8.dp))
+                ViewAndUndo(model, session, ui, Modifier.widthIn(max = 560.dp))
+            }
+        }
+        if (!wide) ViewAndUndo(model, session, ui, Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun ViewAndUndo(model: AppModel, session: SketchSession, ui: SketchUi, modifier: Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (v in SketchView.entries) {
+            Chip(v.label, model.sketchView == v, Modifier.weight(1f)) {
+                if (model.sketchView != v) { ui.selected = null; model.sketchView = v }
+            }
+        }
+        BigButton("Undo", { ui.selected = null; session.undo() }, Modifier.weight(1f), enabled = session.canUndo)
+        BigButton("Redo", { ui.selected = null; session.redo() }, Modifier.weight(1f), enabled = session.canRedo)
+    }
+}
+
+/** A glove-sized choice button: amber when chosen. */
+@Composable
+private fun Chip(label: String, on: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.heightIn(min = Field.touch),
+        shape = RoundedCornerShape(14.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (on) Field.accent else Field.surface,
+            contentColor = if (on) Field.onAccent else Field.text,
+            disabledContainerColor = Field.surface, disabledContentColor = Field.muted.copy(alpha = 0.6f),
+        ),
+    ) {
+        Text(label, style = MaterialTheme.typography.labelLarge.copy(fontSize = 17.sp), maxLines = 1, softWrap = false)
+    }
+}
+
+// --------------------------------------------------------------------------------- canvas
+
+/** Converts the renderer's marks into paths for the screen, in page centimetres. */
+private class ScreenMark(val path: Path?, val color: Color, val fill: Boolean, val width: Float, val dash: FloatArray?, val text: Mark.Text?)
+
+private fun composePath(p: Path2, k: Float = CM): Path {
+    val out = Path()
+    for (s in p.segs) when (s) {
+        is Seg.MoveTo -> out.moveTo(s.p.x.toFloat() * k, s.p.y.toFloat() * k)
+        is Seg.LineTo -> out.lineTo(s.p.x.toFloat() * k, s.p.y.toFloat() * k)
+        is Seg.CubicTo -> out.cubicTo(s.c1.x.toFloat() * k, s.c1.y.toFloat() * k, s.c2.x.toFloat() * k, s.c2.y.toFloat() * k,
+            s.p.x.toFloat() * k, s.p.y.toFloat() * k)
+        Seg.Close -> out.close()
+    }
+    return out
+}
+
+private fun toScreenMarks(marks: List<Mark>): List<ScreenMark> = marks.map { m ->
+    when (m) {
+        is Mark.Fill -> ScreenMark(composePath(m.path), Color(m.color), true, 0f, null, null)
+        is Mark.Stroke -> ScreenMark(composePath(m.path), Color(m.color), false, (m.width * CM).toFloat(),
+            m.dash?.map { (it * CM).toFloat() }?.toFloatArray(), null)
+        is Mark.Text -> ScreenMark(null, Color(m.color), true, 0f, null, m)
+    }
+}
+
+/** Draws marks already in page centimetres; the caller has set the page transform. */
+private fun DrawScope.drawMarks(list: List<ScreenMark>, alpha: Float = 1f) {
+    for (m in list) {
+        val path = m.path ?: continue
+        val c = if (alpha < 1f) m.color.copy(alpha = m.color.alpha * alpha) else m.color
+        if (m.fill) drawPath(path, c, style = Fill)
+        else drawPath(path, c, style = Stroke(width = max(m.width, 0.01f), cap = StrokeCap.Round, join = StrokeJoin.Round,
+            pathEffect = m.dash?.let { d -> if (d.size >= 2) PathEffect.dashPathEffect(d) else null }))
+    }
+}
+
+@Composable
+private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: SketchSvg.Centreline?) {
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    var scale by remember(session) { mutableFloatStateOf(40f) } // screen pixels per page metre
+    var pan by remember(session) { mutableStateOf(Offset.Zero) }  // where page 0,0 is on screen
+    var fitted by remember(session) { mutableStateOf(false) }
+    var stroke by remember { mutableStateOf<List<P2>>(emptyList()) }
+    var erasing by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var dragged by remember { mutableStateOf<SketchItem?>(null) }
+    val density = LocalDensity.current.density
+    val measurer = rememberTextMeasurer()
+    val cache = remember(session) { HashMap<SketchItem, List<ScreenMark>>() }
+    val renderer = session.renderer
+    val items = session.items
+    val pending = session.pending
+
+    fun marksOf(item: SketchItem) = cache.getOrPut(item) { toScreenMarks(renderer.render(item)) }
+
+    fun fit() {
+        if (size.width == 0) return
+        var b: PageBox? = null
+        for (it in items) renderer.bounds(it)?.let { ib -> b = b?.union(ib) ?: ib }
+        centreline?.legs?.forEach { (p, q) -> val lb = PageBox(p.x, p.y, p.x, p.y).include(q); b = b?.union(lb) ?: lb }
+        val box = b ?: PageBox(-5.0, -5.0, 5.0, 5.0)
+        val w = max(box.width, 4.0); val h = max(box.height, 4.0)
+        val s = min(size.width * 0.85 / w, size.height * 0.85 / h).toFloat().coerceIn(2f, 4000f)
+        scale = s
+        pan = Offset(size.width / 2f - box.centerX.toFloat() * s, size.height / 2f - ((box.top + box.bottom) / 2).toFloat() * s)
+    }
+    LaunchedEffect(size, session.loaded, centreline != null) {
+        if (!fitted && size.width > 0 && session.loaded && (items.isNotEmpty() || centreline != null)) { fit(); fitted = true }
+    }
+
+    fun toPage(o: Offset) = P2(((o.x - pan.x) / scale).toDouble(), ((o.y - pan.y) / scale).toDouble())
+    fun zoomBy(f: Float, around: Offset) {
+        val next = (scale * f).coerceIn(1f, 6000f)
+        pan = around - (around - pan) * (next / scale)
+        scale = next
+    }
+
+    val state by rememberUpdatedState(Triple(ui.mode, ui.penOnly, items))
+
+    Box(Modifier.fillMaxSize()) {
+        Canvas(
+            Modifier.fillMaxSize()
+                .onSizeChanged { size = it }
+                .pointerInput(session) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val (mode0, penOnly, itemsNow) = state
+                        val stylus = down.type == PointerType.Stylus || down.type == PointerType.Eraser
+                        var mode = when {
+                            down.type == PointerType.Eraser -> SketchMode.ERASE
+                            penOnly && !stylus -> SketchMode.PAN
+                            else -> mode0
+                        }
+                        val tol = 24.dp.toPx() / scale
+                        val pts = ArrayList<P2>()
+                        val hit = LinkedHashSet<Long>()
+                        var last = down.position
+                        var multi = false
+                        var moved = false
+                        // Select mode: a press on the chosen item drags it, or one of its points.
+                        val chosen = ui.selected?.let { id -> itemsNow.firstOrNull { it.id == id } }
+                        val grab = if (mode == SketchMode.SELECT && chosen != null) grabOf(chosen, toPage(down.position), tol, renderer) else null
+                        if (mode == SketchMode.DRAW) { session.penDown = true; pts += toPage(down.position); stroke = pts.toList() }
+                        if (mode == SketchMode.ERASE) { pts += toPage(down.position); eraseHits(itemsNow, toPage(down.position), tol * 0.6, renderer, hit); erasing = hit.toSet() }
+                        // The preset's "line segment": how far apart, on screen, the pen's points are kept.
+                        val minStep = max(1f, (ui.toolbar.presets.getOrNull(ui.preset)?.segmentDp ?: 1) * density)
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val pressed = event.changes.filter { it.pressed }
+                            if (pressed.isEmpty()) break
+                            if (pressed.size >= 2) {
+                                // Two fingers always move and zoom the view; a stroke in progress is dropped.
+                                if (!multi) { multi = true; pts.clear(); stroke = emptyList(); hit.clear(); erasing = emptySet(); dragged = null }
+                                val z = event.calculateZoom()
+                                val c = event.calculateCentroid(useCurrent = true)
+                                if (z != 1f && c != Offset.Unspecified) zoomBy(z, c)
+                                pan += event.calculatePan()
+                                event.changes.forEach { it.consume() }
+                                continue
+                            }
+                            if (multi) continue
+                            val ch = pressed.first()
+                            if (!ch.positionChanged()) continue
+                            // The S Pen's side button erases while held.
+                            if (stylus && event.buttons.isSecondaryPressed && mode == SketchMode.DRAW) {
+                                mode = SketchMode.ERASE; pts.clear(); stroke = emptyList(); session.penDown = false
+                                pts += toPage(ch.position)
+                            }
+                            moved = true
+                            when (mode) {
+                                SketchMode.PAN -> pan += ch.position - ch.previousPosition
+                                SketchMode.DRAW -> {
+                                    for (h in ch.historical) if ((h.position - last).getDistance() >= minStep) { pts += toPage(h.position); last = h.position }
+                                    if ((ch.position - last).getDistance() >= minStep) { pts += toPage(ch.position); last = ch.position }
+                                    stroke = pts.toList()
+                                }
+                                SketchMode.ERASE -> {
+                                    pts += toPage(ch.position)
+                                    eraseHits(itemsNow, toPage(ch.position), tol * 0.6, renderer, hit)
+                                    erasing = hit.toSet()
+                                }
+                                SketchMode.SELECT -> {
+                                    if (grab != null && chosen != null) {
+                                        val d = toPage(ch.position) - toPage(down.position)
+                                        dragged = grab.move(chosen, d)
+                                    } else pan += ch.position - ch.previousPosition
+                                }
+                            }
+                            ch.consume()
+                        }
+                        if (multi) { session.penUp(); return@awaitEachGesture }
+                        when (mode) {
+                            SketchMode.DRAW -> {
+                                finishStroke(session, ui, pts, moved)
+                                stroke = emptyList()
+                                session.penUp()
+                            }
+                            SketchMode.ERASE -> {
+                                session.edit(eraseOps(itemsNow.filter { it.id in hit }, pts, tol * 0.6))
+                                erasing = emptySet()
+                            }
+                            SketchMode.SELECT -> {
+                                val d = dragged
+                                if (d != null && moved) session.replace(d, retie = true)
+                                else if (!moved) {
+                                    val p = toPage(down.position)
+                                    ui.selected = itemsNow.asReversed().minByOrNull { renderer.distance(it, p) }
+                                        ?.takeIf { renderer.distance(it, p) <= tol }?.id
+                                }
+                                dragged = null
+                            }
+                            SketchMode.PAN -> {}
+                        }
+                    }
+                },
+        ) {
+            val px = density
+            // Drop cached paths for items that are gone, so the cache stays the size of the sketch.
+            if (cache.size > items.size * 2 + 64) { val keep = items.toHashSet(); cache.keys.retainAll(keep) }
+            withTransform({
+                translate(pan.x, pan.y)
+                scale(scale / CM, scale / CM, pivot = Offset.Zero)
+            }) {
+                val k = CM
+                val hair = px / scale * CM
+                if (centreline != null) {
+                    if (centreline.splays.isNotEmpty()) {
+                        drawPoints(centreline.splays.flatMap { listOf(Offset(it.first.x.toFloat() * k, it.first.y.toFloat() * k), Offset(it.second.x.toFloat() * k, it.second.y.toFloat() * k)) },
+                            PointMode.Lines, Field.muted.copy(alpha = 0.45f), strokeWidth = 1.2f * hair, cap = StrokeCap.Round)
+                    }
+                    drawPoints(centreline.legs.flatMap { listOf(Offset(it.first.x.toFloat() * k, it.first.y.toFloat() * k), Offset(it.second.x.toFloat() * k, it.second.y.toFloat() * k)) },
+                        PointMode.Lines, Field.accent.copy(alpha = 0.8f), strokeWidth = 2f * hair, cap = StrokeCap.Round)
+                    drawPoints(centreline.stations.map { Offset(it.second.x.toFloat() * k, it.second.y.toFloat() * k) },
+                        PointMode.Points, Field.accent, strokeWidth = 7f * hair, cap = StrokeCap.Round)
+                }
+                val changed = pending?.changes?.associate { it.first.id to it.second }.orEmpty()
+                for (item in items) {
+                    val draw = dragged?.takeIf { it.id == item.id } ?: changed[item.id] ?: item
+                    if (changed.containsKey(item.id)) drawMarks(marksOf(item), alpha = 0.3f)
+                    drawMarks(marksOf(draw), alpha = if (item.id in erasing) 0.25f else 1f)
+                }
+                // The stroke being drawn.
+                if (stroke.size >= 2) {
+                    val path = Path().apply {
+                        moveTo(stroke[0].x.toFloat() * k, stroke[0].y.toFloat() * k)
+                        for (i in 1 until stroke.size) lineTo(stroke[i].x.toFloat() * k, stroke[i].y.toFloat() * k)
+                    }
+                    val w = (ui.toolbar.weights.getOrNull(ui.weight)?.weight ?: 2.0) * SketchRenderer.INK_UNIT_M * CM
+                    drawPath(path, Field.accent, style = Stroke(width = max(w.toFloat(), 2.5f * hair), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                }
+                // The chosen item: its points, for moving them.
+                val sel = ui.selected?.let { id -> (dragged?.takeIf { it.id == id }) ?: items.firstOrNull { it.id == id } }
+                if (sel != null) {
+                    val dots = nodesOf(sel).map { Offset(it.p.x.toFloat() * k, it.p.y.toFloat() * k) }
+                    drawPoints(dots, PointMode.Points, Field.info, strokeWidth = 12f * hair, cap = StrokeCap.Round)
+                    renderer.bounds(sel)?.let { b ->
+                        drawRect(Field.info, topLeft = Offset(b.left.toFloat() * k, b.top.toFloat() * k),
+                            size = androidx.compose.ui.geometry.Size(b.width.toFloat() * k, b.height.toFloat() * k),
+                            style = Stroke(width = 1.5f * hair, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f * hair, 6f * hair))))
+                    }
+                }
+            }
+            // Text is drawn in screen space so it stays sharp; it is skipped when too small to read.
+            for (item in items) for (m in marksOf(item)) {
+                val t = m.text ?: continue
+                val px2 = (t.size * scale).toFloat()
+                if (px2 < 6f) continue
+                val layout = measurer.measure(t.text, TextStyle(color = m.color, fontSize = (px2 / density).sp, fontWeight = FontWeight.SemiBold))
+                val at = Offset(pan.x + t.at.x.toFloat() * scale, pan.y + t.at.y.toFloat() * scale)
+                rotate(t.angle.toFloat(), pivot = at) {
+                    drawText(layout, topLeft = Offset(at.x - layout.size.width / 2f, at.y - layout.size.height / 2f))
+                }
+            }
+            if (centreline != null && scale > 12f) {
+                val style = TextStyle(color = Field.accent, fontSize = 13.sp)
+                var n = 0
+                for ((name, p) in centreline.stations) {
+                    if (n > 300) break
+                    val at = Offset(pan.x + p.x.toFloat() * scale, pan.y + p.y.toFloat() * scale)
+                    if (at.x < -40 || at.y < -40 || at.x > size.width + 40 || at.y > size.height + 40) continue
+                    drawText(measurer.measure(name, style), topLeft = Offset(at.x + 6f * px, at.y - 22f * px))
+                    n++
+                }
+            }
+        }
+
+        pending?.let { r -> RelayoutBanner(session, r, Modifier.align(Alignment.TopCenter).padding(10.dp)) }
+        if (session.held && pending == null) {
+            Text("Sketch held on its old positions", Modifier.align(Alignment.TopCenter).padding(10.dp)
+                .background(Field.warnBg, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
+                color = Field.warnText, style = MaterialTheme.typography.bodySmall)
+        }
+        session.notice?.let { msg ->
+            Row(Modifier.align(Alignment.BottomStart).padding(10.dp).padding(end = 100.dp)
+                .background(Field.warnBg, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(msg, Modifier.weight(1f, fill = false), color = Field.warnText, style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.size(8.dp))
+                BigButton("OK", { session.notice = null })
+            }
+        }
+        Column(Modifier.align(Alignment.BottomEnd).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val centre = Offset(size.width / 2f, size.height / 2f)
+            BigButton("+", { zoomBy(1.6f, centre) }, Modifier.width(76.dp))
+            BigButton("−", { zoomBy(1 / 1.6f, centre) }, Modifier.width(76.dp))
+            BigButton("Fit", { fit() }, Modifier.width(76.dp))
+        }
+    }
+}
+
+@Composable
+private fun RelayoutBanner(session: SketchSession, r: cavesurvey.core.sketch.Relayout.Result, modifier: Modifier) {
+    val cm = (r.maxShift * 100).let { if (it >= 10) "%.0f".format(it) else "%.1f".format(it) }
+    val text = buildString {
+        append("Survex moved stations by up to $cm cm. ")
+        append("${plural(r.changes.size, "drawn item")} would follow; the old shape is shown faintly.")
+        if (r.retied > 0) append(" ${plural(r.retied, "item")} lost its leg and would be marked for a look.")
+    }
+    Column(modifier.widthIn(max = 560.dp).background(Field.warnBg, RoundedCornerShape(14.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(text, color = Field.warnText, style = MaterialTheme.typography.bodyMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            BigButton("Update sketch", { session.applyPending() }, primary = true)
+            BigButton("Keep for now", { session.hold() })
+        }
+    }
+}
+
+// ------------------------------------------------------------------------- drawing actions
+
+private fun nodesOf(item: SketchItem): List<Node> = when (item) {
+    is LineItem -> item.nodes
+    is AreaItem -> item.nodes
+    is PointItem -> listOf(item.at)
+}
+
+/** What a press in Select mode picked up: one point of the item, or the whole item. */
+private class Grab(val node: Int?) {
+    fun move(item: SketchItem, d: P2): SketchItem {
+        fun shift(n: Node) = Node(n.p + d, n.c1?.let { it + d }, n.c2?.let { it + d }, n.anchors)
+        fun shiftOne(list: List<Node>, i: Int) = list.mapIndexed { j, n ->
+            when (j) {
+                i -> shift(n)
+                // The next point's first handle belongs to this point.
+                i + 1 -> if (n.c1 != null) n.copy(c1 = n.c1 + d) else n
+                else -> n
+            }
+        }
+        return when (item) {
+            is LineItem -> item.copy(nodes = if (node == null) item.nodes.map(::shift) else shiftOne(item.nodes, node))
+            is AreaItem -> item.copy(nodes = if (node == null) item.nodes.map(::shift) else shiftOne(item.nodes, node))
+            is PointItem -> item.copy(at = shift(item.at))
+        }
+    }
+}
+
+private fun grabOf(item: SketchItem, p: P2, tol: Double, renderer: SketchRenderer): Grab? {
+    val nodes = nodesOf(item)
+    if (item !is PointItem) {
+        val i = nodes.indices.minByOrNull { nodes[it].p.distance(p) }
+        if (i != null && nodes[i].p.distance(p) <= tol) return Grab(i)
+    }
+    return if (renderer.distance(item, p) <= tol) Grab(null) else null
+}
+
+private fun eraseHits(items: List<SketchItem>, p: P2, r: Double, renderer: SketchRenderer, into: MutableSet<Long>) {
+    for (it in items) if (it.id !in into && renderer.distance(it, p) <= r) into += it.id
+}
+
+/**
+ * What the eraser does, as in topodroid-sketch: points of a line under it are taken out, so
+ * the line is shortened or split in two; a line hit between its points, an area left with
+ * fewer than three points, and point symbols are removed whole.
+ */
+private fun eraseOps(hit: List<SketchItem>, path: List<P2>, r: Double): List<SketchOp> {
+    val ops = ArrayList<SketchOp>()
+    fun under(p: P2) = path.any { it.distance(p) <= r }
+    for (item in hit) {
+        when (item) {
+            is LineItem -> {
+                val keep = item.nodes.map { !under(it.p) }
+                if (keep.all { it } || item.closed) { ops += SketchOp.Remove(item.id); continue }
+                val pieces = ArrayList<List<Node>>()
+                var cur = ArrayList<Node>()
+                item.nodes.forEachIndexed { i, n ->
+                    if (keep[i]) cur += if (cur.isEmpty()) n.copy(c1 = null, c2 = null) else n
+                    else { if (cur.size >= 2) pieces += cur; cur = ArrayList() }
+                }
+                if (cur.size >= 2) pieces += cur
+                if (pieces.isEmpty()) ops += SketchOp.Remove(item.id)
+                else {
+                    ops += SketchOp.Replace(item.copy(nodes = pieces[0]))
+                    for (p in pieces.drop(1)) ops += SketchOp.Add(item.copy(id = 0, nodes = p))
+                }
+            }
+            is AreaItem -> {
+                val left = item.nodes.filter { !under(it.p) }
+                if (left.size == item.nodes.size || left.size < 3) ops += SketchOp.Remove(item.id)
+                else ops += SketchOp.Replace(item.copy(nodes = left.mapIndexed { i, n -> if (i == 0) n.copy(c1 = null, c2 = null) else n }))
+            }
+            is PointItem -> ops += SketchOp.Remove(item.id)
+        }
+    }
+    return ops
+}
+
+/** Turns a finished stroke into a new item with the chosen tool, preset and weight. */
+private fun finishStroke(session: SketchSession, ui: SketchUi, pts: List<P2>, moved: Boolean) {
+    val lib = session.library
+    val slot = ui.slot
+    val preset = ui.toolbar.presets.getOrNull(ui.preset) ?: return
+    val w = ui.toolbar.weights.getOrNull(ui.weight) ?: return
+    val ink = Ink(w.weight, w.opacity, w.color)
+    when (slot.kind) {
+        SymbolKind.POINT -> {
+            val sym = lib.point(slot.thName) ?: return
+            val at = pts.firstOrNull() ?: return
+            val item = PointItem(0, sym.thName, ink, Node(at), scale = w.pointScale)
+            if (sym.hasText) ui.askText = item else session.add(item)
+        }
+        SymbolKind.LINE -> {
+            if (!moved || pts.size < 2) return
+            val sym = lib.line(slot.thName)
+            val style = if (sym?.straight == true) LineStyle.STRAIGHT else preset.style
+            val closed = sym?.closed == true
+            val nodes = StrokeFilter.apply(pts, style, closed) ?: return
+            session.add(LineItem(0, slot.thName, ink, nodes, closed = closed))
+        }
+        SymbolKind.AREA -> {
+            if (!moved || pts.size < 3) return
+            val sym = lib.area(slot.thName)
+            var raw = pts
+            // In the profile, water closes level: the last point at the first point's height.
+            if (sym?.closeHorizontal == true && session.view == SketchView.PROFILE && kotlin.math.abs(raw.last().y - raw.first().y) < 0.5) {
+                raw = raw.dropLast(1) + P2(raw.last().x, raw.first().y)
+            }
+            val nodes = StrokeFilter.applyArea(raw, preset.style) ?: return
+            session.add(AreaItem(0, slot.thName, ink, nodes))
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------- tool panel
+
+@Composable
+private fun ToolPanel(session: SketchSession, ui: SketchUi) {
+    val sel = ui.selected?.let { id -> session.items.firstOrNull { it.id == id } }
+    if (ui.selected != null && sel == null) ui.selected = null
+    if (sel != null && ui.mode == SketchMode.SELECT) {
+        PropertiesPanel(session, ui, sel)
+        return
+    }
+    Label("Mode")
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (m in SketchMode.entries) Chip(m.label, ui.mode == m, Modifier.weight(1f)) { ui.mode = m; if (m != SketchMode.SELECT) ui.selected = null }
+    }
+    Label(if (ui.editingSlots) "Tap a slot to change it" else "Tool: ${session.library.get(ui.slot.kind, ui.slot.thName)?.label ?: ui.slot.thName}")
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        ui.toolbar.rows.indices.forEach { r -> Chip("Row ${'A' + r}", ui.row == r, Modifier.weight(1f)) { ui.row = r } }
+        Chip("Quick", ui.row == -1, Modifier.weight(1f)) { ui.row = -1 }
+    }
+    val slots = if (ui.row < 0) ui.toolbar.quick else ui.toolbar.rows.getOrElse(ui.row) { emptyList() }
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        slots.forEachIndexed { i, s ->
+            val sym = session.library.get(s.kind, s.thName)
+            SlotButton(sym, s, on = !ui.editingSlots && ui.slot == s, renderer = session.renderer) {
+                if (ui.editingSlots) ui.picker = PickerFor.SlotAt(ui.row, i)
+                else { ui.slot = s; if (ui.mode != SketchMode.DRAW) ui.mode = SketchMode.DRAW }
+            }
+        }
+        if (ui.editingSlots) SlotButton(null, null, on = false, renderer = session.renderer) { ui.picker = PickerFor.SlotAt(ui.row, slots.size) }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        BigButton("All symbols", { ui.picker = PickerFor.Tool }, Modifier.weight(1f))
+        Chip(if (ui.editingSlots) "Done" else "Change slots", ui.editingSlots, Modifier.weight(1f)) { ui.editingSlots = !ui.editingSlots }
+    }
+    Label("Preset")
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        ui.toolbar.presets.forEachIndexed { i, p -> Chip(p.name, ui.preset == i, Modifier.weight(1f)) { ui.preset = i } }
+    }
+    Label("Weight")
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        ui.toolbar.weights.forEachIndexed { i, w -> Chip(w.name, ui.weight == i, Modifier.weight(1f)) { ui.weight = i } }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Chip("Pen only", ui.penOnly, Modifier.weight(1f)) { ui.penOnly = !ui.penOnly }
+        if (session.unsaved > 0) BigButton("Save again", { session.retry() }, Modifier.weight(1f), danger = true)
+    }
+    if (session.warnings.isNotEmpty()) {
+        Text(session.warnings.joinToString("\n"), color = Field.warnText, style = MaterialTheme.typography.bodySmall)
+    }
+    val tip = when (ui.mode) {
+        SketchMode.DRAW -> "Draw with one finger or the pen. Two fingers move and zoom. The pen's side button erases."
+        SketchMode.ERASE -> "Drag over a line to cut it; symbols under the eraser are removed. Undo puts them back."
+        SketchMode.SELECT -> "Tap an item to change it. Drag one of its points, or the item, to move it."
+        SketchMode.PAN -> "Drag to move the view. Two fingers zoom."
+    }
+    Text(tip, color = Field.muted, style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+private fun Label(text: String) {
+    Text(text, color = Field.muted, style = MaterialTheme.typography.labelMedium)
+}
+
+/** A toolbar slot: a picture of the symbol and its name. An empty one adds a slot. */
+@Composable
+private fun SlotButton(sym: SketchSymbol?, slot: Slot?, on: Boolean, renderer: SketchRenderer, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier.width(92.dp).heightIn(min = 84.dp),
+        shape = RoundedCornerShape(14.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp),
+        border = if (on) BorderStroke(3.dp, Field.accent) else null,
+        colors = ButtonDefaults.buttonColors(containerColor = Field.surface, contentColor = Field.text),
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (sym != null) SymbolIcon(sym, renderer, Modifier.size(width = 76.dp, height = 44.dp))
+            else Text("+", style = MaterialTheme.typography.titleLarge, color = Field.accent)
+            Text(sym?.label ?: slot?.thName ?: "Add", style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                maxLines = 1, softWrap = false, color = if (on) Field.accent else Field.text)
+        }
+    }
+}
+
+private val iconCache = HashMap<String, List<Mark>>()
+
+/** A small picture of a symbol, drawn by the same renderer as the sketch. */
+@Composable
+fun SymbolIcon(sym: SketchSymbol, renderer: SketchRenderer, modifier: Modifier) {
+    val marks = remember(sym.kind, sym.thName) {
+        iconCache.getOrPut("${sym.kind.word}/${sym.thName}") {
+            val item: SketchItem = when (sym) {
+                is LineSymbol -> LineItem(1, sym.thName, Ink(2.0), listOf(Node(P2(0.0, 0.0)), Node(P2(0.6, -0.12), P2(0.2, 0.0), P2(0.4, -0.12)),
+                    Node(P2(1.2, 0.0), P2(0.8, -0.12), P2(1.0, 0.0))))
+                is AreaSymbol -> AreaItem(1, sym.thName, Ink(2.0), listOf(P2(0.0, 0.0), P2(1.0, 0.0), P2(1.0, 0.6), P2(0.0, 0.6)).map { Node(it) })
+                is PointSymbol -> PointItem(1, sym.thName, Ink(2.0), Node(P2(0.0, 0.0)), text = if (sym.hasText) "Aa" else null)
+            }
+            renderer.render(item)
+        }
+    }
+    Canvas(modifier) {
+        var b: PageBox? = null
+        for (m in marks) if (m !is Mark.Text) SketchSvg.markBounds(m)?.let { mb -> b = b?.union(mb) ?: mb }
+        val box = b ?: return@Canvas
+        val s = min(size.width / max(box.width, 0.05), size.height / max(box.height, 0.05)).toFloat() * 0.85f
+        val sm = toScreenMarks(marks)
+        withTransform({
+            translate(size.width / 2f - box.centerX.toFloat() * s, size.height / 2f - ((box.top + box.bottom) / 2).toFloat() * s)
+            scale(s / CM, s / CM, pivot = Offset.Zero)
+        }) { drawMarks(sm) }
+        if (marks.any { it is Mark.Text }) {
+            drawCircle(Field.text, radius = 3f, center = Offset(size.width / 2f, size.height / 2f))
+        }
+    }
+}

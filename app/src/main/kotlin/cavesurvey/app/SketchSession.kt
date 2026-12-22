@@ -1,0 +1,209 @@
+package cavesurvey.app
+
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import cavesurvey.core.sketch.LegFrames
+import cavesurvey.core.sketch.Relayout
+import cavesurvey.core.sketch.SketchItem
+import cavesurvey.core.sketch.SketchOp
+import cavesurvey.core.sketch.SketchRenderer
+import cavesurvey.core.sketch.SketchStore
+import cavesurvey.core.sketch.SketchSvg
+import cavesurvey.core.sketch.SketchView
+import cavesurvey.core.sketch.SymbolLibrary
+import cavesurvey.core.sketch.anchorItem
+import java.io.File
+import java.util.concurrent.Executors
+
+/**
+ * One open sketch: its files, its undo list and what the sketch screen shows. Every file
+ * write runs on one background thread, in order, and a change is on disk (synced) before the
+ * screen shows it as saved. The screen draws [items], which is replaced whole after each change.
+ *
+ * Station positions arrive through [updateLegs]. When they move the sketch (Survex closed a
+ * loop), small moves are applied quietly once the pen is lifted; bigger ones wait in [pending]
+ * for the person to look at and choose Update or Keep for now.
+ */
+class SketchSession(
+    val folder: File,
+    val title: String,
+    val view: SketchView,
+    val library: SymbolLibrary = SymbolLibrary.default,
+) {
+    val renderer = SketchRenderer(library)
+
+    var items by mutableStateOf<List<SketchItem>>(emptyList())
+        private set
+    var revision by mutableIntStateOf(0)
+        private set
+    var loaded by mutableStateOf(false)
+        private set
+    var canUndo by mutableStateOf(false)
+        private set
+    var canRedo by mutableStateOf(false)
+        private set
+    var unsaved by mutableIntStateOf(0)
+        private set
+    /** Problems found in the sketch files when they were opened, in plain words. */
+    var warnings by mutableStateOf<List<String>>(emptyList())
+        private set
+    var notice by mutableStateOf<String?>(null)
+    /** A change of station positions big enough to show first. */
+    var pending by mutableStateOf<Relayout.Result?>(null)
+        private set
+    /** The person chose Keep for now: the sketch stays on its old positions until Update. */
+    var held by mutableStateOf(false)
+        private set
+
+    /** Set by the screen while a finger or the pen is drawing; position changes wait for it. */
+    @Volatile var penDown = false
+
+    private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "sketch-io").apply { isDaemon = true } }
+    private val main = Handler(Looper.getMainLooper())
+    private var store: SketchStore? = null
+    @Volatile var legs: LegFrames = LegFrames.EMPTY
+        private set
+    @Volatile private var centreline: SketchSvg.Centreline? = null
+    private var waitingForPen: Relayout.Result? = null
+
+    private fun onMain(block: () -> Unit) = main.post(block)
+
+    private fun background(work: (SketchStore) -> Unit) = io.execute {
+        val s = store ?: return@execute
+        try {
+            work(s)
+        } catch (e: Exception) {
+            onMain { notice = "Sketch not saved: ${e.message}. Nothing already saved was changed." }
+        }
+        publish(s)
+    }
+
+    private fun publish(s: SketchStore) {
+        val list = s.all
+        val u = s.canUndo
+        val r = s.canRedo
+        val n = s.unsaved
+        onMain {
+            items = list
+            canUndo = u
+            canRedo = r
+            unsaved = n
+            revision++
+        }
+    }
+
+    fun open() = io.execute {
+        val s = try {
+            SketchStore.open(folder, view)
+        } catch (e: Exception) {
+            onMain { notice = "The ${view.label.lowercase()} sketch could not be opened: ${e.message}. Its files were not changed." }
+            return@execute
+        }
+        store = s
+        val w = s.warnings.toList()
+        onMain { warnings = w; loaded = true }
+        publish(s)
+        legs.takeIf { it.frames.isNotEmpty() }?.let { checkLayout(s, it) }
+    }
+
+    /** Adds a new item, tied to the legs nearest each of its points. */
+    fun add(item: SketchItem) = background { s ->
+        val tied = anchorItem(item.withId(s.newId()), legs)
+        s.commit(listOf(SketchOp.Add(tied)))?.let { e -> onMain { notice = "Not saved yet (${e.message}); kept on screen and retried." } }
+        snapshotIfDue(s)
+    }
+
+    /** Replaces an item, for an edit. [retie] ties its points again, for points the person moved. */
+    fun replace(item: SketchItem, retie: Boolean = false) = background { s ->
+        val next = if (retie) anchorItem(item, legs) else item
+        s.commit(listOf(SketchOp.Replace(next)))?.let { e -> onMain { notice = "Not saved yet (${e.message}); kept on screen and retried." } }
+        snapshotIfDue(s)
+    }
+
+    fun remove(ids: Collection<Long>) = background { s ->
+        if (ids.isEmpty()) return@background
+        s.commit(ids.map { SketchOp.Remove(it) })?.let { e -> onMain { notice = "Not saved yet (${e.message}); kept on screen and retried." } }
+        snapshotIfDue(s)
+    }
+
+    /**
+     * Several changes as one undo step, used by the eraser (which can shorten, split and remove
+     * items in one stroke). New items (id 0) get ids here and keep the ties of their points.
+     */
+    fun edit(ops: List<SketchOp>) = background { s ->
+        if (ops.isEmpty()) return@background
+        val fixed = ops.map { if (it is SketchOp.Add && it.item.id <= 0) SketchOp.Add(it.item.withId(s.newId())) else it }
+        s.commit(fixed)?.let { e -> onMain { notice = "Not saved yet (${e.message}); kept on screen and retried." } }
+        snapshotIfDue(s)
+    }
+
+    fun undo() = background { s -> s.undo(); snapshotIfDue(s) }
+    fun redo() = background { s -> s.redo(); snapshotIfDue(s) }
+    fun retry() = background { s -> val left = s.retryPending(); onMain { notice = if (left == 0) "Sketch saved." else "$left changes still not saved." } }
+
+    private fun snapshotIfDue(s: SketchStore) {
+        if (s.snapshotDue) s.snapshot(renderer, centreline, title)
+    }
+
+    /** New station positions for this view. */
+    fun updateLegs(frames: LegFrames, line: SketchSvg.Centreline) {
+        legs = frames
+        centreline = line
+        io.execute { store?.let { checkLayout(it, frames) } }
+    }
+
+    private fun checkLayout(s: SketchStore, frames: LegFrames) {
+        val r = Relayout.compute(s.all, frames)
+        onMain {
+            when {
+                r.isEmpty -> { pending = null }
+                held -> pending = r
+                r.needsPreview -> pending = r
+                penDown -> waitingForPen = r
+                else -> apply(r)
+            }
+        }
+    }
+
+    /** The pen was lifted: apply a small position change that was waiting. */
+    fun penUp() {
+        penDown = false
+        waitingForPen?.let { waitingForPen = null; if (!held) apply(it) }
+    }
+
+    /** Applies new positions as one change, so Undo brings the old shape back. */
+    fun applyPending() {
+        val r = pending ?: return
+        held = false
+        pending = null
+        apply(r)
+    }
+
+    /** Keep for now: the sketch stays where it is until the person chooses Update. */
+    fun hold() { held = true }
+
+    private fun apply(r: Relayout.Result) = background { s ->
+        // Work it out again on the latest sketch, in case it changed meanwhile.
+        val fresh = Relayout.compute(s.all, legs)
+        if (!fresh.isEmpty) s.commit(fresh.changes.map { SketchOp.Replace(it.second) })
+        snapshotIfDue(s)
+        if (r.retied > 0) onMain { notice = "${r.retied} drawn items lost their leg and were tied to the nearest one. They are marked for a look." }
+    }
+
+    /** Writes the SVG and stops. Called when the sketch screen closes. */
+    fun close(done: () -> Unit = {}) {
+        io.execute {
+            store?.let {
+                try { it.snapshot(renderer, centreline, title) } catch (e: Exception) {
+                    onMain { notice = "The sketch picture could not be written (${e.message}); every stroke is still in its log." }
+                }
+            }
+            onMain(done)
+        }
+        io.shutdown()
+    }
+}

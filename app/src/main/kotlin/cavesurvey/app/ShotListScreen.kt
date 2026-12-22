@@ -76,7 +76,7 @@ fun ShotListScreen(model: AppModel) {
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         SurvexStrip(model)
-                        Controls(next, onByHand = { adding = true }, onPlot = { model.openPlot() })
+                        Controls(next, onByHand = { adding = true }, onPlot = { model.openPlot() }, onSketch = { model.openSketch() })
                     }
                 }
             } else {
@@ -84,7 +84,7 @@ fun ShotListScreen(model: AppModel) {
                 Column(Modifier.fillMaxWidth().background(Field.panel).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SurvexStrip(model)
-                    Controls(next, onByHand = { adding = true }, onPlot = { model.openPlot() }, compact = true)
+                    Controls(next, onByHand = { adding = true }, onPlot = { model.openPlot() }, onSketch = { model.openSketch() }, compact = true)
                 }
             }
         }
@@ -197,7 +197,7 @@ private fun ShotRow(s: Shot, wide: Boolean, onTap: () -> Unit) {
 }
 
 @Composable
-private fun Controls(next: Pair<String, String>, onByHand: () -> Unit, onPlot: () -> Unit, compact: Boolean = false) {
+private fun Controls(next: Pair<String, String>, onByHand: () -> Unit, onPlot: () -> Unit, onSketch: () -> Unit = {}, compact: Boolean = false) {
     val nextLeg: @Composable (Modifier) -> Unit = { m ->
         Text(
             "Next leg ${next.first} → ${next.second}", m,
@@ -209,6 +209,8 @@ private fun Controls(next: Pair<String, String>, onByHand: () -> Unit, onPlot: (
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             nextLeg(Modifier.weight(1f))
             BigButton("Lineplot", onPlot)
+            Spacer(Modifier.size(8.dp))
+            BigButton("Sketch", onSketch)
         }
     } else {
         nextLeg(Modifier)
@@ -231,6 +233,7 @@ private fun Controls(next: Pair<String, String>, onByHand: () -> Unit, onPlot: (
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { buttons(Modifier.fillMaxWidth()) }
         Spacer(Modifier.size(8.dp))
         BigButton("Lineplot", onPlot, Modifier.fillMaxWidth())
+        BigButton("Sketch", onSketch, Modifier.fillMaxWidth())
     }
 }
 

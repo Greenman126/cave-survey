@@ -110,5 +110,9 @@ fun AppRoot(model: AppModel, onAskPermission: () -> Unit, onAllowAccess: () -> U
             val method = remember(survex) { CavernLayout(survex) }
             PlotScreen(model, method = method)
         }
+        Screen.Sketch -> {
+            BackHandler { model.closeSketch() }
+            SketchScreen(model)
+        }
     }
 }

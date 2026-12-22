@@ -5,7 +5,15 @@ import cavesurvey.core.Shot
 /** A point on the extended profile: [s] metres along the unrolled passage, [z] metres up. */
 data class Sz(val s: Double, val z: Double)
 
-data class ProfileLeg(val from: String, val to: String, val start: Sz, val end: Sz, val closesLoop: Boolean)
+data class ProfileLeg(
+    val from: String,
+    val to: String,
+    val start: Sz,
+    val end: Sz,
+    val closesLoop: Boolean,
+    /** The shots the leg was worked out from, as in [PlotLeg]; the sketch ties strokes to them. */
+    val shotIds: List<Long> = emptyList(),
+)
 
 data class ProfileSplay(val from: String, val start: Sz, val end: Sz)
 
@@ -60,13 +68,13 @@ object ExtendedProfile {
                     val here = place[at]!!
                     val there = Sz(here.s + dir * h, here.z + v.z)
                     if (next in place) {
-                        legs += ProfileLeg(at, next, here, there, closesLoop = true)
+                        legs += ProfileLeg(at, next, here, there, closesLoop = true, shotIds = l.shotIds)
                     } else {
                         place[next] = there
                         direction[next] = if (dir == 0.0) (direction[at] ?: 1.0) else dir
                         if (h > 1e-9) heading[next] = v.x / h to v.y / h else heading[at]?.let { heading[next] = it }
                         if (heading[at] == null && h > 1e-9) heading[at] = v.x / h to v.y / h
-                        legs += ProfileLeg(at, next, here, there, closesLoop = false)
+                        legs += ProfileLeg(at, next, here, there, closesLoop = false, shotIds = l.shotIds)
                         stack.addLast(next)
                     }
                 }

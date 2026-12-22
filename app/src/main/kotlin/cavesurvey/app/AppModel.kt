@@ -26,6 +26,8 @@ sealed class Screen {
     data object Shots : Screen()
     /** The lineplot of the open survey. Read only. */
     data object Plot : Screen()
+    /** The sketch of the open survey, plan or profile. */
+    data object Sketch : Screen()
 }
 
 data class RecoveryReport(
@@ -300,6 +302,29 @@ class AppModel(
     fun closePlot() {
         screen = if (survey != null) Screen.Shots else Screen.Surveys
     }
+
+    /** The open survey's sketches, one per view, opened when first shown. */
+    private val sketches = HashMap<cavesurvey.core.sketch.SketchView, SketchSession>()
+    var sketchView by mutableStateOf(cavesurvey.core.sketch.SketchView.PLAN)
+
+    fun sketch(view: cavesurvey.core.sketch.SketchView): SketchSession? {
+        val s = survey ?: return null
+        return sketches.getOrPut(view) { SketchSession(s.folder, s.info.name, view).also { it.open() } }
+    }
+
+    fun openSketch() {
+        if (survey != null) screen = Screen.Sketch
+    }
+
+    /** Leaves the sketch screen; each open sketch writes its SVG file on its own thread. */
+    fun closeSketch() {
+        for (s in sketches.values) s.close()
+        sketches.clear()
+        screen = if (survey != null) Screen.Shots else Screen.Surveys
+    }
+
+    /** Where the sketch toolbar file lives: next to the survey folders. */
+    val toolbarRoot: File get() = app.surveyRoot
 
     fun closeSurvey() {
         val s = survey

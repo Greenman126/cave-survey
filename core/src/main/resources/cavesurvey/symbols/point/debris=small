@@ -1,0 +1,24 @@
+encoding utf-8
+symbol point
+name debris_small
+th_name debris:small
+group debris
+sketch_picker_category speleoclasts
+sketch_search_terms small breakdown scree
+orientation yes
+color 0xffffff
+path
+  moveTo -2.284 -4.659
+  cubicTo -3.023 -4.534 -5.852 -4.045 -6.5 -3.318
+  cubicTo -5.659 -1.841 -3.932 -0.807 -2.648 -1.068
+  cubicTo -2.455 -2.045 -2.216 -3.443 -2.227 -4.545
+  moveTo 2.42 0.773
+  cubicTo 0.693 0.966 -0.159 2.375 0.409 4.148
+  cubicTo 1.193 4.568 2.25 4.659 3.045 4.409
+  cubicTo 3.773 3 4.239 1.261 2.807 0.795
+  moveTo 4.239 -4.011
+  cubicTo 3.5 -2.511 4.182 -1.227 5.773 -1.023
+  cubicTo 6.057 -1.648 6.318 -2.432 6.5 -3.091
+  cubicTo 5.716 -3.375 5.011 -3.625 4.239 -4.011
+endpath
+endsymbol
