@@ -16,7 +16,7 @@ without touching shot entry, storage or Survex.
 | `LiveShots`, `SurveyInstrumentHost` | `core/.../instrument/LiveShots.kt` | Names stations and makes legs; saves into the open survey. |
 | `InstrumentLedger` | `core/.../instrument/InstrumentLedger.kt` | Which survey each instrument last sent readings into. |
 | `SimulatedBric4` | `core/.../instrument/SimulatedBric4.kt` | A pretend BRIC4 for the tests and for trying the screens (debug builds list it as "Practice BRIC4"). |
-| `InstrumentController`, `InstrumentPanel` | `app/.../instrument/` | Finding, permissions, connecting, and the box on the shot list. |
+| `InstrumentController`, `InstrumentButton` | `app/.../instrument/` | Finding, permissions and connecting; the instrument button at the top of the shot list (green dot connected, red not). A tap opens connecting; a long press also shows the remote Shot, Scan, Laser and Get missed buttons. |
 
 The interface uses callbacks on one driver thread rather than Kotlin coroutines, so the core
 stays free of libraries and every test runs on any computer.
@@ -65,7 +65,7 @@ After a drop the app tries again quickly three times (after 1, 2 and 4 seconds).
 BRIC4 still can't be reached, it asks Android to wait for it in the background at low power
 and reconnect the moment it is back in range (Android's "auto connect"). Every 60 seconds of
 waiting it also makes one quick try, because the background wait can stall on some phones and
-tablets. Disconnect ends the wait. Shots taken meanwhile come in from the BRIC4's memory, as
+tablets. Disconnect (behind the instrument button) ends the wait. Shots taken meanwhile come in from the BRIC4's memory, as
 below. To be confirmed on the Tab Active2: how soon it reconnects after walking back into range.
 
 ## No shot lost
@@ -103,7 +103,7 @@ Known limits:
 | 8 to 11 (Tab Active2 is on 9) | Location permission and Location switched on; Android finds no Bluetooth devices otherwise. The app never reads the location. |
 | 12 and later | Nearby devices permission (`BLUETOOTH_SCAN` with `neverForLocation`, `BLUETOOTH_CONNECT`) |
 
-The app asks for these the first time Find BRIC4 is tapped, offers to turn Bluetooth on, and
+The app asks for these the first time the instrument button is tapped, offers to turn Bluetooth on, and
 points to Location settings when needed.
 
 ## To try with a real BRIC4

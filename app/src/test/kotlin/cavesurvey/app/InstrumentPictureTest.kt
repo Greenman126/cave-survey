@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import cavesurvey.app.instrument.FoundInstrument
+import cavesurvey.app.instrument.InstrumentSheet
 import cavesurvey.core.ShotKind
 import cavesurvey.core.SurveyFolder
 import cavesurvey.core.SurveyInfo
@@ -119,5 +120,26 @@ class InstrumentPictureTest {
         captureRoboImage("build/screenshots/bric4-not-connected-sideways-960dp.png") {
             FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { ShotListScreen(m) } }
         }
+    }
+
+    /** What a tap on the instrument button opens before any instrument has been used. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun instrumentSheetOnAPhone() {
+        val m = model()
+        m.showSurvey(survey())
+        waitUntil("Survex") { !m.survexBusy && m.survex != null }
+        captureRoboImage("build/screenshots/bric4-sheet-phone-411dp.png") {
+            FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { InstrumentSheet(m.instrument, {}) } }
+        }
+    }
+
+    /** What a long press opens while connected: the remote buttons as well. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun remoteButtonsOnAPhone() {
+        val (m, _) = connectedWithShots()
+        captureRoboImage("build/screenshots/bric4-remote-phone-411dp.png") {
+            FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { InstrumentSheet(m.instrument, {}, remote = true) } }
+        }
+        m.instrument.disconnect()
     }
 }
