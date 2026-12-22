@@ -1,14 +1,11 @@
 package cavesurvey.core
 
-import java.io.BufferedReader
 import java.io.File
 import java.nio.file.Files
 import java.time.LocalDate
-import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -81,27 +78,8 @@ class CrashTest {
     }
 
     /** Starts the stand-in app, waits for its first ACK, lets it run [ms] more, then kills it. */
-    private fun runAndKill(args: List<String>, ms: Long): List<String> {
-        val javaBin = File(System.getProperty("java.home"), "bin/java").path
-        val cmd = listOf(javaBin, "-cp", System.getProperty("java.class.path"), CrashHarness::class.java.name) + args
-        val p = ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.INHERIT).start()
-        val lines = java.util.Collections.synchronizedList(ArrayList<String>())
-        val firstAck = java.util.concurrent.CountDownLatch(1)
-        val reader = Thread {
-            val br: BufferedReader = p.inputStream.bufferedReader()
-            while (true) {
-                val l = br.readLine() ?: break
-                lines += l
-                if (l.startsWith("ACK")) firstAck.countDown()
-            }
-        }.apply { isDaemon = true; start() }
-        assertTrue(firstAck.await(30, TimeUnit.SECONDS), "the stand-in app never saved anything")
-        Thread.sleep(ms)
-        p.destroyForcibly()                 // SIGKILL: no clean-up code runs
-        assertNotNull(p.waitFor(10, TimeUnit.SECONDS))
-        reader.join(5_000)
-        return lines.toList()
-    }
+    private fun runAndKill(args: List<String>, ms: Long): List<String> =
+        StandIn.run(CrashHarness::class.java, args, killAfter = ms)
 }
 
 /** The stand-in app that [CrashTest] kills. */

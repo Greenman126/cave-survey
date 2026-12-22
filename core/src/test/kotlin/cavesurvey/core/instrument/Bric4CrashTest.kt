@@ -2,12 +2,11 @@ package cavesurvey.core.instrument
 
 import cavesurvey.core.SurveyFolder
 import cavesurvey.core.SurveyInfo
-import java.io.BufferedReader
+import cavesurvey.core.StandIn
 import java.io.File
 import java.nio.file.Files
 import java.time.LocalDate
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -62,31 +61,8 @@ class Bric4CrashTest {
         assertTrue(took > rounds, "the instrument hardly ran; the test proved little")
     }
 
-    private fun run(args: List<String>, killAfter: Long?): List<String> {
-        val javaBin = File(System.getProperty("java.home"), "bin/java").path
-        val cmd = listOf(javaBin, "-cp", System.getProperty("java.class.path"), Bric4CrashHarness::class.java.name) + args
-        val p = ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.INHERIT).start()
-        val lines = java.util.Collections.synchronizedList(ArrayList<String>())
-        val first = CountDownLatch(1)
-        val reader = Thread {
-            val br: BufferedReader = p.inputStream.bufferedReader()
-            while (true) {
-                val l = br.readLine() ?: break
-                lines += l
-                if (l.startsWith("SAVED") || l == "DONE") first.countDown()
-            }
-        }.apply { isDaemon = true; start() }
-        if (killAfter == null) {
-            assertTrue(p.waitFor(60, TimeUnit.SECONDS), "catch-up run hung")
-        } else {
-            assertTrue(first.await(30, TimeUnit.SECONDS), "the stand-in app never saved anything")
-            Thread.sleep(killAfter)
-            p.destroyForcibly()            // SIGKILL: no clean-up code runs
-            assertTrue(p.waitFor(10, TimeUnit.SECONDS), "the stand-in app did not stop")
-        }
-        reader.join(5_000)
-        return lines.toList()
-    }
+    private fun run(args: List<String>, killAfter: Long?): List<String> =
+        StandIn.run(Bric4CrashHarness::class.java, args, killAfter) { it.startsWith("SAVED") || it == "DONE" }
 }
 
 /** The stand-in app that [Bric4CrashTest] kills. */
