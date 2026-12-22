@@ -321,7 +321,7 @@ class AppModel(
 
     fun sketch(view: cavesurvey.core.sketch.SketchView): SketchSession? {
         val s = survey ?: return null
-        return sketches.getOrPut(view) { SketchSession(s.folder, s.info.name, view).also { it.open() } }
+        return sketches.getOrPut(view) { SketchSession(s.folder, s.info.name, view, lengthUnit = s.info.lengthUnit).also { it.open() } }
     }
 
     fun openSketch() {

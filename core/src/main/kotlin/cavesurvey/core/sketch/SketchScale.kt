@@ -1,5 +1,6 @@
 package cavesurvey.core.sketch
 
+import java.io.File
 import java.math.BigDecimal
 import java.math.MathContext
 import kotlin.math.ceil
@@ -33,6 +34,7 @@ object SketchScale {
      * makes the grid jump.
      */
     fun grid(pxPerMetre: Double, unitMetres: Double, minPx: Double, fullPx: Double): Grid {
+        // unitMetres is the finest step: a survey unit, or a graph-paper square at the drawing scale.
         val pxPerUnit = pxPerMetre * unitMetres
         var minorUnits = 10.0.pow(ceil(log10(minPx / pxPerUnit) - 1e-9))
         if (minorUnits * pxPerUnit < minPx * (1 - 1e-9)) minorUnits *= 10
@@ -75,6 +77,46 @@ object SketchScale {
         else -> String.format(java.util.Locale.ROOT, "%.0f cm", maxOf(1.0, metres * 100))
     }
 
+    /**
+     * The graph paper's finest square in page metres at a drawing scale of 1:[ratio]: a tenth
+     * of an inch for feet surveys (10 squares to the inch, bold every inch), a millimetre for
+     * metres surveys (bold every centimetre).
+     */
+    fun paperSquare(ratio: Int, lengthUnit: String): Double =
+        ratio * (if (lengthUnit == "feet") 0.00254 else 0.001)
+
+    /** "20 ft to 1 in", "1:200". */
+    fun ratioLabel(ratio: Int, lengthUnit: String): String =
+        if (lengthUnit == "feet" && ratio % 12 == 0) "${ratio / 12} ft to 1 in" else "1:$ratio"
+
     private fun plain(v: Double): String =
         BigDecimal(v).round(MathContext(6)).stripTrailingZeros().toPlainString()
+}
+
+/**
+ * The paper scale a survey's sketches are drawn for, like 20 ft to the inch (1:240). Line
+ * weights, symbols and lettering are sized in millimetres on that paper, so they come out the
+ * size of pen work on a page at that scale. Kept in the survey's `sketches/drawing-scale.txt`.
+ */
+object DrawingScale {
+    const val FILE = "drawing-scale.txt"
+
+    /** The scales offered, finest first; the first is the default. */
+    fun choices(lengthUnit: String): List<Int> = if (lengthUnit == "feet") listOf(240, 480) else listOf(200, 500)
+
+    fun default(lengthUnit: String): Int = choices(lengthUnit).first()
+
+    /** The survey's drawing scale, or the default for its unit if none was chosen. */
+    fun load(surveyFolder: File, lengthUnit: String): Int {
+        val f = File(File(surveyFolder, "sketches"), FILE)
+        val ratio = runCatching {
+            f.readLines().firstNotNullOfOrNull { l -> l.trim().removePrefix("ratio=").takeIf { l.trim().startsWith("ratio=") }?.toIntOrNull() }
+        }.getOrNull()
+        return ratio?.takeIf { it in 10..100_000 } ?: default(lengthUnit)
+    }
+
+    fun save(surveyFolder: File, ratio: Int) {
+        val dir = File(surveyFolder, "sketches").apply { mkdirs() }
+        cavesurvey.core.Durable.replace(File(dir, FILE), "# cave-survey drawing scale\nratio=$ratio\n".toByteArray(Charsets.UTF_8))
+    }
 }

@@ -167,9 +167,11 @@ fun BackButton(onClick: () -> Unit, description: String = "Back") {
 
 /** Zoom in, zoom out and fit, stacked at the bottom right of a plot or sketch. */
 @Composable
-fun ZoomButtons(zoomIn: () -> Unit, zoomOut: () -> Unit, fit: () -> Unit) {
+fun ZoomButtons(zoomIn: () -> Unit, zoomOut: () -> Unit, fit: () -> Unit, paper: (() -> Unit)? = null) {
     // Each is drawn 44 dp square; with Material's padding they sit 48 dp apart.
-    for ((label, action) in listOf("+" to zoomIn, "−" to zoomOut, "Fit" to fit)) {
+    // Paper, where given, zooms to true paper size at the drawing scale.
+    val buttons = listOf("+" to zoomIn, "−" to zoomOut, "Fit" to fit) + listOfNotNull(paper?.let { "Paper" to it })
+    for ((label, action) in buttons) {
         Button(
             onClick = action,
             modifier = Modifier.size(44.dp),
@@ -177,7 +179,7 @@ fun ZoomButtons(zoomIn: () -> Unit, zoomOut: () -> Unit, fit: () -> Unit) {
             contentPadding = PaddingValues(0.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Field.raised.copy(alpha = 0.92f), contentColor = Field.text),
         ) {
-            Text(label, style = MaterialTheme.typography.labelLarge.copy(fontSize = if (label == "Fit") 14.sp else 20.sp), maxLines = 1)
+            Text(label, style = MaterialTheme.typography.labelLarge.copy(fontSize = when (label) { "Fit" -> 14.sp; "Paper" -> 11.sp; else -> 20.sp }), maxLines = 1)
         }
     }
 }

@@ -10,6 +10,7 @@ import cavesurvey.core.sketch.LegFrames
 import cavesurvey.core.sketch.Relayout
 import cavesurvey.core.sketch.SketchItem
 import cavesurvey.core.sketch.SketchOp
+import cavesurvey.core.sketch.DrawingScale
 import cavesurvey.core.sketch.SketchRenderer
 import cavesurvey.core.sketch.SketchStore
 import cavesurvey.core.sketch.SketchSvg
@@ -33,8 +34,33 @@ class SketchSession(
     val title: String,
     val view: SketchView,
     val library: SymbolLibrary = SymbolLibrary.default,
+    /** The survey's length unit, which picks the drawing scales offered. */
+    val lengthUnit: String = "metres",
 ) {
-    val renderer = SketchRenderer(library)
+    /** The survey's drawing scale, 1:ratio (240 is 20 ft to the inch); shared by plan and profile. */
+    var drawingRatio by mutableIntStateOf(DrawingScale.load(folder, lengthUnit))
+        private set
+    /** Draws items with lines, symbols and lettering sized for paper at [drawingRatio]. */
+    var renderer by mutableStateOf(SketchRenderer(library, drawingRatio))
+        private set
+
+    /** Sets the drawing scale: symbols and line weights follow it; nothing drawn moves. */
+    fun setDrawingScale(ratio: Int) {
+        if (ratio == drawingRatio) return
+        drawingRatio = ratio
+        renderer = SketchRenderer(library, ratio)
+        onIo {
+            try { DrawingScale.save(folder, ratio) } catch (e: Exception) {
+                onMain { notice = "The drawing scale could not be saved (${e.message}); it is used until the sketch closes." }
+            }
+        }
+    }
+
+    /** Reads the drawing scale again, for when the other view (plan or profile) changed it. */
+    fun reloadScale() {
+        val r = DrawingScale.load(folder, lengthUnit)
+        if (r != drawingRatio) { drawingRatio = r; renderer = SketchRenderer(library, r) }
+    }
 
     var items by mutableStateOf<List<SketchItem>>(emptyList())
         private set
