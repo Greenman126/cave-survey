@@ -2,6 +2,7 @@ package cavesurvey.app
 
 import android.Manifest
 import android.bluetooth.BluetoothAdapter
+import cavesurvey.app.backup.SafCardFolder
 import cavesurvey.app.instrument.BluetoothAsker
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -51,6 +52,27 @@ class MainActivity : ComponentActivity() {
         else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     }
 
+    /** The SD card backup's folder picker. The app keeps write access to what is picked. */
+    private val pickCard = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            contentResolver.takePersistableUriPermission(uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        } catch (_: SecurityException) {
+            model.notice = "Android didn't let the app keep using that folder. Try picking the SD card again."
+            return@registerForActivityResult
+        }
+        model.card.choose(uri.toString())
+    }
+
+    private fun openCardPicker() {
+        try {
+            pickCard.launch(SafCardFolder.cardStartUri(this))
+        } catch (_: ActivityNotFoundException) {
+            model.notice = "This tablet has no folder picker, so the SD card backup can't be set up."
+        }
+    }
+
     private val askStorage = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) model.start() else model.needPermission()
     }
@@ -98,7 +120,8 @@ class MainActivity : ComponentActivity() {
                     AppRoot(model, onAskPermission = { askStorage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) },
                         onAllowAccess = { openAccessSettings() },
                         sideways = allowSideways,
-                        onSideways = { allowSideways = it; app.allowSideways = it; applyOrientation() })
+                        onSideways = { allowSideways = it; app.allowSideways = it; applyOrientation() },
+                        onPickCard = { openCardPicker() })
                 }
             }
         }
@@ -148,6 +171,7 @@ class MainActivity : ComponentActivity() {
 fun AppRoot(
     model: AppModel, onAskPermission: () -> Unit, onAllowAccess: () -> Unit = {},
     sideways: Boolean = false, onSideways: (Boolean) -> Unit = {},
+    onPickCard: () -> Unit = {},
 ) {
     when (val s = model.screen) {
         Screen.Loading -> Column(
@@ -163,7 +187,7 @@ fun AppRoot(
         }
         Screen.NeedPermission -> PermissionScreen(onAskPermission)
         is Screen.Recovery -> RecoveryScreen(s.report, model, onAllowAccess)
-        Screen.Surveys -> SurveyListScreen(model, onAllowAccess, sideways, onSideways)
+        Screen.Surveys -> SurveyListScreen(model, onAllowAccess, sideways, onSideways, onPickCard)
         Screen.Shots -> {
             BackHandler { model.closeSurvey() }
             ShotListScreen(model)
