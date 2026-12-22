@@ -151,7 +151,7 @@ class ScrapIndex private constructor(private val entries: Map<Key, Entry>) {
         const val FILE = "scraps.txt"
         const val HEADER = "# cave-survey scraps v1"
         val EMPTY = ScrapIndex(emptyMap())
-        private val LINE = Regex("""^(plan|profile) (\d{1,6})((?: deleted)?)((?: into=\d{1,6})?)(?: name=(.*))?$""")
+        private val LINE = Regex("""^([a-z]+) (\d{1,6})((?: deleted)?)((?: into=\d{1,6})?)(?: name=(.*))?$""")
 
         /** Reads the list; lines it can't read are skipped. A missing file is an empty list. */
         fun load(surveyFolder: File): ScrapIndex {
@@ -164,7 +164,7 @@ class ScrapIndex private constructor(private val entries: Map<Key, Entry>) {
             val out = LinkedHashMap<Key, Entry>()
             for (raw in text.lines()) {
                 val m = LINE.matchEntire(raw.trimEnd('\r')) ?: continue
-                val view = SketchView.entries.firstOrNull { it.word == m.groupValues[1] } ?: continue
+                val view = SketchView.of(m.groupValues[1]) ?: continue
                 val n = m.groupValues[2].toIntOrNull()?.takeIf { it >= 1 } ?: continue
                 val e = Entry(
                     name = Scraps.cleanName(m.groups[5]?.value),

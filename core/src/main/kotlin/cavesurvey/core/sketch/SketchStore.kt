@@ -47,7 +47,7 @@ class SketchStore private constructor(
         fun open(surveyFolder: File, view: SketchView, clock: Clock = Clock.systemUTC(), scrap: Int = 1): SketchStore =
             SketchStore(surveyFolder, view, clock, scrap).also { it.load(readOnly = false) }
 
-        private val SCRAP_FILE = Regex("""^(plan|profile)-(\d{1,6})\.(svg|log)$""")
+        private val SCRAP_FILE = Regex("""^(plan|profile|projected)-(\d{1,6})\.(svg|log)$""")
 
         /**
          * The scraps of [view] that have files and are not deleted, in order (1, 2, 5...).

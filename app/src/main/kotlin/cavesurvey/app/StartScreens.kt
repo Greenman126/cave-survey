@@ -167,15 +167,33 @@ fun SurveyListScreen(
     onPickCard: () -> Unit = {},
 ) {
     var creating by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // Survex and Compass files have no proper file type on Android, so the picker shows every file.
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) model.readImport { readPickedFile(context, uri) }
+    }
+    val importButton: @Composable () -> Unit = {
+        BigButton(if (model.importBusy && model.importing == null) "Reading…" else "Import",
+            { pick.launch(arrayOf("*/*")) }, enabled = !model.importBusy)
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Surveys", style = MaterialTheme.typography.titleLarge, color = Field.text, modifier = Modifier.weight(1f))
-            // The screen stays upright unless this is on; it shows an amber edge when on.
-            ToolButton("Stats", { model.openAllStats() })
-            Spacer(Modifier.size(8.dp))
-            ToolButton("Allow sideways", { onSideways(!sideways) }, on = sideways, solid = false)
-            Spacer(Modifier.size(8.dp))
-            BigButton("New survey", { creating = true }, primary = true)
+        androidx.compose.foundation.layout.BoxWithConstraints {
+            val narrow = maxWidth < 600.dp
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Surveys", style = MaterialTheme.typography.titleLarge, color = Field.text, modifier = Modifier.weight(1f))
+                    ToolButton("Stats", { model.openAllStats() })
+                    Spacer(Modifier.size(8.dp))
+                    // The screen stays upright unless this is on; it shows an amber edge when on.
+                    ToolButton("Allow sideways", { onSideways(!sideways) }, on = sideways, solid = false)
+                    Spacer(Modifier.size(8.dp))
+                    if (!narrow) { importButton(); Spacer(Modifier.size(8.dp)) }
+                    BigButton("New survey", { creating = true }, primary = true)
+                }
+                // On a phone there is no room for another button beside the title.
+                if (narrow) Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End) { importButton() }
+            }
         }
         cavesurvey.app.backup.CardBackupRow(model, onPickCard)
         if (model.lowStorage) Notice("Storage is nearly full. Free some space before a long trip.")
@@ -221,6 +239,10 @@ fun SurveyListScreen(
     if (creating) NewSurveyDialog(onDismiss = { creating = false }) { info ->
         creating = false
         model.createSurvey(info)
+    }
+    model.importing?.let { r ->
+        ImportDialog(r, model.surveys.map { it.name }.toSet(), model.importBusy,
+            onDismiss = { model.cancelImport() }, onImport = { model.importSurveys() })
     }
 }
 

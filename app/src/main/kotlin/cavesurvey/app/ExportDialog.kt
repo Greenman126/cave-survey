@@ -71,7 +71,7 @@ fun ExportDialog(survey: SurveyFolder, survex: SurvexResult?, onDismiss: () -> U
                         SketchDrawing.load(survey.folder, it, survey.info, shots, survex)
                     }
                     if (formats.any { it.sketch }) {
-                        if (sketches.isEmpty()) notes += "Nothing is drawn in the plan or profile yet, so there are no sketch files."
+                        if (sketches.isEmpty()) notes += "Nothing is drawn in the plan or either profile yet, so there are no sketch files."
                         sketches.mapNotNullTo(notes) { it.note }
                     }
                     SurveyExport.writeAll(survey.folder, ExportFormat.entries.filter { it in formats },

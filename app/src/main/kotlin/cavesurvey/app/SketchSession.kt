@@ -21,6 +21,7 @@ import cavesurvey.core.sketch.SketchRenderer
 import cavesurvey.core.sketch.SketchStore
 import cavesurvey.core.sketch.SketchSvg
 import cavesurvey.core.sketch.SketchView
+import cavesurvey.core.sketch.ProjectedFacing
 import cavesurvey.core.sketch.SymbolLibrary
 import cavesurvey.core.sketch.anchorItem
 import java.io.File
@@ -61,6 +62,24 @@ class SketchSession(
         onIo {
             try { DrawingScale.save(folder, ratio) } catch (e: Exception) {
                 onMain { notice = "The drawing scale could not be saved (${e.message}); it is used until the sketch closes." }
+            }
+        }
+    }
+
+    /**
+     * The bearing the projected profile faces (null until one is chosen, and for the other
+     * views). Kept in sketches/projected-facing.txt; see [ProjectedFacing].
+     */
+    var facing by mutableStateOf(if (view == SketchView.PROJECTED) runCatching { ProjectedFacing.load(folder) }.getOrNull() else null)
+        private set
+
+    /** Turns the projected profile to face [bearing]; what is drawn follows through [updateLegs]. */
+    fun setFacing(bearing: Double) {
+        if (view != SketchView.PROJECTED || bearing == facing) return
+        facing = bearing
+        onIo {
+            try { ProjectedFacing.save(folder, bearing) } catch (e: Exception) {
+                onMain { notice = "The projected profile's bearing could not be saved (${e.message}); it is used until the sketch closes." }
             }
         }
     }

@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -62,6 +61,26 @@ import cavesurvey.core.Lengths
 import cavesurvey.core.plot.Profile
 import cavesurvey.core.plot.SimpleTraverse
 import cavesurvey.core.plot.SurveyLayout
+import cavesurvey.core.plot.ProjectedProfile
+import cavesurvey.core.plot.Reach
+import cavesurvey.core.plot.Turn
+import cavesurvey.core.plot.Xyz
+import cavesurvey.core.plot.normalizeBearing
+import cavesurvey.core.sketch.ProjectedFacing
+import kotlinx.coroutines.delay
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculateCentroidSize
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.input.pointer.positionChanged
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.log10
@@ -69,7 +88,17 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
-enum class PlotView { PLAN, PROFILE }
+/**
+ * The lineplot's views: the plan, the extended profile (unrolled along the passage), the
+ * projected profile (seen from the side facing a bearing the person picks) and the 3D view,
+ * which turns the whole survey in the hand.
+ */
+enum class PlotView(val label: String) {
+    PLAN("Plan"), PROFILE("Profile"), PROJECTED("Projected"), TURN("3D");
+
+    /** Views drawn by turning the survey ([Turn]) rather than laid flat. */
+    val turns: Boolean get() = this == PROJECTED || this == TURN
+}
 
 /**
  * Everything the plot draws, in metres with y up: east and north for the plan, distance
@@ -85,9 +114,23 @@ private class Drawing(
     val splays: List<Offset>,
     val bounds: Rect?,
     val origin: String?,
+    /** Legs on the far side of a turning view, drawn fainter so the near side reads in front. */
+    val far: List<Offset> = emptyList(),
+    /**
+     * The plot fits itself to the screen again when this changes. A turning view keeps the
+     * same key (and the same bounds) at every turn, so it turns in place instead of jumping.
+     */
+    val fitKey: Any? = null,
+    /** The turn this was drawn at, for the compass axes; null for the plan and extended profile. */
+    val turn: Turn? = null,
 )
 
-private class PlotData(val layout: Layout, val profile: Profile)
+private class PlotData(val layout: Layout, val profile: Profile) {
+    /** How far the survey reaches from its middle, for keeping turning views on screen. */
+    val reach: Reach = Reach.of(layout)
+    /** The bearing that sees the cave broadside. */
+    val bestFacing: Double = ProjectedProfile.bestFacing(layout)
+}
 
 /**
  * The lineplot: plan and extended profile of the survey's legs and splays. It only reads the
@@ -97,7 +140,14 @@ private class PlotData(val layout: Layout, val profile: Profile)
  * place in a later phase.
  */
 @Composable
-fun PlotScreen(model: AppModel, method: SurveyLayout = SimpleTraverse, initialView: PlotView = PlotView.PLAN) {
+fun PlotScreen(
+    model: AppModel,
+    method: SurveyLayout = SimpleTraverse,
+    initialView: PlotView = PlotView.PLAN,
+    /** For the screen pictures: start at this bearing, and hold the swivel tipped as if being picked. */
+    initialFacing: Double? = null,
+    holdSwivel: Boolean = false,
+) {
     val survey = model.survey ?: return
     val data = remember(model.revision, method) {
         runCatching {
@@ -113,7 +163,46 @@ fun PlotScreen(model: AppModel, method: SurveyLayout = SimpleTraverse, initialVi
     val plot = data.getOrNull()
     // Positions are in metres; lengths are shown in the survey's own unit.
     val unit = survey.info.lengthUnit
-    val drawing = remember(plot, view) { plot?.let { if (view == PlotView.PLAN) planDrawing(it.layout) else profileDrawing(it) } }
+    // The projected profile's bearing: the projected sketch's if one is saved, else broadside to
+    // the cave. Changing it here is only a look; it is not saved (the sketch has its own Facing).
+    val savedFacing = remember(survey.folder) { runCatching { ProjectedFacing.load(survey.folder) }.getOrNull() }
+    var facing by remember { mutableStateOf(initialFacing ?: savedFacing) }
+    val shownFacing = facing ?: savedFacing ?: plot?.bestFacing ?: 0.0
+    // Picking a bearing tips the plot forward so it is seen swivelling, then it settles level.
+    var picking by remember { mutableStateOf(holdSwivel) }
+    var pickTouch by remember { mutableIntStateOf(0) }
+    LaunchedEffect(pickTouch) {
+        if (pickTouch > 0 && !holdSwivel) { delay(SWIVEL_SETTLE_MS); picking = false }
+    }
+    val swivelTilt by animateFloatAsState(if (picking) SWIVEL_TILT else 0f, tween(350), label = "swivel")
+    // The 3D view: its own bearing and how far it looks down; it starts looking the same way as the projected profile.
+    var turnFacing by remember { mutableStateOf<Double?>(initialFacing) }
+    var turnTilt by remember { mutableDoubleStateOf(30.0) }
+    var spin by remember { mutableStateOf(false) }
+    val shownTurnFacing = turnFacing ?: shownFacing
+    LaunchedEffect(spin, view) {
+        if (!spin || view != PlotView.TURN) return@LaunchedEffect
+        var last = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            turnFacing = normalizeBearing((turnFacing ?: shownFacing) + (now - last) / 1e9 * 24.0)
+            last = now
+        }
+    }
+    val turn = when (view) {
+        PlotView.PROJECTED -> Turn(shownFacing, swivelTilt.toDouble())
+        PlotView.TURN -> Turn(shownTurnFacing, turnTilt)
+        else -> null
+    }
+    val drawing = remember(plot, view, turn) {
+        plot?.let {
+            when (view) {
+                PlotView.PLAN -> planDrawing(it.layout)
+                PlotView.PROFILE -> profileDrawing(it)
+                PlotView.PROJECTED, PlotView.TURN -> turnDrawing(it, turn!!, view)
+            }
+        }
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 720.dp
@@ -137,7 +226,21 @@ fun PlotScreen(model: AppModel, method: SurveyLayout = SimpleTraverse, initialVi
             }
             if (!wide) {
                 ViewToggles(view, { view = it; selected = null }, showSplays, { showSplays = it },
-                    showLabels, { showLabels = it }, Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 4.dp))
+                    showLabels, { showLabels = it },
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 8.dp, end = 8.dp, bottom = 4.dp))
+            }
+            if (view == PlotView.PROJECTED && plot != null) {
+                FacingPicker(shownFacing, plot.bestFacing, { facing = it }, { picking = true; pickTouch++ },
+                    Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 6.dp))
+            }
+            if (view == PlotView.TURN && plot != null) {
+                TurnControls(
+                    onTop = { spin = false; turnFacing = 0.0; turnTilt = 90.0 },
+                    onSide = { spin = false; turnTilt = 0.0 },
+                    spin = spin, onSpin = { spin = !spin },
+                    readout = "${facingLabel(shownTurnFacing)} · looking ${fmt(kotlin.math.abs(turnTilt), 0)}° ${if (turnTilt >= 0) "down" else "up"}",
+                    modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 6.dp),
+                )
             }
             HorizontalDivider(color = Field.line)
             Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
@@ -147,6 +250,11 @@ fun PlotScreen(model: AppModel, method: SurveyLayout = SimpleTraverse, initialVi
                     drawing == null || drawing.names.isEmpty() ->
                         Message("No shots to draw yet. Add a leg on the shot list and it shows here.")
                     else -> PlotCanvas(drawing, view, showSplays, showLabels, selected, { selected = it }, unit,
+                        onTurn = { dx, dy ->
+                            spin = false
+                            turnFacing = normalizeBearing((turnFacing ?: shownFacing) + dx)
+                            turnTilt = (turnTilt + dy).coerceIn(-90.0, 90.0)
+                        },
                         info = { InfoPanel(plot!!, view, selected, unit) })
                 }
             }
@@ -163,11 +271,22 @@ private fun ViewToggles(
 ) {
     // Plan and Profile fill amber when chosen; Splays and Labels are switches with an amber edge when on.
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        ToolButton("Plan", { onView(PlotView.PLAN) }, on = view == PlotView.PLAN)
-        ToolButton("Profile", { onView(PlotView.PROFILE) }, on = view == PlotView.PROFILE)
+        for (v in PlotView.entries) ToolButton(v.label, { onView(v) }, on = view == v)
         Spacer(Modifier.size(6.dp))
         ToolButton("Splays", { onSplays(!splays) }, on = splays, solid = false)
         ToolButton("Labels", { onLabels(!labels) }, on = labels, solid = false)
+    }
+}
+
+/** Under the 3D view's toolbar: look straight down or level, spin slowly, and which way it is turned. */
+@Composable
+private fun TurnControls(onTop: () -> Unit, onSide: () -> Unit, spin: Boolean, onSpin: () -> Unit, readout: String, modifier: Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        ToolButton("Top", onTop)
+        ToolButton("Level", onSide)
+        ToolButton("Spin", onSpin, on = spin, solid = false)
+        Spacer(Modifier.size(4.dp))
+        Text(readout, style = MaterialTheme.typography.bodySmall, color = Field.muted, maxLines = 2)
     }
 }
 
@@ -187,6 +306,8 @@ private fun PlotCanvas(
     selected: String?,
     onSelect: (String?) -> Unit,
     unit: String,
+    /** Called as one finger drags the 3D view: degrees to turn the bearing and the tilt by. */
+    onTurn: (Double, Double) -> Unit,
     info: @Composable () -> Unit,
 ) {
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
@@ -201,6 +322,8 @@ private fun PlotCanvas(
     val labels = remember(drawing) { HashMap<String, TextLayoutResult>() }
     val current by rememberUpdatedState(drawing)
     val select by rememberUpdatedState(onSelect)
+    val turnBy by rememberUpdatedState(onTurn)
+    val turning by rememberUpdatedState(view == PlotView.TURN)
 
     /** Shows the whole survey in the part of the screen the buttons and notes leave clear. */
     fun fit() {
@@ -226,7 +349,7 @@ private fun PlotCanvas(
         scale = next
     }
 
-    LaunchedEffect(drawing) { fit() }
+    LaunchedEffect(drawing.fitKey ?: drawing) { fit() }
 
     Box(Modifier.fillMaxSize()) {
         Canvas(
@@ -234,9 +357,37 @@ private fun PlotCanvas(
                 // Fit as soon as the size is known, so the first frame drawn already shows the whole survey.
                 .onSizeChanged { if (it != canvasSize) { canvasSize = it; fit() } }
                 .pointerInput(Unit) {
-                    detectTransformGestures { centroid, move, zoom, _ ->
-                        if (zoom != 1f) zoomBy(zoom, centroid)
-                        pan += move
+                    // Two fingers move and zoom. One finger moves the plot, or in the 3D view turns it:
+                    // across turns it round, up and down tips it.
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        var moved = 0f
+                        var zoomed = 1f
+                        var started = false
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val down = event.changes.count { it.pressed }
+                            if (down == 0 || event.changes.any { it.isConsumed }) break
+                            val zoom = event.calculateZoom()
+                            val move = event.calculatePan()
+                            if (!started) {
+                                moved += move.getDistance()
+                                zoomed *= zoom
+                                val span = event.calculateCentroidSize(useCurrent = false)
+                                started = moved > viewConfiguration.touchSlop ||
+                                    kotlin.math.abs(1 - zoomed) * span > viewConfiguration.touchSlop
+                            }
+                            if (started) {
+                                if (down == 1 && turning) {
+                                    turnBy(move.x / density * 0.5, move.y / density * 0.5)
+                                } else {
+                                    val centroid = event.calculateCentroid(useCurrent = false)
+                                    if (zoom != 1f) zoomBy(zoom, centroid)
+                                    pan += move
+                                }
+                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                            }
+                        }
                     }
                 }
                 .pointerInput(Unit) {
@@ -264,6 +415,9 @@ private fun PlotCanvas(
                 if (showSplays && drawing.splays.isNotEmpty()) {
                     drawPoints(drawing.splays, PointMode.Lines, Field.muted.copy(alpha = 0.6f),
                         strokeWidth = 1.2f * px / scale, cap = StrokeCap.Round)
+                }
+                if (drawing.far.isNotEmpty()) {
+                    drawPoints(drawing.far, PointMode.Lines, Field.text.copy(alpha = 0.42f), strokeWidth = 2f * px / scale, cap = StrokeCap.Round)
                 }
                 drawPoints(drawing.legs, PointMode.Lines, Field.text, strokeWidth = 2.5f * px / scale, cap = StrokeCap.Round)
                 if (drawing.surface.isNotEmpty()) {
@@ -313,6 +467,7 @@ private fun PlotCanvas(
 
             scaleBar(scale, px, unit, measurer.measure(barLabel(scale, px, unit), smallStyle))
             if (view == PlotView.PLAN) northArrow(px, measurer.measure("N", labelStyle))
+            drawing.turn?.let { turnGizmo(it, px, measurer, smallStyle.copy(fontWeight = FontWeight.SemiBold), Offset(size.width - 44f * px, 52f * px)) }
         }
 
         Box(Modifier.align(Alignment.BottomStart).padding(10.dp).padding(end = 64.dp).onSizeChanged {
@@ -348,7 +503,13 @@ private fun InfoPanel(plot: PlotData, view: PlotView, selected: String?, unit: S
                 "(${fmt(worst.relative * 100, 1)}%)" + if (others > 0) ", and ${plural(others, "other loop")}" else "")
         }
         addAll(layout.notes)
-        if (s == null) add(if (view == PlotView.PLAN) "Tap a station to see where it is." else "Extended profile, unrolled left to right.")
+        if (s == null) add(when (view) {
+            PlotView.PLAN -> "Tap a station to see where it is."
+            PlotView.PROFILE -> "Extended profile, unrolled left to right."
+            // Kept the same at every bearing, so the panel doesn't change size (and refit the plot) while the bearing is picked.
+            PlotView.PROJECTED -> "Projected profile: seen from the side, nothing unrolled. Passages running towards you are drawn shorter."
+            PlotView.TURN -> "Drag to turn the cave, two fingers to move and zoom. Fainter legs are behind."
+        })
         add(if (layout.method == SimpleTraverse.METHOD) "Simple traverse for now, loops not adjusted. Survex comes later."
             else "Positions: ${layout.method}.")
     }
@@ -425,6 +586,45 @@ private fun profileDrawing(d: PlotData): Drawing {
         splays += Offset(s.end.s.toFloat(), s.end.z.toFloat())
     }
     return Drawing(names, stations, legs, emptyList(), closers, splays, bounds(stations + splays + closers), d.layout.origin)
+}
+
+/**
+ * The survey turned to [turn], centred on its middle. Its bounds are the same at every turn: for
+ * the projected profile the horizontal reach across and the depth range up and down (exactly
+ * what a level view needs at any bearing), for the 3D view the reach every way. So turning
+ * never changes the zoom.
+ */
+private fun turnDrawing(d: PlotData, turn: Turn, view: PlotView): Drawing {
+    val l = d.layout
+    val r = d.reach
+    fun at(p: Xyz): Pair<Offset, Double> {
+        val s = turn.see(p - r.centre)
+        return Offset(s.x.toFloat(), s.y.toFloat()) to s.depth
+    }
+    val names = l.stations.keys.toList()
+    val stations = names.map { at(l.stations[it]!!.at).first }
+    val depthCue = turn.tilt.let { kotlin.math.abs(it) > 0.5 && kotlin.math.abs(it) < 89.5 } || view == PlotView.TURN
+    val legs = ArrayList<Offset>()
+    val far = ArrayList<Offset>()
+    val surface = ArrayList<Offset>()
+    for (leg in l.legs) {
+        val (a, da) = at(leg.start)
+        val (b, db) = at(leg.end)
+        val target = when {
+            leg.surface -> surface
+            depthCue && (da + db) / 2 > r.radius * 0.05 -> far
+            else -> legs
+        }
+        target += a; target += b
+    }
+    val splays = ArrayList<Offset>()
+    for (s in l.splays) { splays += at(s.start).first; splays += at(s.end).first }
+    val bounds = if (view == PlotView.PROJECTED) {
+        Rect(-r.horizontal.toFloat(), -r.below.toFloat(), r.horizontal.toFloat(), r.above.toFloat())
+    } else {
+        Rect(-r.radius.toFloat(), -r.radius.toFloat(), r.radius.toFloat(), r.radius.toFloat())
+    }
+    return Drawing(names, stations, legs, surface, emptyList(), splays, bounds, l.origin, far, fitKey = d to view, turn = turn)
 }
 
 private fun bounds(points: List<Offset>): Rect? {

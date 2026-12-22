@@ -1,7 +1,7 @@
 # Sketching
 
-The sketch screen draws over the plan or the extended profile, the way topodroid-sketch
-does, with its symbols, line styles, stamps, weights, presets and toolbar slots. It opens
+The sketch screen draws over the plan, the extended profile or the projected profile, the way
+topodroid-sketch does, with its symbols, line styles, stamps, weights, presets and toolbar slots. It opens
 from the **Sketch** button on the shot list.
 
 ## What came from topodroid-sketch
@@ -50,6 +50,15 @@ standard lines are 3 cm wide and pit ticks, stamps and arrows grow with the weig
   you zoom out, so the grid never jumps. The scale bar at the bottom left is a round length,
   and names the grid step and the drawing scale. **Paper** zooms to true paper size on the
   screen. The grid is only on the screen; the SVG file does not have it.
+- **Projected profile**: the third view, an elevation seen facing one compass bearing
+  (see `docs/LINEPLOT.md`). On a phone the three views share one button with a menu. The first
+  time it opens it faces broadside to the cave and saves that bearing in
+  `sketches/projected-facing.txt`, so it never turns by itself as shots are added. The bearing
+  button beside the scrap button (say **045°**) opens a picker where the line plot swivels round
+  as the bearing changes; **Use** turns the view. What is drawn follows its legs, like a Survex
+  loop closure: a big change is shown first, to **Reshape** or **Keep as drawn**. A leg seen
+  end on has no length on the page, so strokes near it tie to the legs around it. Water closes
+  level here too.
 - **Scraps**: each view can be drawn in several scraps, one passage or one trip each. The
   **Scrap** button in the top bar names the scrap on the screen and opens a strip with every
   scrap (and how many items it has), **+ New scrap**, and **Behind**. A new scrap is a clean
@@ -81,6 +90,8 @@ Each survey folder gets a `sketches/` folder:
 | `plan-1.log`, `profile-1.log` | Every stroke and edit of scrap 1, one line each with a checksum | Appended and synced before the stroke counts |
 | `plan-1.svg`, `profile-1.svg` | The whole of scrap 1 | Replaced atomically every 50 changes and when the screen closes; the last 20 copies are in `backups/` |
 | `plan-2.log`, `plan-2.svg`, … | Scrap 2 and on, the same way | The same |
+| `projected-1.log`, `projected-1.svg`, … | The projected profile's scraps, the same way | The same |
+| `projected-facing.txt` | The bearing the projected profile faces | Replaced atomically when it changes |
 | `scraps.txt` | Scrap names, and which scraps are deleted (and what each was joined into) | Replaced whole, atomically, on each rename, delete, join, undo or bring-back |
 
 Each scrap is a sketch of its own: its own log, SVG, backups, item numbers and undo list, so a
@@ -136,7 +147,7 @@ and applying then undoing gives back the exact original.
 ## Export
 
 **Export** on the shot list offers two sketch formats beside the survey data. Both draw
-the plan and profile at the survey's drawing scale (20 or 40 ft to the inch, 1:200 or
+the plan and both profiles (whichever have something drawn) at the survey's drawing scale (20 or 40 ft to the inch, 1:200 or
 1:500), with the centreline, splays and stations, on the survey's current station positions.
 A small position change since the sketch was last open is applied, as the screen would; a
 bigger one is exported as drawn, and the dialog says to open the sketch and choose Reshape.
@@ -150,7 +161,8 @@ bigger one is exported as drawn, and the dialog says to open the sketch and choo
   25 x 17 cm). Each view takes upright or sideways pages, whichever needs fewer sheets.
   Sheets with nothing on them are left out; the rest are named like a map grid (A1, B1, A2),
   each edge says which sheet carries on there, and an index page comes first.
-- **Sketches (SVG)**, `<survey> <date> plan.svg` and `profile.svg`: the whole drawing on
+- **Sketches (SVG)**, `<survey> <date> plan.svg`, `profile.svg` and `projected profile.svg`
+  (titled with its bearing, "Projected profile facing 045° (NE)"): the whole drawing on
   one page at the drawing scale, one unit to a millimetre of paper, for finishing a map in
   Inkscape or Illustrator. Layers: Grid, Splays, Centreline, Stations, Sketch, Title and
   scale. Inside Sketch each scrap is a layer of its own (Scrap 1, Scrap 2…), so scraps can be

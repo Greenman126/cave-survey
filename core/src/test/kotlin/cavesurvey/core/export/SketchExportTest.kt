@@ -63,7 +63,8 @@ class SketchExportTest {
 
     /** Walls along the main passage and the side branch, a few boulders, a pool, a pit and a label. */
     private fun draw(s: SurveyFolder, view: SketchView) {
-        val placed = SketchPlacement.place(view, s.info, s.shots, null)
+        val placed = SketchPlacement.place(view, s.info, s.shots, null,
+            if (view == SketchView.PROJECTED) cavesurvey.core.sketch.ProjectedFacing.load(s.folder) else null)
         val at = placed.centreline.stations.toMap()
         val items = ArrayList<SketchItem>()
         val m = if (s.info.lengthUnit == "feet") 0.3048 else 1.0
@@ -235,6 +236,37 @@ class SketchExportTest {
         // A survey made before the app asked has neither, and the line starts at the date.
         val old = assertNotNull(SketchDrawing.load(s.folder, SketchView.PLAN, s.info, s.shots, null))
         assertTrue(SketchSvgExport.write(old, s.info, "test").contains(">2026-12-21 · Cave Survey test<"))
+    }
+
+    /** The projected profile is a third sketch view: its own scraps, drawn and exported facing its saved bearing. */
+    @Test
+    fun theProjectedProfileExportsFacingItsBearing() {
+        val dir = File(out, "feet").apply { mkdirs() }
+        val s = survey("feet")
+        cavesurvey.core.sketch.ProjectedFacing.save(s.folder, 20.0)
+        draw(s, SketchView.PROJECTED)
+        assertEquals(listOf(1), SketchStore.scraps(s.folder, SketchView.PROJECTED))
+        assertTrue(SketchStore.scraps(s.folder, SketchView.PROFILE).isEmpty(), "the extended profile is untouched")
+        val proj = assertNotNull(SketchDrawing.load(s.folder, SketchView.PROJECTED, s.info, s.shots, null))
+        assertNull(proj.note)
+        assertEquals("Projected profile facing 020° (NNE)", proj.title)
+        // Each station sits across the page by its bearing-020 projection, and up the page by its height.
+        val layout = cavesurvey.core.plot.SimpleTraverse.layout(s.info, s.shots)
+        for ((name, p) in proj.centreline.stations) {
+            val at = layout.stations.getValue(name).at
+            val across = at.x * cos(Math.toRadians(20.0)) - at.y * sin(Math.toRadians(20.0))
+            assertEquals(across, p.x, 1e-6, name)
+            assertEquals(-at.z, p.y, 1e-6, name)
+        }
+        val files = SurveyExport.writeAll(dir, listOf(ExportFormat.SKETCH_PDF, ExportFormat.SKETCH_SVG), s.info, s.shots, "test", listOf(proj))
+        assertEquals(listOf("Upper Passage 2026-12-21 sketches.pdf", "Upper Passage 2026-12-21 projected profile.svg"), files.map { it.name })
+        assertTrue(files[1].readText().contains("Upper Passage — Projected profile facing 020° (NNE)"))
+        assertTrue(String(files[0].readBytes(), Charsets.ISO_8859_1).contains("Projected profile facing 020"))
+
+        // Turning the bearing round moves every station a long way: exported as drawn, with a note.
+        cavesurvey.core.sketch.ProjectedFacing.save(s.folder, 200.0)
+        val turned = assertNotNull(SketchDrawing.load(s.folder, SketchView.PROJECTED, s.info, s.shots, null))
+        assertTrue(turned.note!!.startsWith("The projected profile was exported as drawn"), turned.note)
     }
 
     @Test

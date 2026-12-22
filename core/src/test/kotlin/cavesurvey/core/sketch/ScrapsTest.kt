@@ -102,12 +102,14 @@ class ScrapsTest {
         assertEquals(Scraps.NAME_MAX, Scraps.cleanName("x".repeat(100))!!.length)
         val dir = folder()
         val index = ScrapIndex.EMPTY.withName(SketchView.PLAN, 2, "Upper passage = crawl").withName(SketchView.PROFILE, 1, "Pit")
+            .withDeleted(SketchView.PROJECTED, 2, true)
         index.save(dir)
         val back = ScrapIndex.load(dir)
         assertEquals(index, back)
         assertEquals("Upper passage = crawl", back.name(SketchView.PLAN, 2))
         assertEquals("Scrap 2", back.name(SketchView.PROFILE, 2))
         assertEquals("Pit", back.name(SketchView.PROFILE, 1))
+        assertTrue(back.isDeleted(SketchView.PROJECTED, 2), "every view, the projected profile too")
         // A blank name goes back to the number, and leaves nothing in the file.
         assertEquals(ScrapIndex.EMPTY, ScrapIndex.EMPTY.withName(SketchView.PLAN, 2, "x").withName(SketchView.PLAN, 2, " "))
         // Lines it can't read are skipped; the rest still read.
