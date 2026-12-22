@@ -20,6 +20,7 @@ Survex runs on the device, and sketches can be drawn. The BRIC4 link has not bee
 | `docs/LINEPLOT.md` | The lineplot screen, how it places stations today, and where Survex plugs in. |
 | `survex/` | Survex's cavern, built for Android and run on the device as a separate program. See `docs/SURVEX.md`. |
 | `docs/SKETCH.md` | The sketch screen: topodroid-sketch's symbols and line styles, SVG files with a stroke log, and strokes that follow loop closure. |
+| `docs/IMPORT.md` | Importing Survex, Compass and TopoDroid files as new surveys. |
 | `docs/INSTRUMENTS.md` | The instrument layer, the BRIC4 protocol, how no shot is lost, and what to try with a real BRIC4. |
 
 ## Building
