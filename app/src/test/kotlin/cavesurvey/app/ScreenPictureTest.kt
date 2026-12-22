@@ -75,6 +75,27 @@ class ScreenPictureTest {
     @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
     fun shotListSideways() = shotList("shot-list-sideways-960dp")
 
+    /** Three BRIC4 readings shot back from 7 towards 6: the app names them 7 to 8, and the rows turn red. */
+    private fun backsightList(name: String) {
+        val model = survexModel()
+        val s = sampleSurvey()
+        repeat(2) { s.record(ShotKind.SHOT, 2.97 - it * 0.02, 67.6 + it * 0.4, 5.8, from = "7") }
+        val third = s.record(ShotKind.SHOT, 2.96, 67.9, 6.1, from = "7", to = "8")
+        s.shots.filter { it.from == "7" && it.to == null && it.kind == ShotKind.SHOT }.forEach { s.edit(it.id, mapOf("to" to "8")) }
+        check(third is cavesurvey.core.RecordResult.Saved)
+        model.showSurvey(s)
+        waitForSurvex(model)
+        captureRoboImage("build/screenshots/$name.png") {
+            FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { ShotListScreen(model) } }
+        }
+    }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun backsightOnAPhone() = backsightList("shot-list-backsight-phone-411dp")
+
+    @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
+    fun backsightSideways() = backsightList("shot-list-backsight-sideways-960dp")
+
     @Test @Config(qualifiers = "w853dp-h480dp-land-hdpi")
     fun shotListSidewaysIfDenser() = shotList("shot-list-sideways-853dp")
 
@@ -126,14 +147,14 @@ class ScreenPictureTest {
         return s
     }
 
-    private fun plot(name: String, view: PlotView) {
+    private fun plot(name: String, view: PlotView, facing: Double? = null, swivel: Boolean = false) {
         val model = survexModel()
         model.showSurvey(plotSurvey())
         waitForSurvex(model)
         model.openPlot()
         val method = cavesurvey.core.survex.CavernLayout(model.survex)
         captureRoboImage("build/screenshots/$name.png") {
-            FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { PlotScreen(model, method, initialView = view) } }
+            FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { PlotScreen(model, method, initialView = view, initialFacing = facing, holdSwivel = swivel) } }
         }
     }
 
@@ -187,6 +208,22 @@ class ScreenPictureTest {
 
     @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
     fun plotProfileOnAPhone() = plot("plot-profile-phone-411dp", PlotView.PROFILE)
+
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun plotProjectedOnAPhone() = plot("plot-projected-phone-411dp", PlotView.PROJECTED)
+
+    /** Mid-pick: the plot tipped forward and swivelled to the bearing being chosen. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun plotProjectedSwivelOnAPhone() = plot("plot-projected-swivel-phone-411dp", PlotView.PROJECTED, facing = 60.0, swivel = true)
+
+    @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
+    fun plotProjectedSideways() = plot("plot-projected-sideways-960dp", PlotView.PROJECTED)
+
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun plot3dOnAPhone() = plot("plot-3d-phone-411dp", PlotView.TURN, facing = 30.0)
+
+    @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
+    fun plot3dSideways() = plot("plot-3d-sideways-960dp", PlotView.TURN, facing = 30.0)
 
     @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
     fun recoveryScreen() {

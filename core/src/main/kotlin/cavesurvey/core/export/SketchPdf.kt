@@ -179,7 +179,7 @@ object SketchPdf {
         val left = SIDE
         val right = pageW - SIDE
         val y = drawingBottom + 28
-        val view = if (d.view == SketchView.PLAN) "Plan" else "Extended profile"
+        val view = d.title
         p.text(left, y, "${info.name} — $view", 12.0, Pdf.Font.BOLD)
         p.text(right, y, listOf(where, "page $page of $pages").filter { it.isNotEmpty() }.joinToString(" · "), 9.0, colour = SOFT, align = Pdf.Align.RIGHT)
         p.text(left, y + 14, scaleText, 9.0, colour = SOFT)

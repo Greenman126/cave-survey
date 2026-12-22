@@ -40,7 +40,7 @@ object SurveyExport {
         return when (format) {
             ExportFormat.SKETCH_PDF -> listOf(fileName(format, info, "sketches") to SketchPdf.write(sketches, info, appVersion))
             ExportFormat.SKETCH_SVG -> sketches.map {
-                fileName(format, info, it.view.word) to SketchSvgExport.write(it, info, appVersion).toByteArray(Charsets.UTF_8)
+                fileName(format, info, if (it.view == cavesurvey.core.sketch.SketchView.PROJECTED) "projected profile" else it.view.word) to SketchSvgExport.write(it, info, appVersion).toByteArray(Charsets.UTF_8)
             }
             else -> throw IllegalArgumentException("$format is not a sketch format")
         }
