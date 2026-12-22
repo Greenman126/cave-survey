@@ -7,6 +7,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -27,7 +28,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -37,6 +41,15 @@ import cavesurvey.core.survex.CavernLayout
 class MainActivity : ComponentActivity() {
 
     private val model get() = (application as CaveSurveyApp).model
+    private val app get() = application as CaveSurveyApp
+
+    /** Upright by default; sideways too once the person allows it on the Surveys screen. */
+    private var allowSideways by mutableStateOf(false)
+
+    private fun applyOrientation() {
+        requestedOrientation = if (allowSideways) ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+        else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    }
 
     private val askStorage = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) model.start() else model.needPermission()
@@ -77,11 +90,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         model.instrument.asker = bluetoothAsker
+        allowSideways = app.allowSideways
+        applyOrientation()
         setContent {
             FieldTheme {
                 Box(Modifier.fillMaxSize().background(Field.background).safeDrawingPadding()) {
                     AppRoot(model, onAskPermission = { askStorage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) },
-                        onAllowAccess = { openAccessSettings() })
+                        onAllowAccess = { openAccessSettings() },
+                        sideways = allowSideways,
+                        onSideways = { allowSideways = it; app.allowSideways = it; applyOrientation() })
                 }
             }
         }
@@ -128,7 +145,10 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun AppRoot(model: AppModel, onAskPermission: () -> Unit, onAllowAccess: () -> Unit = {}) {
+fun AppRoot(
+    model: AppModel, onAskPermission: () -> Unit, onAllowAccess: () -> Unit = {},
+    sideways: Boolean = false, onSideways: (Boolean) -> Unit = {},
+) {
     when (val s = model.screen) {
         Screen.Loading -> Column(
             Modifier.fillMaxSize().padding(32.dp),
@@ -143,7 +163,7 @@ fun AppRoot(model: AppModel, onAskPermission: () -> Unit, onAllowAccess: () -> U
         }
         Screen.NeedPermission -> PermissionScreen(onAskPermission)
         is Screen.Recovery -> RecoveryScreen(s.report, model, onAllowAccess)
-        Screen.Surveys -> SurveyListScreen(model, onAllowAccess)
+        Screen.Surveys -> SurveyListScreen(model, onAllowAccess, sideways, onSideways)
         Screen.Shots -> {
             BackHandler { model.closeSurvey() }
             ShotListScreen(model)
