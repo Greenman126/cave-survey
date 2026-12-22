@@ -55,8 +55,8 @@ fun ShotListScreen(model: AppModel) {
     val shots = remember(model.revision) { survey.shots }
     val pending = remember(model.revision) { survey.pendingCount }
     val next = remember(model.revision) { nextStations(shots) }
-    // Shots that point back along an earlier leg get a red row, so a backsight shows at once.
-    val backsights = remember(model.revision) { Backsights.find(shots, survey.info) }
+    // Backsights get a quiet blue row; one more than 2° off its foresight gets a red row.
+    val backsights = remember(model.revision) { Backsights.checks(shots, survey.info).mapValues { it.value.agrees } }
     var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Shot?>(null) }
     var exporting by remember { mutableStateOf(false) }
@@ -186,7 +186,7 @@ private val columns = listOf(0.9f, 0.9f, 1.1f, 1.1f, 1.0f)
 private const val NOTE_WEIGHT = 2.6f
 
 @Composable
-private fun ShotTable(shots: List<Shot>, backsights: Set<Long>, modifier: Modifier, wide: Boolean, unit: String, onTap: (Shot) -> Unit) {
+private fun ShotTable(shots: List<Shot>, backsights: Map<Long, Boolean>, modifier: Modifier, wide: Boolean, unit: String, onTap: (Shot) -> Unit) {
     val state = rememberLazyListState()
     LaunchedEffect(shots.size) { if (shots.isNotEmpty()) state.scrollToItem(shots.size - 1) }
     Column(modifier) {
@@ -203,16 +203,15 @@ private fun ShotTable(shots: List<Shot>, backsights: Set<Long>, modifier: Modifi
                 style = MaterialTheme.typography.bodyLarge, color = Field.muted)
         }
         LazyColumn(Modifier.fillMaxSize(), state = state) {
-            items(shots, key = { it.id }) { s -> ShotRow(s, wide, s.id in backsights) { onTap(s) } }
+            items(shots, key = { it.id }) { s -> ShotRow(s, wide, backsights[s.id]) { onTap(s) } }
         }
     }
 }
 
 @Composable
-private fun ShotRow(s: Shot, wide: Boolean, backsight: Boolean, onTap: () -> Unit) {
+private fun ShotRow(s: Shot, wide: Boolean, backsight: Boolean?, onTap: () -> Unit) {
     val dim = s.deleted || ShotFlag.EXCLUDED in s.flags
-    // On the red row splays keep full brightness, since the grey would be hard to read there.
-    val color = if (dim || (s.isSplay && !backsight)) Field.muted else Field.text
+    val color = if (dim || s.isSplay) Field.muted else Field.text
     val deco = if (s.deleted) TextDecoration.LineThrough else TextDecoration.None
     val note = buildList {
         if (s.unsaved) add("not saved yet")
@@ -222,8 +221,13 @@ private fun ShotRow(s: Shot, wide: Boolean, backsight: Boolean, onTap: () -> Uni
         if (ShotFlag.EXCLUDED in s.flags) add("excluded")
         s.comment?.let { add(it) }
     }.joinToString(" · ")
-    val noteColor = if (s.unsaved) Field.accent else if (backsight) Field.backsightNote else Field.muted
-    val rowBg = if (backsight) Modifier.background(Field.backsight) else Modifier
+    // backsight: null for an ordinary shot, true when it agrees with its foresight, false when not.
+    val noteColor = if (s.unsaved) Field.accent else if (backsight == false) Field.backsightNote else Field.muted
+    val rowBg = when (backsight) {
+        true -> Modifier.background(Field.backsightGood)
+        false -> Modifier.background(Field.backsight)
+        null -> Modifier
+    }
     Column(Modifier.fillMaxWidth().then(rowBg).clickable(onClick = onTap)) {
         HorizontalDivider(color = Field.line)
         Row(
