@@ -227,7 +227,8 @@ private fun LegLine(leg: ShotRow.Leg, wide: Boolean, unit: String, expanded: Boo
     val (dd, da, dc) = leg.spread
     val note = buildList {
         if (leg.unsaved) add("not saved yet")
-        add("${leg.shots.size} shots, within ${fmt(dd, 2)} ${Lengths.short(unit)}, ${fmt(da, 1)}°, ${fmt(dc, 1)}°")
+        // Upright the ×3 says enough; the spread shows when the leg is opened.
+        if (wide || expanded) add("${leg.shots.size} shots, within ${fmt(dd, 2)} ${Lengths.short(unit)}, ${fmt(da, 1)}°, ${fmt(dc, 1)}°")
         if (ShotFlag.DUPLICATE in leg.shots[0].flags) add("duplicate")
         if (ShotFlag.SURFACE in leg.shots[0].flags) add("surface")
         leg.shots.mapNotNull { it.comment }.distinct().forEach { add(it) }
@@ -258,7 +259,7 @@ private fun LegLine(leg: ShotRow.Leg, wide: Boolean, unit: String, expanded: Boo
             if (wide) Text(note, Modifier.weight(NOTE_WEIGHT).padding(start = 20.dp), color = noteColor,
                 style = MaterialTheme.typography.bodySmall, maxLines = 2)
         }
-        if (!wide) {
+        if (!wide && note.isNotEmpty()) {
             Text(note, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
                 style = MaterialTheme.typography.bodySmall, color = noteColor)
         }
