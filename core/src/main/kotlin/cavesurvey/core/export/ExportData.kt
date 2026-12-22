@@ -1,6 +1,7 @@
 package cavesurvey.core.export
 
 import cavesurvey.core.Shot
+import cavesurvey.core.Lrud
 import cavesurvey.core.ShotFlag
 import cavesurvey.core.ShotKind
 import cavesurvey.core.SurveyInfo
@@ -12,13 +13,18 @@ import kotlin.math.sin
 
 /**
  * A survey made ready for export: legs merged the way a surveyor writes them in a notebook,
- * splays grouped by station, and passage sizes (left, right, up, down) worked out from the
- * splays, since the app records splays rather than LRUD.
+ * splays grouped by station, and passage sizes (left, right, up, down) at each station: typed
+ * in where the surveyor typed them, otherwise estimated from the splays.
  *
  * Lengths stay in the survey's own unit and angles in its own angle unit; each writer converts
  * what its format needs.
  */
-class ExportData(val info: SurveyInfo, shots: List<Shot>) {
+class ExportData(
+    val info: SurveyInfo,
+    shots: List<Shot>,
+    /** Passage sizes typed in, by station; they win over the splays side by side. */
+    val typed: Map<String, Lrud> = emptyMap(),
+) {
     /** One leg between two stations: every shot taken between them, merged. */
     data class Leg(
         val from: String,
@@ -36,11 +42,6 @@ class ExportData(val info: SurveyInfo, shots: List<Shot>) {
 
     data class Reading(val azimuth: Double, val clino: Double, val count: Int)
 
-    /** Left, right, up and down at a station, in the survey's unit; null where no splay shows it. */
-    data class Lrud(val left: Double?, val right: Double?, val up: Double?, val down: Double?) {
-        val isEmpty get() = left == null && right == null && up == null && down == null
-    }
-
     /** Shots that count: not deleted, with a station, and finite numbers. */
     val live: List<Shot> = shots.filter {
         !it.deleted && !it.from.isNullOrBlank() &&
@@ -49,6 +50,7 @@ class ExportData(val info: SurveyInfo, shots: List<Shot>) {
 
     private val fullCircle = if (info.angleUnit == "grads") 400.0 else 360.0
     private fun rad(a: Double) = a / fullCircle * 2 * Math.PI
+    private fun fromRad(r: Double) = (r / (2 * Math.PI) * fullCircle).let { ((it % fullCircle) + fullCircle) % fullCircle }
 
     /** Legs in the order their first shot was taken. Excluded shots and legs from a station to itself are left out. */
     val legs: List<Leg>
@@ -56,8 +58,14 @@ class ExportData(val info: SurveyInfo, shots: List<Shot>) {
     /** Splays (and BRIC4 scan shots) by station, excluded ones left out. */
     val splays: Map<String, List<Shot>>
 
-    /** LRUD per station, from its splays. */
+    /** LRUD per station estimated from its splays alone. */
+    val estimated: Map<String, Lrud>
+
+    /** LRUD per station: each side as typed, or else as estimated. Stations with neither are left out. */
     val lrud: Map<String, Lrud>
+
+    /** Which way the passage runs at each station, in the survey's angle unit; the way left and right face from. */
+    val facing: Map<String, Double>
 
     init {
         val groups = LinkedHashMap<Pair<String, String>, MutableList<Shot>>()
@@ -87,7 +95,12 @@ class ExportData(val info: SurveyInfo, shots: List<Shot>) {
         }
         splays = live.filter { (it.isSplay || it.kind == ShotKind.SCAN) && ShotFlag.EXCLUDED !in it.flags }
             .groupBy { it.from!!.trim() }
-        lrud = stations().associateWith { lrudAt(it) }.filterValues { !it.isEmpty }
+        val all = stations()
+        val order = all.withIndex().associate { it.value to it.index }
+        val faces = all.associateWith { facingAt(it, order) }
+        facing = faces.mapNotNull { (k, v) -> v?.let { k to fromRad(it) } }.toMap()
+        estimated = all.associateWith { estimateAt(it, faces[it]) }.filterValues { !it.isEmpty }
+        lrud = all.associateWith { (typed[it] ?: Lrud.NONE).or(estimated[it]) }.filterValues { !it.isEmpty }
     }
 
     /** Every station, in the order the shots first name it. */
@@ -112,37 +125,80 @@ class ExportData(val info: SurveyInfo, shots: List<Shot>) {
     }
 
     /**
-     * The way the passage runs at [station]: the legs into and out of it, as walked.
-     * A splay counts as left or right when it points within 45° of square to that, and is
-     * nearer level than 45°; as up or down when it is steeper than 45°. The widest of each wins.
+     * The way a surveyor walking the survey faces at [station], as an angle in radians
+     * clockwise from north, or null when no leg shows it.
+     *
+     * The leg in is the one from the station reached earliest; the leg out is the one that goes
+     * on most nearly straight. The passage runs along the bisector of the two, so at a bend the
+     * walls are measured square to the bend, not to one leg. A station with one leg uses that leg.
+     * Legs steeper than 75° say little about which way the passage runs, so they count only when
+     * there is nothing else.
      */
-    private fun lrudAt(station: String): Lrud {
-        val sp = splays[station].orEmpty()
-        if (sp.isEmpty()) return Lrud(null, null, null, null)
-        var dx = 0.0; var dy = 0.0
-        for (leg in legs) {
-            if (leg.from != station && leg.to != station) continue
-            val a = rad(leg.fore.azimuth)
-            val h = cos(rad(leg.fore.clino))
-            dx += sin(a) * h; dy += cos(a) * h
+    private fun facingAt(station: String, order: Map<String, Int>): Double? {
+        class Arm(val other: String, val x: Double, val y: Double)
+        fun arms(steepOk: Boolean) = legs.mapNotNull { leg ->
+            val out = leg.from == station
+            if (!out && leg.to != station) return@mapNotNull null
+            if (!steepOk && abs(degrees(leg.fore.clino)) > 75.0) return@mapNotNull null
+            // Pointing away from the station.
+            val a = rad(leg.fore.azimuth) + if (out) 0.0 else Math.PI
+            Arm(if (out) leg.to else leg.from, sin(a), cos(a))
         }
-        val passage = if (hypot(dx, dy) < 1e-9) 0.0 else atan2(dx, dy)
-        var left: Double? = null; var right: Double? = null; var up: Double? = null; var down: Double? = null
-        val steep = Math.toRadians(45.0)
-        for (s in sp) {
-            val c = rad(s.clino)
-            val h = s.distance * cos(c)
-            val v = s.distance * sin(c)
-            if (abs(c) >= steep) {
-                if (v > 0) up = maxOf(up ?: 0.0, v) else down = maxOf(down ?: 0.0, -v)
-                continue
+        val arms = arms(false).ifEmpty { arms(true) }
+        if (arms.isEmpty()) return null
+        val here = order[station] ?: Int.MAX_VALUE
+        val inArm = arms.filter { (order[it.other] ?: Int.MAX_VALUE) < here }.minByOrNull { order[it.other]!! }
+        val outArm = if (inArm == null) arms.first()
+            else arms.filter { it !== inArm }.maxByOrNull { -(it.x * inArm.x + it.y * inArm.y) }
+        var tx: Double; var ty: Double
+        when {
+            inArm != null && outArm != null -> {
+                tx = outArm.x - inArm.x; ty = outArm.y - inArm.y
+                // A hairpin: in and out the same way. The walls lie across that way.
+                if (hypot(tx, ty) < 0.1) { tx = -inArm.y; ty = inArm.x }
             }
-            val side = sin(rad(s.azimuth) - passage)
-            if (abs(side) < sin(steep)) continue
-            val across = h * abs(side)
-            if (side > 0) right = maxOf(right ?: 0.0, across) else left = maxOf(left ?: 0.0, across)
+            inArm != null -> { tx = -inArm.x; ty = -inArm.y }
+            else -> { tx = outArm!!.x; ty = outArm.y }
         }
-        return Lrud(left, right, up, down)
+        return atan2(tx, ty)
+    }
+
+    /**
+     * The passage size at [station] worked out from its splays.
+     *
+     * Each side has a direction: left and right are level and square to the way the passage
+     * runs (see [facingAt]), up and down are straight up and down. A splay counts for a side when
+     * it points within 45° of that direction, and gives the distance along it (a splay to a flat
+     * wall gives the same answer whatever its angle). The splay nearest the direction decides;
+     * when three or more point within 20° of it, their middle value does, so one splay into a
+     * hole or onto a boulder doesn't throw it off. Splays pointing along the passage count for
+     * no side. Without legs there is no left or right, only up and down.
+     */
+    private fun estimateAt(station: String, facing: Double?): Lrud {
+        val sp = splays[station].orEmpty()
+        if (sp.isEmpty()) return Lrud.NONE
+        // East, north, up for each splay.
+        val vecs = sp.filter { it.distance > 0 }.map { s ->
+            val a = rad(s.azimuth); val c = rad(s.clino)
+            doubleArrayOf(sin(a) * cos(c), cos(a) * cos(c), sin(c), s.distance)
+        }
+        fun side(ax: Double, ay: Double, az: Double): Double? {
+            val cone = cos(Math.toRadians(45.0))
+            val near = cos(Math.toRadians(20.0))
+            val fits = vecs.map { v -> (v[0] * ax + v[1] * ay + v[2] * az) to v[3] }.filter { it.first >= cone }
+            if (fits.isEmpty()) return null
+            val close = fits.filter { it.first >= near }
+            if (close.size >= 3) {
+                val along = close.map { it.first * it.second }.sorted()
+                val m = along.size / 2
+                return if (along.size % 2 == 1) along[m] else (along[m - 1] + along[m]) / 2
+            }
+            val best = fits.maxBy { it.first }
+            return best.first * best.second
+        }
+        val right = facing?.let { side(cos(it), -sin(it), 0.0) }
+        val left = facing?.let { side(-cos(it), sin(it), 0.0) }
+        return Lrud(left, right, side(0.0, 0.0, 1.0), side(0.0, 0.0, -1.0))
     }
 
     /** Degrees from the survey's angle unit. */

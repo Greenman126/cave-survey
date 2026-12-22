@@ -1,6 +1,7 @@
 package cavesurvey.core.export
 
 import cavesurvey.core.Durable
+import cavesurvey.core.Lrud
 import cavesurvey.core.Shot
 import cavesurvey.core.SurveyInfo
 import cavesurvey.core.SvxWriter
@@ -10,7 +11,7 @@ import java.io.File
 enum class ExportFormat(val label: String, val extension: String, val mimeType: String, val note: String, val sketch: Boolean = false) {
     CSV("Spreadsheet (CSV)", "csv", "text/csv", "Every shot as taken, splays included"),
     SURVEX("Survex", "svx", "text/plain", "Every shot, for Survex, Aven and TopoDroid"),
-    WALLS("Walls", "srv", "text/plain", "Legs averaged with backsights; splays as wall shots"),
+    WALLS("Walls", "srv", "text/plain", "Legs averaged with backsights, LRUD, and splays as wall shots"),
     COMPASS("Compass", "dat", "text/plain", "Legs averaged with backsights and LRUD; no splays"),
     SHEET("Survey sheet (PDF)", "pdf", "application/pdf", "Letter pages like a paper survey sheet; no splays"),
     SKETCH_PDF("Sketches (PDF)", "pdf", "application/pdf", "Plan and profile on letter pages at the drawing scale, with grid and scale bar", sketch = true),
@@ -21,13 +22,15 @@ enum class ExportFormat(val label: String, val extension: String, val mimeType: 
 object SurveyExport {
     const val FOLDER = "export"
 
-    fun bytes(format: ExportFormat, info: SurveyInfo, shots: List<Shot>, appVersion: String): ByteArray = when (format) {
+    /** [lruds] are the passage sizes typed in by station; the rest are estimated from the splays. */
+    fun bytes(format: ExportFormat, info: SurveyInfo, shots: List<Shot>, appVersion: String,
+              lruds: Map<String, Lrud> = emptyMap()): ByteArray = when (format) {
         ExportFormat.CSV -> CsvExport.write(info, shots).toByteArray(Charsets.UTF_8)
         ExportFormat.SURVEX -> SvxWriter.write(info, shots, appVersion).toByteArray(Charsets.UTF_8)
         // Walls and Compass are Windows programs that read the Windows character set.
-        ExportFormat.WALLS -> windows(WallsExport.write(ExportData(info, shots), appVersion))
-        ExportFormat.COMPASS -> windows(CompassExport.write(ExportData(info, shots), appVersion))
-        ExportFormat.SHEET -> SurveySheet.write(ExportData(info, shots), appVersion)
+        ExportFormat.WALLS -> windows(WallsExport.write(ExportData(info, shots, lruds), appVersion))
+        ExportFormat.COMPASS -> windows(CompassExport.write(ExportData(info, shots, lruds), appVersion))
+        ExportFormat.SHEET -> SurveySheet.write(ExportData(info, shots, lruds), appVersion)
         ExportFormat.SKETCH_PDF, ExportFormat.SKETCH_SVG -> throw IllegalArgumentException("sketch formats are made by sketchFiles")
     }
 
@@ -61,12 +64,13 @@ object SurveyExport {
      * new copy, then a rename), and returns the files.
      */
     fun writeAll(surveyFolder: File, formats: Collection<ExportFormat>, info: SurveyInfo, shots: List<Shot>,
-                 appVersion: String, sketches: List<SketchDrawing> = emptyList()): List<File> {
+                 appVersion: String, sketches: List<SketchDrawing> = emptyList(),
+                 lruds: Map<String, Lrud> = emptyMap()): List<File> {
         val dir = File(surveyFolder, FOLDER)
         dir.mkdirs()
         return formats.flatMap { f ->
             val made = if (f.sketch) sketchFiles(f, info, sketches, appVersion)
-            else listOf(fileName(f, info) to bytes(f, info, shots, appVersion))
+            else listOf(fileName(f, info) to bytes(f, info, shots, appVersion, lruds))
             made.map { (name, bytes) -> File(dir, name).also { Durable.replace(it, bytes) } }
         }
     }

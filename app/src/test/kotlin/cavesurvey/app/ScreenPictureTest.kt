@@ -137,6 +137,47 @@ class ScreenPictureTest {
         }
     }
 
+    /**
+     * A station picked on the plot, with its passage size: up typed in, the other sides
+     * estimated from a scan of splays and shown grey.
+     */
+    private fun stationLrud(name: String) {
+        val dir = File(Files.createTempDirectory("lrud").toFile(), "Upper-Series")
+        val s = SurveyFolder.create(dir, SurveyInfo("Upper Series", LocalDate.parse("2026-12-21"), team = "Ana, Ben",
+            lengthUnit = "feet"))
+        val legs = listOf(Triple("A1", "A2", doubleArrayOf(21.0, 80.0, -4.0)), Triple("A2", "A3", doubleArrayOf(18.5, 120.0, 3.0)),
+            Triple("A3", "A4", doubleArrayOf(25.2, 95.0, -8.0)))
+        for ((from, to, m) in legs) {
+            s.record(ShotKind.MANUAL, m[0], m[1], m[2], from = from, to = to)
+            // A ring of splays round each station: walls 4.2 ft left and 6.8 ft right, roof 5.5 ft up, floor 1.5 ft down.
+            for (k in 0 until 8) {
+                val az = m[1] + k * 45.0
+                val side = Math.sin(Math.toRadians(k * 45.0))
+                val d = if (side > 0.3) 6.8 / side else if (side < -0.3) -4.2 / side else 9.0
+                s.record(ShotKind.SCAN, d, az % 360.0, 0.0, from = to)
+            }
+            s.record(ShotKind.SCAN, 5.5, m[1], 88.0, from = to)
+            s.record(ShotKind.SCAN, 1.5, m[1], -86.0, from = to)
+        }
+        s.setLrud("A3", cavesurvey.core.Lrud(null, null, 7.0, null))
+        val model = survexModel()
+        model.showSurvey(s)
+        waitForSurvex(model)
+        model.openPlot()
+        val method = cavesurvey.core.survex.CavernLayout(model.survex)
+        captureRoboImage("build/screenshots/$name.png") {
+            FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) {
+                PlotScreen(model, method, initialView = PlotView.PLAN, initialStation = "A3")
+            } }
+        }
+    }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun stationLrudOnAPhone() = stationLrud("station-lrud-phone-411dp")
+
+    @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
+    fun stationLrudSideways() = stationLrud("station-lrud-sideways-960dp")
+
     /** The Details button: cave, team and sketcher for the survey sheet and exports. */
     @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
     fun surveyDetailsOnAPhone() {
