@@ -5,11 +5,18 @@ import cavesurvey.core.LineCodec
 import kotlin.math.abs
 import kotlin.math.round
 
-/** Plan or extended profile. Each survey has one sketch of each, in sketches/plan-1 and profile-1. */
+/**
+ * Plan or extended profile. Each view of a survey is drawn in one or more scraps, kept in
+ * sketches/plan-1, plan-2 and so on (profile-1, profile-2 for the profile). Scrap 1 is the
+ * sketch a survey had before scraps came.
+ */
 enum class SketchView(val word: String, val label: String) {
     PLAN("plan", "Plan"), PROFILE("profile", "Profile");
 
-    val fileBase: String get() = "$word-1"
+    val fileBase: String get() = fileBase(1)
+
+    /** The file name, without its ending, of scrap [scrap] of this view. */
+    fun fileBase(scrap: Int): String = "$word-$scrap"
 
     companion object { fun of(w: String) = entries.firstOrNull { it.word == w } }
 }

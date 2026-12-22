@@ -43,6 +43,37 @@ class SketchCrashTest {
         assertTrue(acked.size > rounds, "the stand-in hardly drew anything")
     }
 
+    /**
+     * The same with scraps: the stand-in draws in scrap 1 and a new scrap 2 by turns, each
+     * with its own log and SVG, and no acknowledged stroke may be lost from either.
+     */
+    @Test
+    fun killingTheAppWhileDrawingInTwoScrapsNeverLosesASavedStroke() {
+        val dir = Files.createTempDirectory("scrapcrash").toFile()
+        val rnd = Random(2026)
+        val acked = mapOf(1 to HashSet<Long>(), 2 to HashSet())
+        repeat(rounds) { round ->
+            val out = runAndKill(listOf(dir.path, "scraps"), rnd.nextLong(30, 500))
+            for (l in out) {
+                val w = l.split(' ')
+                if (w.size != 3) continue
+                val set = acked[w[1].toInt()] ?: continue
+                if (w[0] == "ACK") set += w[2].toLong()
+                if (w[0] == "UNDO") set -= w[2].toLong()
+            }
+            assertTrue(SketchStore.scraps(dir, SketchView.PLAN) == listOf(1, 2), "round $round: scraps ${SketchStore.scraps(dir, SketchView.PLAN)}")
+            for ((n, ids) in acked) {
+                val s = SketchStore.open(dir, SketchView.PLAN, scrap = n)
+                val missing = ids - s.all.map { it.id }.toSet()
+                assertTrue(missing.isEmpty(), "round $round: scrap $n lost saved strokes: ${missing.take(10)}")
+                assertTrue(s.warnings.none { "damaged" in it || "could not" in it }, "round $round scrap $n: ${s.warnings}")
+            }
+            assertTrue(dir.walkTopDown().none { it.name.contains(".tmp-") }, "round $round: temporary files left after opening")
+        }
+        println("$rounds kills, ${acked.values.sumOf { it.size }} saved strokes in two scraps, none lost")
+        assertTrue(acked.values.all { it.size > rounds / 2 }, "the stand-in hardly drew anything")
+    }
+
     private fun runAndKill(args: List<String>, ms: Long): List<String> {
         val javaBin = File(System.getProperty("java.home"), "bin/java").path
         val cmd = listOf(javaBin, "-cp", System.getProperty("java.class.path"), SketchCrashHarness::class.java.name) + args
@@ -70,6 +101,7 @@ class SketchCrashTest {
 object SketchCrashHarness {
     @JvmStatic
     fun main(args: Array<String>) {
+        if (args.getOrNull(1) == "scraps") return scraps(File(args[0]))
         val s = SketchStore.open(File(args[0]), SketchView.PLAN)
         val r = SketchRenderer()
         val out = System.out
@@ -91,6 +123,31 @@ object SketchCrashHarness {
                 if (!replaced) { out.println("ACK $id"); out.flush() }
             }
             if (s.snapshotDue) s.snapshot(r)
+            k++
+        }
+    }
+
+    /** Draws in scraps 1 and 2 by turns, printing ACK scrap id once a stroke is synced. */
+    private fun scraps(dir: File) {
+        val stores = listOf(1, 2).associateWith { SketchStore.open(dir, SketchView.PLAN, scrap = it) }
+        val r = SketchRenderer()
+        val out = System.out
+        var k = 0
+        while (true) {
+            val n = 1 + k % 2
+            val s = stores.getValue(n)
+            val id = s.newId()
+            val y = id * 0.2 + n * 100
+            val item = LineItem(id, "wall", Ink(2.0), (0..20).map { Node(P2(it * 0.25, y + 0.1 * kotlin.math.sin(it.toDouble()))) })
+            val err = s.commit(listOf(SketchOp.Add(item)))
+            if (err != null) { System.err.println("not saved: $err"); return }
+            out.println("ACK $n $id"); out.flush()
+            if (k % 13 == 7) {
+                out.println("UNDO $n $id"); out.flush()
+                s.undo(); s.redo()
+                out.println("ACK $n $id"); out.flush()
+            }
+            if (s.snapshotDue) s.snapshot(r, title = "Crash test, scrap $n")
             k++
         }
     }
