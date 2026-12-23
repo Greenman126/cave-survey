@@ -28,6 +28,9 @@ data class SurveyInfo(
         sketcher.trim().takeIf { it.isNotEmpty() }?.let { add("Sketcher: $it") }
     }
 
+    /** The survey comment's lines, trimmed, without empty ones, for exports that take a line at a time. */
+    fun commentLines(): List<String> = comment.lines().map { it.trim() }.filter { it.isNotEmpty() }
+
     fun toText(): String {
         val sb = StringBuilder()
         sb.append(HEADER).append('\n')

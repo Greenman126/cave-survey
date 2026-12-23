@@ -80,6 +80,23 @@ class ScreenPictureTest {
     @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
     fun shotListSideways() = shotList("shot-list-sideways-960dp")
 
+    private fun hiddenSplays(name: String) {
+        val model = survexModel()
+        model.showSurvey(sampleSurvey())
+        if (model.showSplays) model.toggleSplays()
+        waitForSurvex(model)
+        captureRoboImage("build/screenshots/$name.png") {
+            FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { ShotListScreen(model) } }
+        }
+    }
+
+    /** The splay button pressed: the splay rows go, the button is struck through and outlined. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun splaysHiddenOnAPhone() = hiddenSplays("shot-list-splays-hidden-phone-411dp")
+
+    @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
+    fun splaysHiddenSideways() = hiddenSplays("shot-list-splays-hidden-sideways-960dp")
+
     /**
      * A backsight named 7 to 6 that agrees with 6 to 7 (quiet blue row), then three BRIC4 readings
      * shot back towards 6 that the app named 7 to 8, about 4° off (red rows).
@@ -223,10 +240,11 @@ class ScreenPictureTest {
     @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
     fun stationLrudSideways() = stationLrud("station-lrud-sideways-960dp")
 
-    /** The Details button: cave, team and sketcher for the survey sheet and exports. */
+    /** The Details button: survey name, cave, team, sketcher and comment, for the survey sheet and exports. */
     @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
     fun surveyDetailsOnAPhone() {
-        val info = sampleSurvey().info.copy(cave = "Spring Hollow Cave", sketcher = "Ben")
+        val info = sampleSurvey().info.copy(cave = "Spring Hollow Cave", sketcher = "Ben",
+            comment = "Pushed the upper passage past the squeeze.\nWet below station 6; bring a wetsuit next time.")
         captureRoboImage("build/screenshots/survey-details-phone-411dp.png") {
             FieldTheme { Box(Modifier.fillMaxSize().background(Field.background)) { DetailsForm(info, {}, {}) } }
         }

@@ -8,6 +8,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * The shot list's toolbar icons. They are drawn like the instrument button's handheld: 2 unit
@@ -72,4 +74,27 @@ object ShotListIcons {
         quadTo(20f, 20.5f, 20f, 19f); lineTo(20f, 14f)
         moveTo(12f, 15f); lineTo(12f, 3.5f); moveTo(7.5f, 8f); lineTo(12f, 3.5f); lineTo(16.5f, 8f)
     })
+
+    /** A line from [r0] to [r1] units out from (cx, cy), at [deg] degrees clockwise from up. */
+    private fun PathBuilder.ray(cx: Float, cy: Float, deg: Float, r0: Float, r1: Float) {
+        val a = Math.toRadians(deg.toDouble())
+        val dx = sin(a).toFloat(); val dy = -cos(a).toFloat()
+        moveTo(cx + dx * r0, cy + dy * r0); lineTo(cx + dx * r1, cy + dy * r1)
+    }
+
+    // Splays fan out from one station at odd angles and lengths, as they do in a passage.
+    private val splayRays = listOf(20f to 8.5f, 80f to 9f, 135f to 7.5f, 205f to 9f, 255f to 7f, 310f to 8.5f)
+    private const val SPLAY_X = 12f
+    private const val SPLAY_Y = 12.5f
+
+    /** Splays shown: a station with its splays fanned out around it. */
+    val splays = icon("splays", {
+        for ((deg, len) in splayRays) ray(SPLAY_X, SPLAY_Y, deg, 4f, len + 1f)
+    }, { dot(SPLAY_X, SPLAY_Y, 2.4f) })
+
+    /** Splays hidden: the same station and splays, struck through between the splays. */
+    val splaysHidden = icon("splaysHidden", {
+        for ((deg, len) in splayRays) ray(SPLAY_X, SPLAY_Y, deg, 4f, len + 1f)
+        moveTo(20.5f, 3.5f); lineTo(3.5f, 20.5f)
+    }, { dot(SPLAY_X, SPLAY_Y, 2.4f) })
 }

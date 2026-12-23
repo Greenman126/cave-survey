@@ -93,6 +93,7 @@ fun ShotListScreen(model: AppModel) {
             IconTool(ShotListIcons.sketch, "Sketch", { model.openSketch() })
             IconTool(ShotListIcons.export, "Export", { exporting = true })
             if (wide) IconTool(ShotListIcons.stats, "Statistics", { model.openSurveyStats() })
+            SplayToggle(model.showSplays, shots.count { it.isSplay && !it.deleted }) { model.toggleSplays() }
         }
         // Upright Stats sits in the top bar, beside Details.
         val stats: @Composable () -> Unit = { IconTool(ShotListIcons.stats, "Statistics", { model.openSurveyStats() }) }
@@ -124,7 +125,7 @@ fun ShotListScreen(model: AppModel) {
             }
             if (wide) {
                 Row(Modifier.fillMaxSize()) {
-                    ShotTable(shots, backsights, extends, onExtend, Modifier.weight(1f).fillMaxHeight(), wide = true, unit = unit, onRenameLeg = { renaming = it }) { editing = it }
+                    ShotTable(shots, model.showSplays, backsights, extends, onExtend, Modifier.weight(1f).fillMaxHeight(), wide = true, unit = unit, onRenameLeg = { renaming = it }) { editing = it }
                     Column(
                         Modifier.width(280.dp).fillMaxHeight().background(Field.panel)
                             .verticalScroll(rememberScrollState()).padding(12.dp),
@@ -135,7 +136,7 @@ fun ShotListScreen(model: AppModel) {
                     }
                 }
             } else {
-                ShotTable(shots, backsights, extends, onExtend, Modifier.weight(1f).fillMaxWidth(), wide = false, unit = unit, onRenameLeg = { renaming = it }) { editing = it }
+                ShotTable(shots, model.showSplays, backsights, extends, onExtend, Modifier.weight(1f).fillMaxWidth(), wide = false, unit = unit, onRenameLeg = { renaming = it }) { editing = it }
                 Column(Modifier.fillMaxWidth().background(Field.panel).padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     SurvexStrip(model)
@@ -210,6 +211,18 @@ private fun Header(name: String, shots: List<Shot>, pending: Int, onBack: () -> 
 }
 
 /**
+ * Shows or hides the splay rows. Shown is lit up in the accent colour, like the other buttons
+ * that are switched on; hidden is plain white, struck through, with the hidden splays counted
+ * in its corner so they aren't forgotten.
+ */
+@Composable
+private fun SplayToggle(shown: Boolean, splays: Int, onToggle: () -> Unit) {
+    if (shown) IconTool(ShotListIcons.splays, "Splays shown: tap to hide", onToggle, on = true, solid = false)
+    else IconTool(ShotListIcons.splaysHidden, "${plural(splays, "splay")} hidden: tap to show", onToggle,
+        badge = if (splays == 0) null else if (splays > 99) "99+" else "$splays")
+}
+
+/**
  * Between toolbar icons. Each 40 dp icon already has a 48 dp tap area, so they sit 52 dp
  * apart: close, but no glove touches two.
  */
@@ -231,14 +244,17 @@ private val EXTEND_WIDTH = 44.dp
 private val NOTE_ROW = 24.dp
 
 @Composable
-private fun ShotTable(shots: List<Shot>, backsights: Map<Long, Backsights.Check>, extends: Map<Long, ShotExtend>,
+private fun ShotTable(shots: List<Shot>, showSplays: Boolean, backsights: Map<Long, Backsights.Check>, extends: Map<Long, ShotExtend>,
                       onExtend: (Shot, Extend?) -> Unit, modifier: Modifier, wide: Boolean, unit: String,
                       onRenameLeg: (ShotRow.Leg) -> Unit, onTap: (Shot) -> Unit) {
     val state = rememberLazyListState()
     // A leg taken as several shots shows as one row; tap it to see the shots behind it.
-    val rows = remember(shots) { ShotRow.of(shots) }
+    // Hidden splays are taken out after grouping, so the legs group just as they do with them shown.
+    val rows = remember(shots, showSplays) {
+        ShotRow.of(shots).filter { showSplays || !(it is ShotRow.Single && it.shot.isSplay) }
+    }
     var open by remember { mutableStateOf(setOf<Long>()) }
-    LaunchedEffect(shots.size) { if (rows.isNotEmpty()) state.scrollToItem(rows.size - 1) }
+    LaunchedEffect(shots.size, showSplays) { if (rows.isNotEmpty()) state.scrollToItem(rows.size - 1) }
     Column(modifier) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp)) {
             listOf("FROM", "TO", "DIST ${Lengths.short(unit)}", "AZI °", "INC °").forEachIndexed { i, h ->
@@ -252,6 +268,9 @@ private fun ShotTable(shots: List<Shot>, backsights: Map<Long, Backsights.Check>
         }
         if (shots.isEmpty()) {
             Text("No shots yet. Tap the BRIC4 button at the top right to connect, or tap the + button to type one in.", Modifier.padding(16.dp),
+                style = MaterialTheme.typography.bodyLarge, color = Field.muted)
+        } else if (rows.isEmpty()) {
+            Text("Only splays so far, and they are hidden. Tap the splay button at the top to show them.", Modifier.padding(16.dp),
                 style = MaterialTheme.typography.bodyLarge, color = Field.muted)
         }
         LazyColumn(Modifier.fillMaxSize(), state = state) {

@@ -88,6 +88,9 @@ object SurveySheet {
         val unit = Lengths.short(info.lengthUnit)
         val angle = if (info.angleUnit == "grads") "grad" else "deg"
 
+        // The survey comment, in the margin above the table where the page number leaves room.
+        surveyComment(p, info.commentLines())
+
         // Page x of y.
         p.text(R - 76, T - 14, "Page", 12.0, colour = BLUE)
         blank(p, R - 48, R - 34, T - 14, page.toString())
@@ -209,6 +212,26 @@ object SurveySheet {
             add("Cave Survey $appVersion")
         }.joinToString(" · ")
         fitText(p, L, fy + 18, small, 7.0, R - L, Pdf.Font.REGULAR, Pdf.Align.LEFT, SOFT)
+    }
+
+    /**
+     * Up to three lines of the survey comment at the top left of every page, shrinking a little
+     * to fit, and cut with "…" when longer. Each line typed starts a new line here.
+     */
+    private fun surveyComment(p: Pdf.Page, lines: List<String>) {
+        if (lines.isEmpty()) return
+        val label = "Comment: "
+        val labelSize = 8.0
+        val labelW = Pdf.Font.REGULAR.width(label, labelSize)
+        val width = R - 84 - L - labelW
+        var size = 8.0
+        fun lay(sz: Double) = lines.flatMap { wrap(it, sz, width) }
+        var laid = lay(size)
+        while (laid.size > 3 && size > 6.5) { size -= 0.5; laid = lay(size) }
+        val shown = if (laid.size > 3) laid.take(2) + (laid[2].trimEnd() + " …") else laid
+        val top = 14.0
+        p.text(L, top + labelSize, label, labelSize, colour = BLUE)
+        shown.forEachIndexed { i, l -> p.text(L + labelW, top + size + i * size * 1.15, l, size, colour = INK) }
     }
 
     private fun notesFor(data: ExportData, row: Row): String = buildList {
