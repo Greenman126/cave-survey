@@ -109,10 +109,11 @@ object SketchSvg {
         }
     }
 
-    /** White and near-white ink is drawn black on paper. */
+    /** White and near-white ink, and the detail line's off white, are drawn black on paper. */
     fun hex(argb: Int): String {
         val rgb = argb and 0xffffff
         val r = (rgb shr 16) and 0xff; val g = (rgb shr 8) and 0xff; val b = rgb and 0xff
+        if (rgb == SymbolCatalog.DETAIL_INK and 0xffffff) return "#000000"
         return if (r > 0xe8 && g > 0xe8 && b > 0xe8) "#000000" else "#" + cavesurvey.core.LineCodec.hex(rgb.toLong(), 6)
     }
 

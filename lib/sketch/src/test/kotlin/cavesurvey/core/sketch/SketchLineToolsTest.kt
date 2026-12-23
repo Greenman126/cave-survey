@@ -17,7 +17,7 @@ class SketchLineToolsTest {
     private fun line(symbol: String) = LineItem(1, symbol, Ink(2.0), listOf(Node(P2(0.0, 0.0)), Node(P2(10.0, 0.0))))
 
     @Test
-    fun theDetailLineIsHalfAsThickSlightlyOffWhiteAndPrintsBlack() {
+    fun theDetailLineIsHalfAsThickOffWhiteAndPrintsBlack() {
         val detail = lib.line("u:user")!!
         assertEquals("Detail line", detail.label)
         assertEquals("passages", detail.category)
@@ -26,7 +26,10 @@ class SketchLineToolsTest {
         assertEquals(wall.width / 2, d.width, 1e-12)
         assertTrue(d.color != wall.color, "off white, not white")
         val rgb = d.color and 0xffffff
-        assertTrue(((rgb shr 16) and 0xff) > 0xe8 && ((rgb shr 8) and 0xff) > 0xe8 && (rgb and 0xff) > 0xe8, "only slightly off white")
+        val r = (rgb shr 16) and 0xff; val g = (rgb shr 8) and 0xff; val b = rgb and 0xff
+        assertTrue(minOf(r, g, b) in 0xb0..0xe8, "clearly off white, not white")
+        assertTrue(maxOf(r, g, b) - minOf(r, g, b) <= 0x30, "a pale near-grey, not a colour")
+        assertTrue(r >= g && g >= b, "warm, like bone")
         assertEquals("#000000", SketchSvg.hex(d.color), "printed black on paper")
         assertEquals("d", detail.mark)
         assertEquals("w", lib.line("wall")!!.mark)

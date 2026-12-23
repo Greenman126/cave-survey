@@ -22,8 +22,11 @@ object SymbolCatalog {
     private const val BLUE = 0xff6699ff.toInt()
     private const val PURPLE = 0xffa070d0.toInt()
     private const val GREEN = 0xff33cc33.toInt()
-    /** The detail line's ink: very slightly off white, so it reads apart from the walls. Near enough white to print black. */
-    private const val OFF_WHITE = 0xfff4f0ea.toInt()
+    /**
+     * The detail line's ink: a plain off white (bone), clearly apart from the white walls on the
+     * screen. On paper it prints black like the walls (see [SketchSvg.hex]).
+     */
+    const val DETAIL_INK = 0xffded3bb.toInt()
 
     fun all(): List<SketchSymbol> = points() + lines() + areas()
 
@@ -398,8 +401,9 @@ object SymbolCatalog {
         L("pit", "pit", "passages", "floor", repeats = listOf(Repeat(bar(0.0, -3.5), 4.5, 2.25, true))),
         L("chimney", "ceiling_ledge", "passages", "ceiling", base = Base.Dashed(4.0, 1.5),
             repeats = listOf(Repeat(bar(0.0, -2.0), 5.5, 2.0, true))),
+        // Hachures longer in the middle, as slopes are usually drawn: twice the end length to start with.
         L("slope", "slope", "passages", "slope", base = Base.None,
-            repeats = listOf(Repeat(bar(0.0, -5.0), 3.0, 1.5, true))),
+            repeats = listOf(Repeat(bar(0.0, -5.0), 3.0, 1.5, true)), fan = Fan(2.0, 1.0, 10.0)),
         L("u:slope-fan", "slope_fan", "passages", "slope", base = Base.None,
             repeats = listOf(Repeat(bar(0.0, -5.0), 3.0, 1.5, true)), fan = Fan(3.0, 1.0, 10.0)),
         L("ceiling-meander", "ceiling_channel", "passages", "ceiling",
@@ -451,9 +455,9 @@ object SymbolCatalog {
 
         // ---- text and marks
         L("section", "section", "text-marks", null, search = "cross section cut", color = 0xbfcccccc.toInt(), base = Base.Dashed(3.0, 5.0)),
-        // The detail line (saved as u:user, its name before): half as thick, slightly off white, and
+        // The detail line (saved as u:user, its name before): half as thick, off white, and
         // a new one doesn't join other detail lines unless the join button is turned on for it.
-        L("u:user", "detail_line", "passages", "detail", search = "detail line freehand user custom", color = OFF_WHITE,
+        L("u:user", "detail_line", "passages", "detail", search = "detail line freehand user custom", color = DETAIL_INK,
             widthScale = 0.5, joins = false, mark = "d"),
     ).map { it.symbol() }
 

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextClearance
@@ -184,6 +185,34 @@ class SketchLineToolsTest {
         compose.waitForIdle()
         assertEquals("Thick", o.ui.toolbar.weights[o.ui.weight].name)
         compose.onNodeWithContentDescription("Weight: Thick").assertExists()
+    }
+
+    /** The curves switch, the preset and the weight sit in the bar under the drawing; joining stays in the top bar. */
+    private fun lineLookButtonsAreUnderTheDrawing() {
+        open()
+        val canvas = compose.onNodeWithTag(SKETCH_CANVAS_TAG).fetchSemanticsNode().boundsInRoot
+        for (name in listOf("Smooth curves on: tap to keep lines as drawn", "Preset: Smooth", "Weight: Standard")) {
+            val b = compose.onNodeWithContentDescription(name).fetchSemanticsNode().boundsInRoot
+            assertTrue("$name under the drawing ($b, drawing $canvas)", b.top >= canvas.bottom - 1f)
+            assertTrue("$name on the screen", b.right <= compose.onRoot().fetchSemanticsNode().boundsInRoot.right + 1f)
+        }
+        val join = compose.onNodeWithContentDescription("Line joining on for Wall: tap to turn off").fetchSemanticsNode().boundsInRoot
+        assertTrue("join above the drawing", join.bottom <= canvas.top + 1f)
+    }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun lineLookButtonsAreUnderTheDrawingOnAPhone() = lineLookButtonsAreUnderTheDrawing()
+
+    @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
+    fun lineLookButtonsAreUnderTheDrawingSideways() = lineLookButtonsAreUnderTheDrawing()
+
+    /** Smooth to start with, also with a toolbar saved by an older copy of the app (no header line). */
+    @Test
+    fun smoothIsTheDefaultWithAnOlderSavedToolbar() {
+        assertEquals(LineStyle.SMOOTH, Toolbar.DEFAULT.presets[SketchUi(Toolbar.DEFAULT).preset].style)
+        val older = Toolbar.DEFAULT.encode().lines().drop(1).joinToString("\n")
+        val loaded = Toolbar.decode(older)
+        assertEquals(LineStyle.SMOOTH, loaded.presets[SketchUi(loaded).preset].style)
     }
 
     /**

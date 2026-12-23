@@ -26,13 +26,13 @@ How a line is drawn: its base (solid, dashed, dotted, none, or two rails for mea
 shapes repeated along it at a set spacing (pit and chimney ticks, slope hachures, fault teeth,
 flowstone bumps), then an arrowhead for the arrow lines. Sizes are in line widths, so they grow
 with the weight. Shapes stand on the left of the direction the line was drawn; **Reverse**
-puts them on the other side. A slope fan's hachures swell from their plain length at the ends
-to three times in the middle (Shorter and Longer change that per line). Areas get a tint, a
+puts them on the other side. A slope's hachures swell from their plain length at the ends
+to twice as long in the middle, a slope fan's to three times (Shorter and Longer change that per line). Areas get a tint, a
 pattern cut to the outline (water: lines, sump: crosshatch, clay: dashes, bedrock: bricks) and a
 border.
 
 The detail line (saved as `u:user`, called User line before) is drawn half as thick as the
-chosen weight, in a very slightly off-white ink that still prints black. Wall and detail look
+chosen weight, in an off-white (bone, `#ded3bb`) ink on the screen that prints black like the walls. Wall and detail look
 alike on the buttons, so their pictures carry a **w** and a **d**.
 
 Ceiling height (`u:ceiling-height`, a circle) and ledge drop (`u:ledge-drop`, a square) ask for
@@ -62,20 +62,24 @@ are 0.4 mm and point symbols about 3 mm across.
 ## Using it
 
 The screen keeps its controls to thin rows of icons, so the drawing gets the room: the tools
-at the top, symbol picking at the bottom. Holding any icon shows its name; a tap always does
+at the top, symbol picking and how new lines look at the bottom. Holding any icon shows its name; a tap always does
 the job, so nothing needs a long press with gloves.
 
 - **Top bar**: back, the survey name with Saved or what is not saved yet, the five modes
   (pencil Draw, eraser Erase, curve with points Edit, pointer Select, four arrows Move), the
+  line joining switch (orange when a new line of this symbol joins the end of one before), the
   view (plan, extended profile, projected profile; on a phone one icon with a menu), the scrap
   (a stack of sheets with the scrap number), the projected profile's facing (a compass), the
   drawing settings (sliders), Undo and Redo. Sideways it is one row; upright the five modes
   get a second row under the name. A red warning icon appears when changes could not be
   saved; tapping it saves again. The settings panel drops down over the drawing with
   **Drawing scale** and **Pen only**.
-- **Bottom bar**: only symbol picking. A letter button steps through rows A, B and Quick,
-  the row's symbols follow, one tap each (picking one switches to Draw), and the arrow at the
-  end opens **All symbols** and **Change slots**. A tap anywhere on the drawing closes a panel.
+- **Bottom bar**: symbol picking, then how new lines look. A letter button steps through rows
+  A, B and Quick, the row's symbols follow, one tap each (picking one switches to Draw), and the
+  arrow opens **All symbols** and **Change slots**. After a thin divider at the right end: the
+  smooth curves switch (orange S curve: Smooth, the default every time the sketch opens; grey:
+  Fine, kept as drawn), the preset menu (Fine, Smooth, Straight, Snap) and the weight menu
+  (Thin, Standard, Thick). A tap anywhere on the drawing closes a panel.
 - The chosen item's panel (Select or Edit with an item tapped) shows above the bar on a phone
   and at the side on a tablet, only while an item is chosen.
 - Zoom in, zoom out, **Fit** (four corners) and **Paper** (a page) sit at the bottom right.

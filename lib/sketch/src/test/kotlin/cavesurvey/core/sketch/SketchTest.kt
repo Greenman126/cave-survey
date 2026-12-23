@@ -98,6 +98,26 @@ class SymbolTest {
     }
 
     @Test
+    fun aSlopeHasLongerHachuresInTheMiddle() {
+        val r = SketchRenderer(lib)
+        val line = LineItem(1, "slope", Ink(2.0), listOf(Node(P2(0.0, 0.0)), Node(P2(4.0, 0.0))))
+        val lengths = r.render(line).map { (it as Mark.Fill).path.bounds()!!.height }
+        assertTrue(lengths.size >= 5)
+        val middle = lengths.max()
+        assertEquals(2.0, middle / lengths.first(), 0.15, "twice the end length in the middle")
+        assertEquals(2.0, middle / lengths.last(), 0.15)
+        // Rising to the middle and falling again, not all the same.
+        val top = lengths.indexOf(middle)
+        assertTrue(top in 1 until lengths.size - 1)
+        assertTrue(lengths.subList(0, top + 1).zipWithNext().all { (a, b) -> b >= a - 1e-9 })
+        assertTrue(lengths.subList(top, lengths.size).zipWithNext().all { (a, b) -> b <= a + 1e-9 })
+        // A slope saved before keeps opening, and can be made longer or shorter like a fan.
+        val longer = r.render(line.copy(peak = 4.0)).maxOf { (it as Mark.Fill).path.bounds()!!.height }
+        assertTrue(longer > middle * 1.5)
+        assertEquals(Fan(2.0, 1.0, 10.0), lib.line("slope")!!.fan)
+    }
+
+    @Test
     fun meandersHaveTwoRails() {
         val r = SketchRenderer(lib)
         val line = LineItem(1, "floor-meander", Ink(2.0), listOf(Node(P2(0.0, 0.0)), Node(P2(5.0, 0.0))))

@@ -266,7 +266,7 @@ private fun TopBar(model: AppModel, session: SketchSession, ui: SketchUi, wide: 
         session.unsaved > 0 -> "${plural(session.unsaved, "change")} not saved yet"
         else -> "Saved · ${plural(session.items.size, "item")}"
     }.let { if (session.scraps.size > 1) "${session.nameOf(session.scrap)} · ${session.scraps.indexOf(session.scrap) + 1} of ${session.scraps.size} · $it" else it }
-    // The tools sit at the top; the bar under the drawing is only for picking symbols. Sideways
+    // The tools sit at the top; the bar under the drawing picks symbols and how new lines look. Sideways
     // everything fits on one row; upright the tools get a row of their own under the name.
     // Hold an icon to see its name.
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -283,7 +283,7 @@ private fun TopBar(model: AppModel, session: SketchSession, ui: SketchUi, wide: 
             if (wide) {
                 ModeTools(session, ui)
                 Spacer(Modifier.size(6.dp))
-                LineToggles(session, ui)
+                JoinToggle(session, ui)
                 Spacer(Modifier.size(10.dp))
             }
             ViewAndUndo(model, session, ui, wide)
@@ -291,7 +291,7 @@ private fun TopBar(model: AppModel, session: SketchSession, ui: SketchUi, wide: 
         if (!wide) Row(verticalAlignment = Alignment.CenterVertically) {
             ModeTools(session, ui)
             Spacer(Modifier.weight(1f))
-            LineToggles(session, ui)
+            JoinToggle(session, ui)
         }
         if (ui.scrapsOpen) ScrapStrip(session, ui)
     }
@@ -962,25 +962,33 @@ private fun SketchMode.icon() = when (this) {
 private fun toolName(session: SketchSession, slot: Slot) = session.library.get(slot.kind, slot.thName)?.label ?: slot.thName
 
 /**
- * Two switches for new lines: joining (orange lines meeting when on, grey lines apart when off),
- * kept for each line symbol, and smooth curves (orange S curve when on, grey pieces when off),
- * which picks the Smooth or the Fine preset.
+ * The joining switch for new lines (orange lines meeting when on, grey lines apart when off),
+ * kept for each line symbol. In the top bar with the tools.
  */
 @Composable
-internal fun LineToggles(session: SketchSession, ui: SketchUi) {
+internal fun JoinToggle(session: SketchSession, ui: SketchUi) {
+    val line = if (ui.slot.kind == SymbolKind.LINE) session.library.line(ui.slot.thName) else null
+    val joinable = line != null && !line.closed && !line.straight
+    val joins = joinable && ui.toolbar.joins(line!!)
+    val name = line?.label ?: toolName(session, ui.slot)
+    IconTool(if (joins) SketchIcons.joinOn else SketchIcons.joinOff,
+        when {
+            !joinable -> "Line joining: only for lines"
+            joins -> "Line joining on for $name: tap to turn off"
+            else -> "Line joining off for $name: tap to turn on"
+        },
+        { if (line != null) saveToolbar(ui, ui.toolbar.withJoins(line, !joins), session.folder.parentFile) },
+        enabled = joinable, solid = false, tint = if (joins) Field.accent else Field.muted)
+}
+
+/**
+ * How new lines look, at the right end of the bar under the drawing: smooth curves (orange S
+ * curve when on, grey pieces when off), which picks the Smooth or the Fine preset; the preset
+ * menu; and the line weight menu.
+ */
+@Composable
+internal fun LineLook(ui: SketchUi) {
     Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-        val line = if (ui.slot.kind == SymbolKind.LINE) session.library.line(ui.slot.thName) else null
-        val joinable = line != null && !line.closed && !line.straight
-        val joins = joinable && ui.toolbar.joins(line!!)
-        val name = line?.label ?: toolName(session, ui.slot)
-        IconTool(if (joins) SketchIcons.joinOn else SketchIcons.joinOff,
-            when {
-                !joinable -> "Line joining: only for lines"
-                joins -> "Line joining on for $name: tap to turn off"
-                else -> "Line joining off for $name: tap to turn on"
-            },
-            { if (line != null) saveToolbar(ui, ui.toolbar.withJoins(line, !joins), session.folder.parentFile) },
-            enabled = joinable, solid = false, tint = if (joins) Field.accent else Field.muted)
         val curves = ui.toolbar.presets.getOrNull(ui.preset)?.style == LineStyle.SMOOTH
         IconTool(if (curves) SketchIcons.curvesOn else SketchIcons.curvesOff,
             if (curves) "Smooth curves on: tap to keep lines as drawn" else "Smooth curves off: tap to smooth new lines",
@@ -1067,9 +1075,9 @@ private fun ModeTools(session: SketchSession, ui: SketchUi) {
 }
 
 /**
- * The bar under the drawing: only symbol picking. The current row's symbols, one tap each to
- * draw with; a button that steps through the rows (A, B, Quick); and one that opens all the
- * symbols and changing the slots.
+ * The bar under the drawing: symbol picking, then how new lines look. The current row's symbols,
+ * one tap each to draw with; a button that steps through the rows (A, B, Quick); one that opens
+ * all the symbols and changing the slots; then smooth curves, the preset and the weight.
  */
 @Composable
 private fun SymbolBar(session: SketchSession, ui: SketchUi) {
@@ -1099,6 +1107,8 @@ private fun SymbolBar(session: SketchSession, ui: SketchUi) {
         IconTool(SketchIcons.more, "All symbols and changing the rows (now ${toolName(session, ui.slot)})",
             { ui.panel = if (ui.panel == BarPanel.SYMBOLS) null else BarPanel.SYMBOLS },
             on = ui.panel == BarPanel.SYMBOLS, solid = false)
+        Box(Modifier.padding(horizontal = 4.dp).size(width = 1.dp, height = 28.dp).background(Field.line))
+        LineLook(ui)
     }
 }
 
@@ -1148,7 +1158,7 @@ private fun SymbolsPanel(session: SketchSession, ui: SketchUi) {
     }
 }
 
-/** Drawing scale and pen only: chosen now and then, so kept out of the bar. Preset and weight have buttons in the top bar. */
+/** Drawing scale and pen only: chosen now and then, so kept out of the bar. Preset and weight have buttons in the bar under the drawing. */
 @Composable
 private fun SettingsPanel(session: SketchSession, ui: SketchUi) {
     Label("Drawing scale")
