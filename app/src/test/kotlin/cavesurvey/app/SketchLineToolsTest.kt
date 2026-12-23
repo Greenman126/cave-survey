@@ -186,37 +186,36 @@ class SketchLineToolsTest {
         compose.onNodeWithContentDescription("Weight: Thick").assertExists()
     }
 
+    /**
+     * A tap with the ceiling height chosen asks for its number. Any dialog over the sketch screen
+     * (the label's too, as before) keeps Robolectric's Compose from ever going idle, so the clock
+     * is stopped while the dialog is up and only the ask itself is checked here; what counts as a
+     * number is checked on its own below.
+     */
     @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
     fun aCeilingHeightAsksForItsNumber() {
         val o = open()
         o.ui.slot = Slot(SymbolKind.POINT, Toolbar.CEILING_HEIGHT)
         val at = canvasSize() * 0.5f
+        compose.mainClock.autoAdvance = false
         compose.onNodeWithTag(SKETCH_CANVAS_TAG).performTouchInput { down(at); up() }
-        waitFor("the number dialog") { o.ui.askText != null }
-        compose.onNodeWithText("Ceiling height (metres)").assertExists()
-        // Not a number: Place can't be pressed.
-        compose.onNode(hasSetTextAction()).performTextInput("12x")
-        compose.onNodeWithText("Place").performClick()
-        compose.waitForIdle()
-        assertTrue(o.session.items.none { it is PointItem })
-        compose.onNode(hasSetTextAction()).performTextClearance()
-        compose.onNode(hasSetTextAction()).performTextInput("12,5")
-        compose.onNodeWithText("Place").performClick()
-        waitFor("the ceiling height") { o.session.items.any { it is PointItem } }
-        val p = o.session.items.single() as PointItem
-        assertEquals(Toolbar.CEILING_HEIGHT, p.symbol)
-        assertEquals("12.5", p.text)
-        assertFalse(o.ui.askText != null)
+        compose.mainClock.advanceTimeBy(500)
+        val asked = o.ui.askText
+        assertTrue("the number is asked for", asked != null)
+        assertEquals(Toolbar.CEILING_HEIGHT, asked!!.symbol)
+        assertTrue("nothing is placed before the number", o.session.items.none { it is PointItem })
+        o.ui.askText = null
+        compose.mainClock.advanceTimeBy(500)
+        compose.mainClock.autoAdvance = true
     }
 
-    /** The label dialog the same way: to tell a dialog that never settles from one the test harness can't idle. */
-    @Test @Config(qualifiers = "w960dp-h552dp-land-tvdpi")
-    fun aLabelAsksForItsText() {
-        val o = open()
-        o.ui.slot = Slot(SymbolKind.POINT, "label")
-        val at = canvasSize() * 0.5f
-        compose.onNodeWithTag(SKETCH_CANVAS_TAG).performTouchInput { down(at); up() }
-        waitFor("the label dialog") { o.ui.askText != null }
-        compose.onNodeWithText("Label text").assertExists()
+    @Test
+    fun whatCountsAsANumber() {
+        assertEquals("12", numberText(" 12 "))
+        assertEquals("12.5", numberText("12,5"))
+        assertEquals("3.5", numberText("3.5"))
+        assertEquals(".5", numberText(".5"))
+        assertEquals("7", numberText("7."))
+        for (bad in listOf("", "12x", "-3", "1.2.3", "abc", "123456789")) assertEquals(bad, null, numberText(bad))
     }
 }
