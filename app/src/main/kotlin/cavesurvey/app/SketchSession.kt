@@ -308,7 +308,7 @@ class SketchSession(
     }
 
     /**
-     * Several changes as one undo step, used by the eraser (which can shorten, split and remove
+     * Several changes as one undo step, used by the eraser (which takes points, so it can shorten, split and remove
      * items in one stroke). New items (id 0) get ids here and keep the ties of their points.
      */
     fun edit(ops: List<SketchOp>) = background(scrap) { s ->

@@ -84,6 +84,7 @@ import cavesurvey.core.sketch.Mark
 import cavesurvey.core.sketch.Node
 import cavesurvey.core.geom.P2
 import cavesurvey.core.geom.Path2
+import cavesurvey.core.sketch.PointEraser
 import cavesurvey.core.sketch.PointItem
 import cavesurvey.core.sketch.PointSymbol
 import cavesurvey.core.geom.Seg
@@ -445,7 +446,9 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
     var pan by remember(session) { mutableStateOf(Offset.Zero) }  // where page 0,0 is on screen
     var fitted by remember(session) { mutableStateOf(false) }
     var stroke by remember { mutableStateOf<List<P2>>(emptyList()) }
-    var erasing by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    // The eraser: the points it has taken so far in this stroke (by item id), and where it is on screen.
+    var erased by remember { mutableStateOf<Map<Long, Set<Int>>>(emptyMap()) }
+    var eraserAt by remember { mutableStateOf<Offset?>(null) }
     var dragged by remember { mutableStateOf<SketchItem?>(null) }
     val density = LocalDensity.current.density
     val measurer = rememberTextMeasurer()
@@ -518,7 +521,16 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
                         // A new stroke, erase or pick: the Unjoin button for the last join goes.
                         if (mode != SketchMode.PAN) ui.lastJoin = null
                         val pts = ArrayList<P2>()
-                        val hit = LinkedHashSet<Long>()
+                        // The eraser takes the points it passes over, not whole lines.
+                        val eraseR = (ERASER_DP.dp.toPx() / scale).toDouble()
+                        val gone = HashMap<Long, MutableSet<Int>>()
+                        var eraseFrom: P2? = null
+                        fun eraseTo(o: Offset) {
+                            val p = toPage(o)
+                            if (PointEraser.sweep(itemsNow, eraseFrom ?: p, p, eraseR, gone)) erased = gone.mapValues { it.value.toSet() }
+                            eraseFrom = p
+                            eraserAt = o
+                        }
                         var last = down.position
                         var multi = false
                         var moved = false
@@ -531,7 +543,7 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
                                 (SketchEditTool.LINE_DP.dp.toPx() / scale).toDouble()) else null
                         val reachPage = (SketchEditTool.REACH_DP[ui.reach.coerceIn(0, 2)].dp.toPx() / scale).toDouble()
                         if (mode == SketchMode.DRAW) { session.penDown = true; pts += toPage(down.position); stroke = pts.toList() }
-                        if (mode == SketchMode.ERASE) { pts += toPage(down.position); eraseHits(itemsNow, toPage(down.position), tol * 0.6, renderer, hit); erasing = hit.toSet() }
+                        if (mode == SketchMode.ERASE) eraseTo(down.position)
                         // The preset's "line segment": how far apart, on screen, the pen's points are kept.
                         val minStep = max(1f, (ui.toolbar.presets.getOrNull(ui.preset)?.segmentDp ?: 1) * density)
                         while (true) {
@@ -545,7 +557,7 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
                             }
                             if (pressed.size >= 2) {
                                 // Two fingers always move and zoom the view; a stroke in progress is dropped.
-                                if (!multi) { multi = true; pts.clear(); stroke = emptyList(); hit.clear(); erasing = emptySet(); dragged = null }
+                                if (!multi) { multi = true; pts.clear(); stroke = emptyList(); gone.clear(); erased = emptyMap(); eraserAt = null; dragged = null }
                                 val z = event.calculateZoom()
                                 val c = event.calculateCentroid(useCurrent = true)
                                 if (z != 1f && c != Offset.Unspecified) zoomBy(z, c)
@@ -559,7 +571,7 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
                             // The S Pen's side button erases while held.
                             if (stylus && event.buttons.isSecondaryPressed && mode == SketchMode.DRAW) {
                                 mode = SketchMode.ERASE; pts.clear(); stroke = emptyList(); session.penDown = false
-                                pts += toPage(ch.position)
+                                eraseTo(ch.position)
                             }
                             if (!moved && (mode == SketchMode.SELECT || mode == SketchMode.EDIT) &&
                                 (ch.position - down.position).getDistance() <= slop) { ch.consume(); continue }
@@ -572,9 +584,8 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
                                     stroke = pts.toList()
                                 }
                                 SketchMode.ERASE -> {
-                                    pts += toPage(ch.position)
-                                    eraseHits(itemsNow, toPage(ch.position), tol * 0.6, renderer, hit)
-                                    erasing = hit.toSet()
+                                    for (h in ch.historical) eraseTo(h.position)
+                                    eraseTo(ch.position)
                                 }
                                 SketchMode.EDIT -> {
                                     if (editGrab != null) {
@@ -592,7 +603,7 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
                             }
                             ch.consume()
                         }
-                        if (multi) { session.penUp(); return@awaitEachGesture }
+                        if (multi) { session.penUp(); eraserAt = null; return@awaitEachGesture }
                         when (mode) {
                             SketchMode.DRAW -> {
                                 finishStroke(session, ui, pts, moved, snapTol, hookReach = (HOOK_DP.dp.toPx() / scale).toDouble())
@@ -600,8 +611,10 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
                                 session.penUp()
                             }
                             SketchMode.ERASE -> {
-                                session.edit(eraseOps(itemsNow.filter { it.id in hit }, pts, tol * 0.6))
-                                erasing = emptySet()
+                                val ops = PointEraser.ops(itemsNow, gone)
+                                if (ops.isNotEmpty()) session.edit(ops)
+                                erased = emptyMap()
+                                eraserAt = null
                             }
                             SketchMode.EDIT -> {
                                 val d = dragged
@@ -661,8 +674,15 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
                 for (item in items) {
                     val draw = dragged?.takeIf { it.id == item.id } ?: changed[item.id] ?: item
                     if (changed.containsKey(item.id)) drawMarks(marksOf(item), alpha = 0.3f)
-                    drawMarks(marksOf(draw), alpha = if (item.id in erasing) 0.25f else 1f)
+                    val taken = erased[item.id]
+                    if (taken != null) {
+                        // Erasing: what was there, faint, and what will be left, as it will look.
+                        drawMarks(marksOf(item), alpha = 0.25f)
+                        for (piece in PointEraser.left(item, taken)) drawMarks(marksOf(piece))
+                    } else drawMarks(marksOf(draw))
                 }
+                // Erasing: every point the eraser can take, and in red the ones it has taken.
+                if (ui.mode == SketchMode.ERASE || eraserAt != null) drawErasePoints(items, erased, k, hair)
                 // The stroke being drawn.
                 if (stroke.size >= 2) {
                     val path = Path().apply {
@@ -708,6 +728,13 @@ private fun SketchCanvas(session: SketchSession, ui: SketchUi, centreline: Sketc
                     drawText(measurer.measure(name, style), topLeft = Offset(at.x + 6f * px, at.y - 22f * px))
                     n++
                 }
+            }
+            // The eraser's edge, on top of everything, while it is down.
+            eraserAt?.let { at ->
+                val r = ERASER_DP * px
+                drawCircle(Field.text.copy(alpha = 0.12f), radius = r, center = at)
+                drawCircle(Field.background, radius = r, center = at, style = Stroke(width = 3.5f * px))
+                drawCircle(Field.text, radius = r, center = at, style = Stroke(width = 1.5f * px))
             }
         }
 
@@ -850,45 +877,24 @@ private fun grabOf(item: SketchItem, p: P2, tol: Double, renderer: SketchRendere
     return if (renderer.isWithin(item, p, tol)) Grab(null) else null
 }
 
-private fun eraseHits(items: List<SketchItem>, p: P2, r: Double, renderer: SketchRenderer, into: MutableSet<Long>) {
-    for (it in items) if (it.id !in into && renderer.isWithin(it, p, r)) into += it.id
-}
+/** How big the eraser is: its radius on the screen. */
+const val ERASER_DP = 14
 
-/**
- * What the eraser does: points of a line under it are taken out, so
- * the line is shortened or split in two; a line hit between its points, an area left with
- * fewer than three points, and point symbols are removed whole.
- */
-private fun eraseOps(hit: List<SketchItem>, path: List<P2>, r: Double): List<SketchOp> {
-    val ops = ArrayList<SketchOp>()
-    fun under(p: P2) = path.any { it.distance(p) <= r }
-    for (item in hit) {
-        when (item) {
-            is LineItem -> {
-                val keep = item.nodes.map { !under(it.p) }
-                if (keep.all { it } || item.closed) { ops += SketchOp.Remove(item.id); continue }
-                val pieces = ArrayList<List<Node>>()
-                var cur = ArrayList<Node>()
-                item.nodes.forEachIndexed { i, n ->
-                    if (keep[i]) cur += if (cur.isEmpty()) n.copy(c1 = null, c2 = null) else n
-                    else { if (cur.size >= 2) pieces += cur; cur = ArrayList() }
-                }
-                if (cur.size >= 2) pieces += cur
-                if (pieces.isEmpty()) ops += SketchOp.Remove(item.id)
-                else {
-                    ops += SketchOp.Replace(item.copy(nodes = pieces[0]))
-                    for (p in pieces.drop(1)) ops += SketchOp.Add(item.copy(id = 0, nodes = p))
-                }
-            }
-            is AreaItem -> {
-                val left = item.nodes.filter { !under(it.p) }
-                if (left.size == item.nodes.size || left.size < 3) ops += SketchOp.Remove(item.id)
-                else ops += SketchOp.Replace(item.copy(nodes = left.mapIndexed { i, n -> if (i == 0) n.copy(c1 = null, c2 = null) else n }))
-            }
-            is PointItem -> ops += SketchOp.Remove(item.id)
+/** The points of this scrap's lines, areas and symbols while erasing; the ones taken so far in red. */
+private fun DrawScope.drawErasePoints(items: List<SketchItem>, erased: Map<Long, Set<Int>>, k: Float, hair: Float) {
+    val kept = ArrayList<Offset>()
+    val taken = ArrayList<Offset>()
+    for (item in items) {
+        val g = erased[item.id]
+        PointEraser.points(item).forEachIndexed { i, p ->
+            val o = Offset(p.x.toFloat() * k, p.y.toFloat() * k)
+            if (g != null && i in g) taken += o else kept += o
         }
     }
-    return ops
+    // A dark ring under each dot keeps it clear on any ink.
+    drawPoints(kept, PointMode.Points, Field.background, strokeWidth = 7.5f * hair, cap = StrokeCap.Round)
+    drawPoints(kept, PointMode.Points, Field.info, strokeWidth = 5f * hair, cap = StrokeCap.Round)
+    drawPoints(taken, PointMode.Points, Field.danger, strokeWidth = 6f * hair, cap = StrokeCap.Round)
 }
 
 /** How far, on the screen, a pen hook at either end of a stroke may reach before it counts as drawing. */
@@ -1167,7 +1173,7 @@ private fun SettingsPanel(session: SketchSession, ui: SketchUi) {
     }
     val tip = when (ui.mode) {
         SketchMode.DRAW -> "Draw with one finger or the pen. Two fingers move and zoom. The pen's side button erases."
-        SketchMode.ERASE -> "Drag over a line to cut it; symbols under the eraser are removed. Undo puts them back."
+        SketchMode.ERASE -> "Drag over the dots to erase those points; a line is cut where they go. Undo puts them back."
         SketchMode.EDIT -> "Tap a line to reshape it: drag near any of its points, or the line between them, to move it there."
         SketchMode.SELECT -> "Tap an item to change it. Drag one of its points, or the item, to move it."
         SketchMode.PAN -> "Drag to move the view. Two fingers zoom."

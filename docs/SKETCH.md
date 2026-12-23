@@ -82,8 +82,14 @@ the job, so nothing needs a long press with gloves.
 
 - **Draw**: one finger or the pen draws with the chosen tool. Two fingers move and zoom.
   Holding the S Pen's side button, or using its eraser end, erases.
-- **Erase**: drag over a line to take out the points under the eraser; the line is
-  shortened or split. Symbols under it are removed. Undo puts everything back.
+- **Erase**: while Erase is picked, every point of every line, area and symbol in the scrap
+  shows as a blue dot, and a ring follows the pen while it is down (14 dp across the radius).
+  Only the points the ring passes over are taken: they turn red, and the line is drawn as it
+  will be left, with the old line faint behind. A line crossed between its points is left
+  alone. When the pen lifts, an open line is shortened or cut in two (a piece of one point
+  goes); a closed line opens where points went; an area keeps its outline through the points
+  left and goes with fewer than three; a symbol goes when its point is taken. One stroke is
+  one undo step. See `PointEraser` in lib/sketch.
 - **Select**: tap an item to open its panel. Drag one of its blue points to move that point,
   or drag the item to move it all. In Select and Edit a press that shakes by less than the
   phone's touch slop (about 8 dp) is still a tap, so a finger picks items as reliably as a pen.
